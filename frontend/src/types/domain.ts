@@ -1,0 +1,264 @@
+export type UserRole = "admin" | "user";
+export type UsageType = "RESIDENCIAL" | "COMERCIAL" | "REFORMA";
+export type SurfaceType = "AMBIENTE" | "MURO";
+export type BlockType =
+  | "CERAMICO_9x19x19"
+  | "CERAMICO_14x19x19"
+  | "CONCRETO_14x19x39"
+  | "TIJOLO_MACICO";
+export type MortarMix = "1:3" | "1:4" | "1:6" | "1:2:8" | "1:1:6";
+export type LayingPattern = "RETO" | "DIAGONAL";
+export type AdhesiveType = "AC-I" | "AC-II" | "AC-III";
+export type PuttyType = "NENHUMA" | "MASSA_CORRIDA" | "MASSA_ACRILICA";
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  full_name: string;
+  role: UserRole;
+  is_active: boolean;
+  totp_enabled: boolean;
+}
+
+export interface UserAdminItem extends UserProfile {
+  created_at: string;
+}
+
+export interface AuthResponse {
+  requires_2fa: boolean;
+  temp_token: string | null;
+  access_token: string | null;
+  token_type: string;
+  user: UserProfile | null;
+}
+
+export interface TwoFactorSetupResponse {
+  secret: string;
+  otpauth_url: string;
+  qr_svg: string;
+}
+
+export interface SmtpSettings {
+  host: string;
+  port: number;
+  username: string;
+  has_password: boolean;
+  from_email: string;
+  use_tls: boolean;
+}
+
+export interface MasonryConfig {
+  enabled: boolean;
+  block_type: BlockType;
+  mortar_mix: MortarMix;
+  loss_pct: number;
+}
+
+export interface PlasterLayerConfig {
+  enabled: boolean;
+  thickness_mm: number;
+  mix: MortarMix;
+  faces: number;
+}
+
+export interface PlasterConfig {
+  enabled: boolean;
+  chapisco: PlasterLayerConfig;
+  reboco: PlasterLayerConfig;
+  contrapiso: PlasterLayerConfig;
+  loss_pct: number;
+}
+
+export interface TilingConfig {
+  enabled: boolean;
+  floor_enabled: boolean;
+  wall_enabled: boolean;
+  wall_tile_height_m: number | null;
+  laying_pattern: LayingPattern;
+  loss_pct: number | null;
+  box_area_m2: number;
+  adhesive_type: AdhesiveType;
+  adhesive_consumption_kg_m2: number;
+  grout_consumption_kg_m2: number;
+}
+
+export interface PaintingConfig {
+  enabled: boolean;
+  include_walls: boolean;
+  include_ceiling: boolean;
+  wall_faces: number;
+  coats: number;
+  include_sealer: boolean;
+  sealer_yield_m2_per_l: number;
+  putty_type: PuttyType;
+  putty_consumption_kg_m2: number;
+  paint_yield_m2_per_l: number;
+  loss_pct: number;
+}
+
+export interface RoomGeometryResult {
+  surface_type: SurfaceType;
+  perimeter_m: number;
+  gross_wall_area_m2: number;
+  net_wall_area_m2: number;
+  floor_area_m2: number;
+  ceiling_area_m2: number;
+}
+
+export interface MasonryResult {
+  block_type: BlockType;
+  block_label: string;
+  mortar_mix: MortarMix;
+  loss_pct: number;
+  net_wall_area_m2: number;
+  blocks_count: number;
+  mortar_volume_m3: number;
+  cement_kg: number;
+  cement_bags_50kg: number;
+  sand_m3: number;
+  lime_kg: number;
+  lime_bags_20kg: number;
+}
+
+export interface PlasterLayerResult {
+  name: string;
+  area_m2: number;
+  thickness_mm: number;
+  mix: MortarMix;
+  volume_m3: number;
+  cement_kg: number;
+  sand_m3: number;
+  lime_kg: number;
+}
+
+export interface PlasterResult {
+  loss_pct: number;
+  layers: PlasterLayerResult[];
+  total_volume_m3: number;
+  cement_kg: number;
+  cement_bags_50kg: number;
+  sand_m3: number;
+  lime_kg: number;
+  lime_bags_20kg: number;
+}
+
+export interface TilingResult {
+  laying_pattern: LayingPattern;
+  loss_pct: number;
+  floor_area_m2: number;
+  wall_area_m2: number;
+  net_area_m2: number;
+  area_with_loss_m2: number;
+  box_area_m2: number;
+  boxes_count: number;
+  adhesive_type: AdhesiveType;
+  adhesive_kg: number;
+  adhesive_bags_20kg: number;
+  grout_kg: number;
+}
+
+export interface PaintingResult {
+  loss_pct: number;
+  paintable_area_m2: number;
+  coats: number;
+  sealer_liters: number;
+  sealer_cans_18l: number;
+  sealer_gallons_3_6l: number;
+  putty_type: PuttyType;
+  putty_kg: number;
+  putty_pails_25kg: number;
+  paint_liters: number;
+  paint_cans_18l: number;
+  paint_gallons_3_6l: number;
+}
+
+export interface RoomCalculationSummary {
+  geometry: RoomGeometryResult;
+  masonry: MasonryResult | null;
+  plaster: PlasterResult | null;
+  tiling: TilingResult | null;
+  painting: PaintingResult | null;
+}
+
+export interface RoomPayload {
+  name: string;
+  surface_type: SurfaceType;
+  width_m: number;
+  length_m: number;
+  ceiling_height_m: number;
+  openings_area_m2: number;
+  masonry_config: MasonryConfig | null;
+  plaster_config: PlasterConfig | null;
+  tiling_config: TilingConfig | null;
+  painting_config: PaintingConfig | null;
+}
+
+export interface RoomItem extends RoomPayload {
+  id: string;
+  project_id: string;
+  calculation: RoomCalculationSummary;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectPayload {
+  name: string;
+  usage_type: UsageType;
+  notes?: string | null;
+  technical_responsible?: string | null;
+  art_rrt_number?: string | null;
+  permit_number?: string | null;
+  address?: string | null;
+}
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  usage_type: UsageType;
+  notes: string | null;
+  technical_responsible: string | null;
+  art_rrt_number: string | null;
+  permit_number: string | null;
+  address: string | null;
+  room_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectDetail extends ProjectSummary {
+  rooms: RoomItem[];
+}
+
+export interface ProjectTemplate {
+  slug: string;
+  name: string;
+  usage_type: UsageType;
+  description: string;
+  rooms_count: number;
+  modules: string[];
+}
+
+export interface ShoppingListItem {
+  category: string;
+  material: string;
+  specification: string;
+  quantity: number;
+  unit: string;
+  packaging_note: string | null;
+}
+
+export interface ShoppingListCategoryGroup {
+  category: string;
+  items: ShoppingListItem[];
+}
+
+export interface ShoppingListResponse {
+  project_id: string;
+  project_name: string;
+  loss_override_pct: number | null;
+  room_count: number;
+  total_floor_area_m2: number;
+  total_wall_area_m2: number;
+  categories: ShoppingListCategoryGroup[];
+  items: ShoppingListItem[];
+}

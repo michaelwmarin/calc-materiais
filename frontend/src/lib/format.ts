@@ -1,0 +1,26 @@
+import type { UsageType } from "@/types/domain";
+
+export const USAGE_LABELS: Record<UsageType, string> = {
+  RESIDENCIAL: "Residencial",
+  COMERCIAL: "Comercial",
+  REFORMA: "Reforma",
+};
+
+export function formatNumber(value: number, maxDecimals = 2): string {
+  return new Intl.NumberFormat("pt-BR", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: maxDecimals,
+  }).format(value);
+}
+
+export function formatDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(date);
+}

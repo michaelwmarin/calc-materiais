@@ -1,0 +1,200 @@
+import { withBasePath } from "@/lib/basePath";
+import type {
+  AuthResponse,
+  ProjectDetail,
+  ProjectPayload,
+  ProjectSummary,
+  ProjectTemplate,
+  RoomItem,
+  RoomPayload,
+  ShoppingListResponse,
+  SmtpSettings,
+  TwoFactorSetupResponse,
+  UserAdminItem,
+  UserProfile,
+  UserRole,
+} from "@/types/domain";
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const url = withBasePath(path);
+  const res = await fetch(url, {
+    credentials: "include",
+    cache: "no-store",
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...(init?.headers || {}),
+    },
+  });
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  let data: unknown = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+
+  if (!res.ok) {
+    const detail =
+      typeof data === "object" && data !== null && "detail" in data
+        ? String((data as { detail: unknown }).detail)
+        : `Erro na requisição (${res.status})`;
+    throw new ApiError(detail, res.status);
+  }
+
+  return data as T;
+}
+
+export const api = {
+  // Auth
+  login: (email: string, password: string) =>
+    request<AuthResponse>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+  verify2fa: (temp_token: string, code: string) =>
+    request<AuthResponse>("/api/auth/verify-2fa", {
+      method: "POST",
+      body: JSON.stringify({ temp_token, code }),
+    }),
+  logout: () => request<{ message: string }>("/api/auth/logout", { method: "POST" }),
+  me: () => request<UserProfile>("/api/auth/me"),
+  changePassword: (current_password: string, new_password: string) =>
+    request<{ message: string }>("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({ current_password, new_password }),
+    }),
+  forgotPassword: (email: string) =>
+    request<{ message: string }>("/api/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+  resetPassword: (token: string, new_password: string) =>
+    request<{ message: string }>("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token, new_password }),
+    }),
+  setup2fa: () => request<TwoFactorSetupResponse>("/api/auth/2fa/setup", { method: "POST" }),
+  enable2fa: (code: string) =>
+    request<UserProfile>("/api/auth/2fa/enable", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    }),
+  disable2fa: (password: string, code: string) =>
+    request<UserProfile>("/api/auth/2fa/disable", {
+      method: "POST",
+      body: JSON.stringify({ password, code }),
+    }),
+
+  // Admin Users
+  listUsers: () => request<UserAdminItem[]>("/api/users"),
+  createUser: (payload: {
+    email: string;
+    full_name: string;
+    password: string;
+    role: UserRole;
+    is_active: boolean;
+  }) =>
+    request<UserAdminItem>("/api/users", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateUser: (
+    userId: string,
+    payload: { full_name?: string; role?: UserRole; is_active?: boolean },
+  ) =>
+    request<UserAdminItem>(`/api/users/${userId}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  adminResetUserPassword: (userId: string, new_password: string) =>
+    request<{ message: string }>(`/api/users/${userId}/reset-password`, {
+      method: "POST",
+      body: JSON.stringify({ new_password }),
+    }),
+  deleteUser: (userId: string) =>
+    request<void>(`/api/users/${userId}`, { method: "DELETE" }),
+
+  // Admin SMTP
+  getSmtp: () => request<SmtpSettings>("/api/settings/smtp"),
+  updateSmtp: (payload: {
+    host: string;
+    port: number;
+    username: string;
+    password?: string;
+    from_email: string;
+    use_tls: boolean;
+  }) =>
+    request<SmtpSettings>("/api/settings/smtp", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  testSmtp: (to_email: string) =>
+    request<{ message: string }>("/api/settings/smtp/test", {
+      method: "POST",
+      body: JSON.stringify({ to_email }),
+    }),
+
+  // Templates & Projects
+  listTemplates: () => request<ProjectTemplate[]>("/api/templates"),
+  cloneTemplate: (slug: string) =>
+    request<ProjectDetail>(`/api/templates/${slug}/clone`, { method: "POST" }),
+  listProjects: () => request<ProjectSummary[]>("/api/projects"),
+  getProject: (id: string) => request<ProjectDetail>(`/api/projects/${id}`),
+  createProject: (payload: ProjectPayload) =>
+    request<ProjectDetail>("/api/projects", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateProject: (id: string, payload: Partial<ProjectPayload>) =>
+    request<ProjectDetail>(`/api/projects/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deleteProject: (id: string) =>
+    request<void>(`/api/projects/${id}`, { method: "DELETE" }),
+
+  // Rooms
+  createRoom: (projectId: string, payload: RoomPayload) =>
+    request<RoomItem>(`/api/projects/${projectId}/rooms`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateRoom: (projectId: string, roomId: string, payload: RoomPayload) =>
+    request<RoomItem>(`/api/projects/${projectId}/rooms/${roomId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deleteRoom: (projectId: string, roomId: string) =>
+    request<void>(`/api/projects/${projectId}/rooms/${roomId}`, {
+      method: "DELETE",
+    }),
+
+  // Shopping List & Export URLs
+  getShoppingList: (projectId: string, lossOverridePct?: number | null) => {
+    const query =
+      lossOverridePct !== null && lossOverridePct !== undefined
+        ? `?loss_override_pct=${encodeURIComponent(lossOverridePct)}`
+        : "";
+    return request<ShoppingListResponse>(`/api/projects/${projectId}/shopping-list${query}`);
+  },
+  getExportUrl: (projectId: string, format: "csv" | "pdf", lossOverridePct?: number | null) => {
+    const query =
+      lossOverridePct !== null && lossOverridePct !== undefined
+        ? `?loss_override_pct=${encodeURIComponent(lossOverridePct)}`
+        : "";
+    return withBasePath(`/api/projects/${projectId}/export/${format}${query}`);
+  },
+};

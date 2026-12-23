@@ -1,0 +1,126 @@
+"""Admin user management routes."""
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.api.deps import require_admin
+from app.core.database import get_db
+from app.core.security import hash_password
+from app.models.user import User
+from app.schemas.user import AdminResetPasswordRequest, UserCreate, UserOut, UserUpdate
+
+router = APIRouter(prefix="/api/users", tags=["users"])
+
+
+@router.get("", response_model=list[UserOut])
+def list_users(
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> list[UserOut]:
+    users = db.scalars(select(User).order_by(User.created_at.asc())).all()
+    return [UserOut.model_validate(u) for u in users]
+
+
+@router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+def create_user(
+    payload: UserCreate,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> UserOut:
+    email = payload.email.strip().lower()
+    if db.scalar(select(User).where(User.email == email)):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Já existe um usuário com este e-mail.",
+        )
+    user = User(
+        email=email,
+        full_name=payload.full_name.strip(),
+        hashed_password=hash_password(payload.password),
+        role=payload.role,
+        is_active=payload.is_active,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return UserOut.model_validate(user)
+
+
+@router.patch("/{user_id}", response_model=UserOut)
+def update_user(
+    user_id: str,
+    payload: UserUpdate,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> UserOut:
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuário não encontrado.")
+
+    if user.id == admin.id:
+        if payload.is_active is False:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Você não pode desativar a própria conta.",
+            )
+        if payload.role == "user":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Você não pode remover o próprio perfil de administrador.",
+            )
+
+    if payload.full_name is not None:
+        user.full_name = payload.full_name.strip()
+    if payload.role is not None:
+        user.role = payload.role
+    if payload.is_active is not None:
+        user.is_active = payload.is_active
+
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return UserOut.model_validate(user)
+
+
+@router.post("/{user_id}/reset-password")
+def admin_reset_password(
+    user_id: str,
+    payload: AdminResetPasswordRequest,
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuário não encontrado.")
+    user.hashed_password = hash_password(payload.new_password)
+    db.add(user)
+    db.commit()
+    return {"message": "Senha do usuário redefinida com sucesso."}
+
+
+@router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_user(
+    user_id: str,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> None:
+    if user_id == admin.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Você não pode excluir a própria conta.",
+        )
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuário não encontrado.")
+    if user.role == "admin":
+        active_admins = db.scalar(
+            select(func.count(User.id)).where(User.role == "admin", User.is_active.is_(True))
+        )
+        if active_admins is not None and active_admins <= 1:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Não é possível excluir o único administrador ativo.",
+            )
+    db.delete(user)
+    db.commit()

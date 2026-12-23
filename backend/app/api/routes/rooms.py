@@ -1,0 +1,91 @@
+"""Room / Surface CRUD routes scoped to a Project (Obra)."""
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.api.deps import get_current_user
+from app.api.routes.projects import get_owned_project, serialize_room
+from app.core.database import get_db
+from app.models.room import Room
+from app.models.user import User
+from app.schemas.room import RoomCreate, RoomOut, RoomUpdate
+
+router = APIRouter(prefix="/api/projects/{project_id}/rooms", tags=["rooms"])
+
+
+@router.get("", response_model=list[RoomOut])
+def list_rooms(
+    project_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> list[RoomOut]:
+    project = get_owned_project(db, project_id, current_user)
+    return [serialize_room(r) for r in project.rooms]
+
+
+@router.post("", response_model=RoomOut, status_code=status.HTTP_201_CREATED)
+def create_room(
+    project_id: str,
+    payload: RoomCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> RoomOut:
+    project = get_owned_project(db, project_id, current_user)
+    room = Room(
+        project_id=project.id,
+        name=payload.name.strip(),
+        surface_type=payload.surface_type,
+        width_m=payload.width_m,
+        length_m=payload.length_m,
+        ceiling_height_m=payload.ceiling_height_m,
+        openings_area_m2=payload.openings_area_m2,
+        masonry_config=payload.masonry_config.model_dump() if payload.masonry_config else None,
+        plaster_config=payload.plaster_config.model_dump() if payload.plaster_config else None,
+        tiling_config=payload.tiling_config.model_dump() if payload.tiling_config else None,
+        painting_config=payload.painting_config.model_dump() if payload.painting_config else None,
+    )
+    db.add(room)
+    db.commit()
+    db.refresh(room)
+    return serialize_room(room)
+
+
+@router.put("/{room_id}", response_model=RoomOut)
+def update_room(
+    project_id: str,
+    room_id: str,
+    payload: RoomUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> RoomOut:
+    project = get_owned_project(db, project_id, current_user)
+    room = db.get(Room, room_id)
+    if not room or room.project_id != project.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cômodo não encontrado.")
+
+    data = payload.model_dump(exclude_unset=True)
+    for field, value in data.items():
+        if field == "name" and isinstance(value, str):
+            setattr(room, field, value.strip())
+        else:
+            setattr(room, field, value)
+
+    db.add(room)
+    db.commit()
+    db.refresh(room)
+    return serialize_room(room)
+
+
+@router.delete("/{room_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_room(
+    project_id: str,
+    room_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    project = get_owned_project(db, project_id, current_user)
+    room = db.get(Room, room_id)
+    if not room or room.project_id != project.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cômodo não encontrado.")
+    db.delete(room)
+    db.commit()

@@ -1,0 +1,8 @@
+.agents/
+.ag-kit-backups/
+.git/
+.env
+.env.*
+node_modules/
+.next/
+out/

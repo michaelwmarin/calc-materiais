@@ -1,0 +1,298 @@
+"""CSV and ReportLab PDF exporters for CalcMateriais shopping lists."""
+
+import csv
+from datetime import datetime, timezone
+import io
+from xml.sax.saxutils import escape as xml_escape
+
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+from reportlab.lib.units import mm
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+from app.models.project import Project
+from app.models.room import Room
+from app.schemas.calculation import ShoppingListResponse
+
+NORMATIVE_FOOTER_TEXT = (
+    "AVISO NORMATIVO: Os quantitativos apresentados são estimativas de planejamento sujeitas às "
+    "especificações técnicas dos fabricantes, condições reais de execução em obra e às normas "
+    "técnicas vigentes — em especial ABNT NBR 15575 (Edificações habitacionais — Desempenho) e "
+    "ABNT NBR 16280 (Reforma em edificações — Sistema de gestão de reformas)."
+)
+
+USAGE_LABELS = {
+    "RESIDENCIAL": "Residencial",
+    "COMERCIAL": "Comercial",
+    "REFORMA": "Reforma",
+}
+
+
+def export_shopping_list_csv(project: Project, shopping_list: ShoppingListResponse) -> bytes:
+    """Export consolidated shopping list as UTF-8 BOM CSV with semicolon separator."""
+    output = io.StringIO()
+    writer = csv.writer(output, delimiter=";")
+
+    writer.writerow(["CalcMateriais — Lista de Compras (Suíte CalcObra)"])
+    writer.writerow(["Obra", project.name])
+    writer.writerow(["Tipo / Uso", USAGE_LABELS.get(project.usage_type, project.usage_type)])
+    if project.technical_responsible:
+        writer.writerow(["Responsável Técnico", project.technical_responsible])
+    if project.art_rrt_number:
+        writer.writerow(["ART / RRT", project.art_rrt_number])
+    if project.permit_number:
+        writer.writerow(["Alvará", project.permit_number])
+    if project.address:
+        writer.writerow(["Endereço / Município", project.address])
+    if shopping_list.loss_override_pct is not None:
+        writer.writerow(["Perda global aplicada (%)", f"{shopping_list.loss_override_pct:.1f}%"])
+    writer.writerow([])
+
+    writer.writerow(["Categoria", "Material", "Especificação", "Quantidade", "Unidade", "Embalagem sugerida"])
+    for item in shopping_list.items:
+        qty_str = f"{item.quantity:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+        writer.writerow([
+            item.category,
+            item.material,
+            item.specification,
+            qty_str,
+            item.unit,
+            item.packaging_note or "",
+        ])
+
+    writer.writerow([])
+    writer.writerow([NORMATIVE_FOOTER_TEXT])
+    return output.getvalue().encode("utf-8-sig")
+
+
+def _draw_footer(canvas, doc) -> None:
+    canvas.saveState()
+    page_w, _ = A4
+    canvas.setStrokeColor(colors.HexColor("#CBD5E1"))
+    canvas.setLineWidth(0.6)
+    canvas.line(18 * mm, 24 * mm, page_w - 18 * mm, 24 * mm)
+
+    style = ParagraphStyle(
+        "NormativeFooter",
+        fontName="Helvetica",
+        fontSize=7.2,
+        leading=9.2,
+        textColor=colors.HexColor("#475569"),
+    )
+    para = Paragraph(NORMATIVE_FOOTER_TEXT, style)
+    w, h = para.wrap(page_w - 36 * mm, 20 * mm)
+    para.drawOn(canvas, 18 * mm, 22 * mm - h)
+
+    canvas.setFont("Helvetica", 7.5)
+    canvas.setFillColor(colors.HexColor("#64748B"))
+    canvas.drawRightString(page_w - 18 * mm, 8 * mm, f"CalcMateriais (CalcObra) • Página {doc.page}")
+    canvas.restoreState()
+
+
+def export_shopping_list_pdf(
+    project: Project,
+    rooms: list[Room],
+    shopping_list: ShoppingListResponse,
+) -> bytes:
+    """Render a technical A4 PDF report with technical header, room summary, shopping list, and ABNT footer."""
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=A4,
+        leftMargin=18 * mm,
+        rightMargin=18 * mm,
+        topMargin=18 * mm,
+        bottomMargin=30 * mm,
+        title=f"CalcMateriais - {project.name}",
+    )
+
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        "DocTitle",
+        parent=styles["Heading1"],
+        fontName="Helvetica-Bold",
+        fontSize=16,
+        textColor=colors.HexColor("#0F172A"),
+        spaceAfter=2,
+    )
+    subtitle_style = ParagraphStyle(
+        "DocSubtitle",
+        parent=styles["Normal"],
+        fontName="Helvetica",
+        fontSize=9.5,
+        textColor=colors.HexColor("#475569"),
+        spaceAfter=10,
+    )
+    section_style = ParagraphStyle(
+        "SectionTitle",
+        parent=styles["Heading2"],
+        fontName="Helvetica-Bold",
+        fontSize=11,
+        textColor=colors.HexColor("#C2410C"),
+        spaceBefore=10,
+        spaceAfter=6,
+    )
+    cell_style = ParagraphStyle(
+        "TableCell",
+        parent=styles["Normal"],
+        fontName="Helvetica",
+        fontSize=8.5,
+        leading=11,
+        textColor=colors.HexColor("#0F172A"),
+    )
+    header_cell_style = ParagraphStyle(
+        "TableHeaderCell",
+        parent=styles["Normal"],
+        fontName="Helvetica-Bold",
+        fontSize=8.5,
+        leading=11,
+        textColor=colors.white,
+    )
+
+    story = []
+    now_str = datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M UTC")
+    story.append(Paragraph("CalcMateriais — Relatório de Quantitativo e Lista de Compras", title_style))
+    story.append(
+        Paragraph(
+            f"Módulo da suíte CalcObra • Emitido em {now_str}",
+            subtitle_style,
+        )
+    )
+
+    # Technical Header Box
+    tech_rows = [
+        [Paragraph("<b>Obra:</b>", cell_style), Paragraph(xml_escape(project.name), cell_style)],
+        [
+            Paragraph("<b>Tipo / Uso:</b>", cell_style),
+            Paragraph(xml_escape(USAGE_LABELS.get(project.usage_type, project.usage_type)), cell_style),
+        ],
+    ]
+    if project.technical_responsible:
+        tech_rows.append([
+            Paragraph("<b>Responsável Técnico:</b>", cell_style),
+            Paragraph(xml_escape(project.technical_responsible), cell_style),
+        ])
+    if project.art_rrt_number:
+        tech_rows.append([
+            Paragraph("<b>ART / RRT:</b>", cell_style),
+            Paragraph(xml_escape(project.art_rrt_number), cell_style),
+        ])
+    if project.permit_number:
+        tech_rows.append([
+            Paragraph("<b>Alvará:</b>", cell_style),
+            Paragraph(xml_escape(project.permit_number), cell_style),
+        ])
+    if project.address:
+        tech_rows.append([
+            Paragraph("<b>Endereço / Município:</b>", cell_style),
+            Paragraph(xml_escape(project.address), cell_style),
+        ])
+    if shopping_list.loss_override_pct is not None:
+        tech_rows.append([
+            Paragraph("<b>Perda global aplicada:</b>", cell_style),
+            Paragraph(f"{shopping_list.loss_override_pct:.1f}%", cell_style),
+        ])
+
+    tech_table = Table(tech_rows, colWidths=[45 * mm, 129 * mm])
+    tech_table.setStyle(
+        TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F8FAFC")),
+            ("BOX", (0, 0), (-1, -1), 0.75, colors.HexColor("#CBD5E1")),
+            ("INNERGRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#E2E8F0")),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ("LEFTPADDING", (0, 0), (-1, -1), 6),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+        ])
+    )
+    story.append(tech_table)
+
+    # Rooms Summary
+    story.append(Paragraph(f"1. Cômodos e Superfícies ({len(rooms)})", section_style))
+    room_rows = [
+        [
+            Paragraph("Ambiente / Superfície", header_cell_style),
+            Paragraph("Tipo", header_cell_style),
+            Paragraph("Dimensões (m)", header_cell_style),
+            Paragraph("Vãos (m²)", header_cell_style),
+        ]
+    ]
+    for r in rooms:
+        dims = (
+            f"Comp. {r.length_m:.2f} × Alt. {r.ceiling_height_m:.2f}"
+            if r.surface_type == "MURO"
+            else f"{r.width_m:.2f} × {r.length_m:.2f} × PD {r.ceiling_height_m:.2f}"
+        )
+        room_rows.append([
+            Paragraph(xml_escape(r.name), cell_style),
+            Paragraph("Muro / Parede" if r.surface_type == "MURO" else "Ambiente", cell_style),
+            Paragraph(dims, cell_style),
+            Paragraph(f"{r.openings_area_m2:.2f}", cell_style),
+        ])
+    room_table = Table(room_rows, colWidths=[64 * mm, 32 * mm, 54 * mm, 24 * mm], repeatRows=1)
+    room_table.setStyle(
+        TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0F172A")),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+            ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#CBD5E1")),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ("LEFTPADDING", (0, 0), (-1, -1), 5),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ])
+    )
+    story.append(room_table)
+
+    # Consolidated Shopping List
+    story.append(Paragraph("2. Lista de Compras Consolidada", section_style))
+    if not shopping_list.items:
+        story.append(Paragraph("Nenhum módulo de cálculo habilitado nesta obra.", cell_style))
+    else:
+        item_rows = [
+            [
+                Paragraph("Categoria", header_cell_style),
+                Paragraph("Material", header_cell_style),
+                Paragraph("Especificação / Embalagem", header_cell_style),
+                Paragraph("Qtd.", header_cell_style),
+                Paragraph("Unid.", header_cell_style),
+            ]
+        ]
+        for item in shopping_list.items:
+            spec_text = xml_escape(item.specification)
+            if item.packaging_note:
+                spec_text = f"{spec_text} • <b>{xml_escape(item.packaging_note)}</b>"
+            qty_str = f"{item.quantity:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+            item_rows.append([
+                Paragraph(xml_escape(item.category), cell_style),
+                Paragraph(f"<b>{xml_escape(item.material)}</b>", cell_style),
+                Paragraph(spec_text, cell_style),
+                Paragraph(qty_str, cell_style),
+                Paragraph(xml_escape(item.unit), cell_style),
+            ])
+        item_table = Table(
+            item_rows,
+            colWidths=[30 * mm, 44 * mm, 64 * mm, 16 * mm, 20 * mm],
+            repeatRows=1,
+        )
+        item_table.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#C2410C")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#FFF7ED")]),
+                ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#CBD5E1")),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+            ])
+        )
+        story.append(item_table)
+
+    story.append(Spacer(1, 8))
+    if project.notes:
+        story.append(Paragraph("3. Observações da Obra", section_style))
+        story.append(Paragraph(xml_escape(project.notes).replace("\n", "<br/>"), cell_style))
+
+    doc.build(story, onFirstPage=_draw_footer, onLaterPages=_draw_footer)
+    return buf.getvalue()

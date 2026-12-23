@@ -1,0 +1,199 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { FileCsv, FilePdf, Info, SlidersHorizontal } from "@phosphor-icons/react";
+import { api, ApiError } from "@/lib/api";
+import { formatNumber } from "@/lib/format";
+import type { ShoppingListResponse } from "@/types/domain";
+
+interface ShoppingListPanelProps {
+  projectId: string;
+  refreshKey: number;
+}
+
+export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelProps) {
+  const [data, setData] = useState<ShoppingListResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [useGlobalLoss, setUseGlobalLoss] = useState(false);
+  const [globalLossPct, setGlobalLossPct] = useState(10);
+
+  const effectiveOverride = useGlobalLoss ? globalLossPct : null;
+
+  const fetchList = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.getShoppingList(projectId, effectiveOverride);
+      setData(res);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao gerar lista de compras.");
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId, effectiveOverride]);
+
+  useEffect(() => {
+    void fetchList();
+  }, [fetchList, refreshKey]);
+
+  const csvUrl = api.getExportUrl(projectId, "csv", effectiveOverride);
+  const pdfUrl = api.getExportUrl(projectId, "pdf", effectiveOverride);
+
+  return (
+    <div className="space-y-5">
+      {/* Controls bar */}
+      <div className="rounded-lg border border-[#E2E8F0] bg-white p-4 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-2 text-sm font-semibold text-[#0F172A]">
+            <SlidersHorizontal size={18} className="text-[#C2410C]" />
+            <span>Margem de perda:</span>
+          </div>
+          <label className="inline-flex items-center gap-2 text-sm text-[#334155] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={useGlobalLoss}
+              onChange={(e) => setUseGlobalLoss(e.target.checked)}
+              className="h-4 w-4 accent-[#C2410C]"
+            />
+            Aplicar % global sobre toda a obra
+          </label>
+          {useGlobalLoss && (
+            <div className="flex items-center gap-3">
+              <input
+                type="range"
+                min={0}
+                max={35}
+                step={1}
+                value={globalLossPct}
+                onChange={(e) => setGlobalLossPct(Number(e.target.value))}
+                className="w-32 accent-[#C2410C]"
+                aria-label="Percentual de perda global"
+              />
+              <span className="rounded bg-[#FFF7ED] px-2.5 py-1 text-xs font-bold font-mono-metric text-[#C2410C]">
+                {globalLossPct}%
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={csvUrl}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#CBD5E1] bg-white px-3.5 py-2 text-sm font-semibold text-[#0F172A] hover:bg-[#F1F5F9] whitespace-nowrap"
+          >
+            <FileCsv size={18} className="text-[#0F766E]" />
+            Exportar CSV
+          </a>
+          <a
+            href={pdfUrl}
+            className="inline-flex items-center gap-1.5 rounded-md bg-[#C2410C] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#9A3412] whitespace-nowrap"
+          >
+            <FilePdf size={18} />
+            Exportar PDF Técnico
+          </a>
+        </div>
+      </div>
+
+      {error && (
+        <div className="rounded-md border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]">
+          {error}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="rounded-lg border border-[#E2E8F0] bg-white p-6 space-y-3">
+          <div className="h-5 w-48 rounded bg-[#E2E8F0] animate-pulse" />
+          <div className="h-10 w-full rounded bg-[#F1F5F9] animate-pulse" />
+          <div className="h-10 w-full rounded bg-[#F1F5F9] animate-pulse" />
+        </div>
+      ) : !data || data.items.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-white p-10 text-center text-sm text-[#475569]">
+          Nenhum item calculado ainda. Adicione cômodos e habilite ao menos um módulo de cálculo
+          (Alvenaria, Revestimento, Pisos/Azulejos ou Pintura).
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="rounded-lg border border-[#E2E8F0] bg-white p-4">
+              <div className="text-xs font-medium text-[#64748B]">Cômodos / Superfícies</div>
+              <div className="mt-1 text-2xl font-bold font-mono-metric text-[#0F172A]">
+                {data.room_count}
+              </div>
+            </div>
+            <div className="rounded-lg border border-[#E2E8F0] bg-white p-4">
+              <div className="text-xs font-medium text-[#64748B]">Área líquida de paredes</div>
+              <div className="mt-1 text-2xl font-bold font-mono-metric text-[#0F172A]">
+                {formatNumber(data.total_wall_area_m2)} m²
+              </div>
+            </div>
+            <div className="rounded-lg border border-[#E2E8F0] bg-white p-4">
+              <div className="text-xs font-medium text-[#64748B]">Área total de pisos</div>
+              <div className="mt-1 text-2xl font-bold font-mono-metric text-[#0F172A]">
+                {formatNumber(data.total_floor_area_m2)} m²
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            {data.categories.map((group) => (
+              <div
+                key={group.category}
+                className="overflow-hidden rounded-lg border border-[#E2E8F0] bg-white"
+              >
+                <div className="border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-[#0F172A]">{group.category}</h3>
+                  <span className="text-xs font-medium text-[#64748B]">
+                    {group.items.length} {group.items.length === 1 ? "item" : "itens"}
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-[#E2E8F0] text-sm">
+                    <thead className="text-left text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                      <tr>
+                        <th className="px-4 py-2.5">Material</th>
+                        <th className="px-4 py-2.5">Especificação / Embalagem</th>
+                        <th className="px-4 py-2.5 text-right">Quantidade</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E2E8F0]">
+                      {group.items.map((item, idx) => (
+                        <tr key={`${item.material}-${idx}`} className="hover:bg-[#F8FAFC]">
+                          <td className="px-4 py-3 font-medium text-[#0F172A]">{item.material}</td>
+                          <td className="px-4 py-3 text-[#475569]">
+                            <div>{item.specification}</div>
+                            {item.packaging_note && (
+                              <div className="mt-0.5 text-xs font-semibold text-[#0F766E]">
+                                Compra sugerida: {item.packaging_note}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <span className="text-base font-bold font-mono-metric text-[#C2410C]">
+                              {formatNumber(item.quantity)}
+                            </span>{" "}
+                            <span className="text-xs font-medium text-[#475569]">{item.unit}</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-4 flex items-start gap-3 text-xs text-[#475569]">
+            <Info size={18} className="text-[#0F766E] shrink-0 mt-0.5" />
+            <p>
+              <strong>Referência normativa:</strong> Os quantitativos são estimativas de planejamento
+              sujeitas às especificações dos fabricantes e às normas técnicas vigentes —{" "}
+              <strong>ABNT NBR 15575</strong> (Desempenho de edificações habitacionais) e{" "}
+              <strong>ABNT NBR 16280</strong> (Reformas em edificações).
+            </p>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

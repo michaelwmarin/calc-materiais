@@ -1,0 +1,30 @@
+# AG Kit directories (mandatory exclusion from Docker images)
+.agents/
+.ag-kit-backups/
+
+# Git & CI
+.git/
+.gitignore
+.github/
+
+# Secrets & local env
+.env
+.env.*
+!.env.example
+infra/nginx/certs/
+
+# Python artifacts
+**/__pycache__/
+**/*.pyc
+**/.venv/
+**/venv/
+**/.pytest_cache/
+**/.coverage
+
+# Node / Next artifacts
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# Docs & plan files
+*.md
