@@ -2,10 +2,24 @@
 
 from pydantic import BaseModel, EmailStr, Field
 
+from app.schemas.fields import FullName, NewPassword
+
 
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=128)
+
+
+class PublicAuthConfig(BaseModel):
+    allow_public_registration: bool
+
+
+class RegisterRequest(BaseModel):
+    """Public sign-up payload; unknown fields such as `role` are ignored."""
+
+    full_name: FullName
+    email: EmailStr
+    password: NewPassword
 
 
 class Verify2FARequest(BaseModel):
@@ -34,7 +48,7 @@ class AuthResponse(BaseModel):
 
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)
-    new_password: str = Field(min_length=8, max_length=128)
+    new_password: NewPassword
 
 
 class ForgotPasswordRequest(BaseModel):
@@ -43,7 +57,7 @@ class ForgotPasswordRequest(BaseModel):
 
 class ResetPasswordRequest(BaseModel):
     token: str = Field(min_length=16, max_length=256)
-    new_password: str = Field(min_length=8, max_length=128)
+    new_password: NewPassword
 
 
 class TwoFactorSetupResponse(BaseModel):

@@ -15,6 +15,22 @@ export default function LoginPage() {
   const [tempToken, setTempToken] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [allowRegistration, setAllowRegistration] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .authConfig()
+      .then((config) => {
+        if (active) setAllowRegistration(config.allow_public_registration);
+      })
+      .catch(() => {
+        // Keep the sign-up link hidden when the config is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Mandatory security rule: clear sensitive credentials when leaving/unmounting
   useEffect(() => {
@@ -159,6 +175,18 @@ export default function LoginPage() {
                 <Key size={18} weight="bold" />
                 {submitting ? "Entrando..." : "Entrar"}
               </button>
+
+              {allowRegistration && (
+                <p className="text-center text-sm text-[#475569]">
+                  Não tem conta?{" "}
+                  <Link
+                    href="/cadastro"
+                    className="font-medium text-[#C2410C] hover:text-[#9A3412]"
+                  >
+                    Criar conta
+                  </Link>
+                </p>
+              )}
             </form>
           ) : (
             <form onSubmit={handleVerify2fa} className="space-y-5">

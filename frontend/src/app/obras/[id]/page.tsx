@@ -380,9 +380,8 @@ export default function ObraDetalhePage() {
                                 demãos)
                               </div>
                               <div className="font-mono-metric text-[#334155]">
-                                Tinta: <strong>{formatNumber(painting.paint_liters, 1)} L</strong> (
-                                {painting.paint_cans_18l} lata(s) 18 L + {painting.paint_gallons_3_6l}{" "}
-                                galão(ões) 3,6 L)
+                                Tinta: <strong>{formatNumber(painting.paint_liters, 1)} L</strong>
+                                {painting.paint_packaging ? ` (${painting.paint_packaging})` : ""}
                               </div>
                               <div className="font-mono-metric text-[#334155]">
                                 {painting.sealer_liters > 0

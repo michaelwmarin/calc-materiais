@@ -33,6 +33,8 @@ from app.schemas.auth import (
     ChangePasswordRequest,
     ForgotPasswordRequest,
     LoginRequest,
+    PublicAuthConfig,
+    RegisterRequest,
     ResetPasswordRequest,
     TwoFactorDisableRequest,
     TwoFactorEnableRequest,
@@ -40,6 +42,7 @@ from app.schemas.auth import (
     UserProfile,
     Verify2FARequest,
 )
+from app.services.accounts import EmailAlreadyRegisteredError, create_user_account
 from app.services.email import send_password_reset_email
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -53,6 +56,47 @@ def _issue_session(response: Response, user: User) -> AuthResponse:
         access_token=token,
         user=UserProfile.model_validate(user),
     )
+
+
+def require_public_registration() -> None:
+    if not get_settings().allow_public_registration:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="O cadastro público está desativado. Solicite acesso ao administrador.",
+        )
+
+
+@router.get("/config", response_model=PublicAuthConfig)
+def public_auth_config() -> PublicAuthConfig:
+    return PublicAuthConfig(allow_public_registration=get_settings().allow_public_registration)
+
+
+@router.post(
+    "/register",
+    response_model=AuthResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_public_registration)],
+)
+def register(
+    payload: RegisterRequest,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> AuthResponse:
+    """Create a regular (never admin) account and sign it in."""
+    try:
+        user = create_user_account(
+            db,
+            email=payload.email,
+            full_name=payload.full_name,
+            password=payload.password,
+            role="user",
+        )
+    except EmailAlreadyRegisteredError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Já existe uma conta com este e-mail. Entre ou recupere sua senha.",
+        ) from exc
+    return _issue_session(response, user)
 
 
 @router.post("/login", response_model=AuthResponse)

@@ -145,6 +145,7 @@ class PaintingResult(BaseModel):
     paint_liters: float
     paint_cans_18l: int
     paint_gallons_3_6l: int
+    paint_packaging: str  # PT-BR text ready for display, e.g. "7 latas de 18 L"
 
 
 class RoomCalculationSummary(BaseModel):

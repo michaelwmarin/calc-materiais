@@ -9,6 +9,7 @@ from app.core.database import get_db
 from app.core.security import hash_password
 from app.models.user import User
 from app.schemas.user import AdminResetPasswordRequest, UserCreate, UserOut, UserUpdate
+from app.services.accounts import EmailAlreadyRegisteredError, create_user_account
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -28,22 +29,20 @@ def create_user(
     _: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> UserOut:
-    email = payload.email.strip().lower()
-    if db.scalar(select(User).where(User.email == email)):
+    try:
+        user = create_user_account(
+            db,
+            email=payload.email,
+            full_name=payload.full_name,
+            password=payload.password,
+            role=payload.role,
+            is_active=payload.is_active,
+        )
+    except EmailAlreadyRegisteredError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Já existe um usuário com este e-mail.",
-        )
-    user = User(
-        email=email,
-        full_name=payload.full_name.strip(),
-        hashed_password=hash_password(payload.password),
-        role=payload.role,
-        is_active=payload.is_active,
-    )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
+        ) from exc
     return UserOut.model_validate(user)
 
 

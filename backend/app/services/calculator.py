@@ -28,6 +28,7 @@ from app.schemas.calculation import (
     TilingConfig,
     TilingResult,
 )
+from app.services.formatting import _fmt_int_pt
 
 CEMENT_BAG_KG = 50.0
 LIME_BAG_KG = 20.0
@@ -35,6 +36,7 @@ ADHESIVE_BAG_KG = 20.0
 PUTTY_PAIL_KG = 25.0
 PAINT_CAN_LITERS = 18.0
 PAINT_GALLON_LITERS = 3.6
+GALLONS_PER_CAN_SWAP = 4  # from 4 gallons on, one 18 L can is bought instead
 
 
 @dataclass(frozen=True)
@@ -91,7 +93,7 @@ def _ceil_clean(value: float) -> int:
 
 
 def split_paint_containers(liters: float) -> tuple[int, int]:
-    """Break a required liquid volume into optimal 18 L cans and 3.6 L gallons."""
+    """Break a liquid volume into 18 L cans and 3.6 L gallons (4+ gallons become one can)."""
     if liters <= 0:
         return (0, 0)
     clean_liters = round(liters, 9)
@@ -100,10 +102,22 @@ def split_paint_containers(liters: float) -> tuple[int, int]:
     if remainder <= 1e-6:
         return (cans, 0)
     gallons = _ceil_clean(remainder / PAINT_GALLON_LITERS)
-    if gallons >= 5:
+    if gallons >= GALLONS_PER_CAN_SWAP:
         cans += 1
         gallons = 0
     return (cans, gallons)
+
+
+def format_paint_containers(cans_18l: int, gallons_3_6l: int) -> str:
+    """Describe paint packaging in PT-BR, omitting zeroed terms (empty string if both are zero)."""
+    parts: list[str] = []
+    if cans_18l > 0:
+        parts.append(f"{_fmt_int_pt(cans_18l)} {'lata' if cans_18l == 1 else 'latas'} de 18 L")
+    if gallons_3_6l > 0:
+        parts.append(
+            f"{_fmt_int_pt(gallons_3_6l)} {'galão' if gallons_3_6l == 1 else 'galões'} de 3,6 L"
+        )
+    return " + ".join(parts)
 
 
 def calculate_room_geometry(
@@ -333,6 +347,7 @@ def calculate_painting(
         paint_liters=round(paint_liters, 2),
         paint_cans_18l=paint_cans,
         paint_gallons_3_6l=paint_gallons,
+        paint_packaging=format_paint_containers(paint_cans, paint_gallons),
     )
 
 

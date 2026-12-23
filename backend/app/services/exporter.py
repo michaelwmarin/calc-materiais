@@ -14,6 +14,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 from app.models.project import Project
 from app.models.room import Room
 from app.schemas.calculation import ShoppingListResponse
+from app.services.formatting import _fmt_datetime_brt, _fmt_num_pt, _fmt_qty_pt
 
 NORMATIVE_FOOTER_TEXT = (
     "AVISO NORMATIVO: Os quantitativos apresentados são estimativas de planejamento sujeitas às "
@@ -46,11 +47,12 @@ def export_shopping_list_csv(project: Project, shopping_list: ShoppingListRespon
     if project.address:
         writer.writerow(["Endereço / Município", project.address])
     if shopping_list.loss_override_pct is not None:
-        writer.writerow(["Perda global aplicada (%)", f"{shopping_list.loss_override_pct:.1f}%"])
+        writer.writerow(["Perda global aplicada (%)", f"{_fmt_num_pt(shopping_list.loss_override_pct, 1)}%"])
     writer.writerow([])
 
     writer.writerow(["Categoria", "Material", "Especificação", "Quantidade", "Unidade", "Embalagem sugerida"])
     for item in shopping_list.items:
+        # Plain decimal comma, no thousands separator: Excel PT-BR must import it as a number
         qty_str = f"{item.quantity:.2f}".rstrip("0").rstrip(".").replace(".", ",")
         writer.writerow([
             item.category,
@@ -151,7 +153,7 @@ def export_shopping_list_pdf(
     )
 
     story = []
-    now_str = datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M UTC")
+    now_str = _fmt_datetime_brt(datetime.now(timezone.utc))
     story.append(Paragraph("CalcMateriais — Relatório de Quantitativo e Lista de Compras", title_style))
     story.append(
         Paragraph(
@@ -191,7 +193,7 @@ def export_shopping_list_pdf(
     if shopping_list.loss_override_pct is not None:
         tech_rows.append([
             Paragraph("<b>Perda global aplicada:</b>", cell_style),
-            Paragraph(f"{shopping_list.loss_override_pct:.1f}%", cell_style),
+            Paragraph(f"{_fmt_num_pt(shopping_list.loss_override_pct, 1)}%", cell_style),
         ])
 
     tech_table = Table(tech_rows, colWidths=[45 * mm, 129 * mm])
@@ -220,15 +222,15 @@ def export_shopping_list_pdf(
     ]
     for r in rooms:
         dims = (
-            f"Comp. {r.length_m:.2f} × Alt. {r.ceiling_height_m:.2f}"
+            f"Comp. {_fmt_num_pt(r.length_m, 2)} × Alt. {_fmt_num_pt(r.ceiling_height_m, 2)}"
             if r.surface_type == "MURO"
-            else f"{r.width_m:.2f} × {r.length_m:.2f} × PD {r.ceiling_height_m:.2f}"
+            else f"{_fmt_num_pt(r.width_m, 2)} × {_fmt_num_pt(r.length_m, 2)} × PD {_fmt_num_pt(r.ceiling_height_m, 2)}"
         )
         room_rows.append([
             Paragraph(xml_escape(r.name), cell_style),
             Paragraph("Muro / Parede" if r.surface_type == "MURO" else "Ambiente", cell_style),
             Paragraph(dims, cell_style),
-            Paragraph(f"{r.openings_area_m2:.2f}", cell_style),
+            Paragraph(_fmt_num_pt(r.openings_area_m2, 2), cell_style),
         ])
     room_table = Table(room_rows, colWidths=[64 * mm, 32 * mm, 54 * mm, 24 * mm], repeatRows=1)
     room_table.setStyle(
@@ -261,13 +263,12 @@ def export_shopping_list_pdf(
         for item in shopping_list.items:
             spec_text = xml_escape(item.specification)
             if item.packaging_note:
-                spec_text = f"{spec_text} • <b>{xml_escape(item.packaging_note)}</b>"
-            qty_str = f"{item.quantity:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+                spec_text = f"{spec_text} — <b>{xml_escape(item.packaging_note)}</b>"
             item_rows.append([
                 Paragraph(xml_escape(item.category), cell_style),
                 Paragraph(f"<b>{xml_escape(item.material)}</b>", cell_style),
                 Paragraph(spec_text, cell_style),
-                Paragraph(qty_str, cell_style),
+                Paragraph(_fmt_qty_pt(item.quantity), cell_style),
                 Paragraph(xml_escape(item.unit), cell_style),
             ])
         item_table = Table(

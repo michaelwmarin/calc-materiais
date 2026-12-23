@@ -5,6 +5,7 @@ import type {
   ProjectPayload,
   ProjectSummary,
   ProjectTemplate,
+  PublicAuthConfig,
   RoomItem,
   RoomPayload,
   ShoppingListResponse,
@@ -63,6 +64,12 @@ export const api = {
     request<AuthResponse>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
+    }),
+  authConfig: () => request<PublicAuthConfig>("/api/auth/config"),
+  register: (payload: { full_name: string; email: string; password: string }) =>
+    request<AuthResponse>("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
   verify2fa: (temp_token: string, code: string) =>
     request<AuthResponse>("/api/auth/verify-2fa", {

@@ -144,6 +144,9 @@ def test_project_template_clone_and_exports(client: TestClient, admin_headers: d
     assert "Eng. Carlos Silva" in csv_text
     assert "ABNT NBR 15575" in csv_text
     assert "ABNT NBR 16280" in csv_text
+    assert "lata(s)" not in csv_text
+    assert "galão(ões)" not in csv_text
+    assert "caixa de 2,00 m²" in csv_text
 
     # PDF Export
     pdf_resp = client.get(f"/api/projects/{project_id}/export/pdf", headers=admin_headers)

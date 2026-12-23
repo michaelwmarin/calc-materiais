@@ -88,6 +88,15 @@ ${FRONTEND_HEALTH_BLOCK}
         proxy_set_header X-Forwarded-Proto \$scheme;
     }
 
+    location = ${BASE_PREFIX}/api/auth/register {
+        limit_req zone=auth_limit burst=10 nodelay;
+        proxy_pass http://calcmateriais_backend/api/auth/register;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+
     location ${API_LOCATION} {
         proxy_pass http://calcmateriais_backend/api/;
         proxy_set_header Host \$host;

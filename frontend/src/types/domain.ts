@@ -24,6 +24,10 @@ export interface UserAdminItem extends UserProfile {
   created_at: string;
 }
 
+export interface PublicAuthConfig {
+  allow_public_registration: boolean;
+}
+
 export interface AuthResponse {
   requires_2fa: boolean;
   temp_token: string | null;
@@ -170,6 +174,7 @@ export interface PaintingResult {
   paint_liters: number;
   paint_cans_18l: number;
   paint_gallons_3_6l: number;
+  paint_packaging: string;
 }
 
 export interface RoomCalculationSummary {

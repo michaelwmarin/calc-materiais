@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     )
     public_app_url: str = Field(default="https://localhost", alias="PUBLIC_APP_URL")
 
+    # Public self sign-up (POST /api/auth/register); disabled unless explicitly enabled
+    allow_public_registration: bool = Field(default=False, alias="ALLOW_PUBLIC_REGISTRATION")
+
     smtp_host: str = Field(default="", alias="SMTP_HOST")
     smtp_port: int = Field(default=587, alias="SMTP_PORT")
     smtp_user: str = Field(default="", alias="SMTP_USER")

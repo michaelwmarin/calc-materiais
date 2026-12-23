@@ -16,6 +16,7 @@ from app.services.calculator import (
     calculate_room,
     calculate_room_geometry,
     calculate_tiling,
+    format_paint_containers,
     split_paint_containers,
 )
 
@@ -171,15 +172,39 @@ class TestPaintingModule:
             (0.0, (0, 0)),
             (3.6, (0, 1)),
             (7.2, (0, 2)),
-            (14.4, (0, 4)),
-            (15.0, (1, 0)),   # 5 gallons = 18 L -> 1 can of 18 L
+            (9.7, (0, 3)),
+            (10.8, (0, 3)),
+            (10.800000000000002, (0, 3)),  # next double after 10.8: noise must not add a 4th gallon
+            (28.800000000000004, (1, 3)),
+            (10.81, (1, 0)),  # 4 gallons -> 1 can of 18 L
+            (12.1, (1, 0)),
+            (14.4, (1, 0)),
+            (15.0, (1, 0)),
             (18.0, (1, 0)),
+            (18.000000000000004, (1, 0)),
             (21.5, (1, 1)),
             (35.0, (2, 0)),
+            (60.14, (3, 2)),
+            (120.28, (7, 0)),
         ],
     )
     def test_paint_container_breakdown(self, liters: float, expected: tuple[int, int]) -> None:
         assert split_paint_containers(liters) == expected
+
+    @pytest.mark.parametrize(
+        ("liters", "expected"),
+        [
+            (0.0, ""),
+            (3.6, "1 galão de 3,6 L"),
+            (9.7, "3 galões de 3,6 L"),
+            (12.1, "1 lata de 18 L"),
+            (21.6, "1 lata de 18 L + 1 galão de 3,6 L"),
+            (60.14, "3 latas de 18 L + 2 galões de 3,6 L"),
+            (120.28, "7 latas de 18 L"),
+        ],
+    )
+    def test_paint_container_text(self, liters: float, expected: str) -> None:
+        assert format_paint_containers(*split_paint_containers(liters)) == expected
 
     def test_painting_walls_and_ceiling(self) -> None:
         geo = calculate_room_geometry(width_m=4.0, length_m=5.0, ceiling_height_m=2.7, openings_area_m2=3.6)
@@ -198,9 +223,10 @@ class TestPaintingModule:
         res = calculate_painting(geo, cfg)
         # net wall = 18*2.7 - 3.6 = 45.0; ceiling = 20.0 -> 65.0 m²
         assert res.paintable_area_m2 == 65.0
-        # paint liters = 65 * 2 / 10 * 1.05 = 13.65 L -> 0 cans 18L + 4 gallons 3.6L
+        # paint liters = 65 * 2 / 10 * 1.05 = 13.65 L -> 4 gallons -> 1 can of 18 L
         assert res.paint_liters == 13.65
-        assert (res.paint_cans_18l, res.paint_gallons_3_6l) == (0, 4)
+        assert (res.paint_cans_18l, res.paint_gallons_3_6l) == (1, 0)
+        assert res.paint_packaging == "1 lata de 18 L"
         assert res.sealer_liters == 6.83
         assert res.putty_kg == 68.25
         assert res.putty_pails_25kg == 3

@@ -46,7 +46,7 @@ export function AppShell({ children, requireAdmin = false }: AppShellProps) {
   const navItems = [
     { href: "/obras", label: "Obras", icon: Buildings, show: true },
     { href: "/conta", label: "Minha conta", icon: UserCircle, show: true },
-    { href: "/configuracoes", label: "Configurações", icon: GearSix, show: true },
+    { href: "/configuracoes", label: "Configurações", icon: GearSix, show: user.role === "admin" },
   ].filter((item) => item.show);
 
   const isActive = (href: string) =>
