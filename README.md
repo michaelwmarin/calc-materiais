@@ -1,194 +1,528 @@
 # CalcMateriais
 
-![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-C2410C)
-![Python 3.12](https://img.shields.io/badge/backend-Python%203.12%20%7C%20FastAPI-0F766E)
-![Next.js 15](https://img.shields.io/badge/frontend-Next.js%2015%20%7C%20TypeScript-0F172A)
-![Docker](https://img.shields.io/badge/deploy-Docker%20Compose-2496ED)
+Aplicação web para estimar materiais de construção: alvenaria, revestimento de base, pisos e azulejos e pintura. A partir das medidas dos cômodos, calcula os quantitativos com margem de perda, consolida a lista de compras por embalagem e gera relatórios em PDF e CSV. É um módulo da suíte CalcObra e funciona sozinho ou atrás do proxy do Hub.
 
-Calculadora open source de materiais de construção — módulo da suíte **CalcObra**.
+> O CalcMateriais é uma ferramenta de apoio. As quantidades são estimativas de planejamento e dependem dos dados informados, das especificações dos fabricantes, das condições da obra e da revisão por profissional habilitado.
 
-Cadastre obras e cômodos, configure perdas e gere uma **lista de compras consolidada** com exportação em **CSV** e **PDF**, pronta para rodar de forma independente (`/`) ou atrás de um proxy reverso em subpath (ex.: `/materiais`).
+## Capturas de tela
 
----
+![Minhas obras](docs/screenshots/obras.png)
+![Cômodos e cálculos da obra](docs/screenshots/obra.png)
+![Lista de compras consolidada](docs/screenshots/lista.png)
+
+## Instalação
+
+| Opção | Indicada para |
+| --- | --- |
+| [1. Docker com imagens prontas](#opção-1-docker-com-imagens-prontas-recomendado) (recomendado) | Usar o sistema sem compilar nada |
+| [2. Docker com build local](#opção-2-docker-com-build-local) | Desenvolver, alterar o código ou usar um prefixo de URL |
+| [3. Sem Docker](#opção-3-sem-docker) | Servidores onde não é possível usar Docker |
+
+As opções com Docker requerem Linux com `openssl`, Docker Engine, Docker Compose v2 e as portas 80 e 443 livres. As imagens prontas exigem um servidor `amd64` (x86-64) e atendem apenas na raiz do domínio. Em ARM, ou para usar um prefixo como `/materiais`, use o build local.
+
+Em todas elas, comece baixando o repositório:
+
+```bash
+git clone https://github.com/michaelwmarin/calc-materiais.git
+cd calc-materiais
+```
+
+Para servir o sistema junto com outros módulos, no mesmo domínio, veja [Atrás do proxy do Hub](#atrás-do-proxy-do-hub).
+
+### Opção 1: Docker com imagens prontas (recomendado)
+
+```bash
+./setup.sh --pull
+```
+
+O `setup.sh`:
+
+1. cria o `.env` com segredos aleatórios fortes e permissão `600`;
+2. gera um certificado TLS autoassinado em `infra/nginx/certs/`, válido por 365 dias;
+3. baixa as imagens do GitHub Container Registry (GHCR) e sobe os 5 containers: Nginx, frontend, backend, PostgreSQL e Redis;
+4. cria as tabelas do banco com as migrations do Alembic;
+5. cria a conta administradora `admin@calcmateriais.com`, se ela ainda não existir, e mostra a senha no terminal.
+
+Depois, siga os [primeiros passos](#primeiros-passos).
+
+O script não grava a escolha das imagens prontas. Para que os demais comandos `docker compose` deste documento também as usem, adicione ao `.env`:
+
+```dotenv
+COMPOSE_FILE=docker-compose.ghcr.yml
+```
+
+Para atualizar o sistema:
+
+```bash
+git pull
+docker compose pull && docker compose up -d
+docker compose exec backend alembic upgrade head
+docker compose restart nginx
+```
+
+O `git pull` atualiza os arquivos do Compose e do Nginx. O `alembic` aplica mudanças no banco, quando houver. O `restart` faz o Nginx encontrar os containers recriados.
+
+> Se o download falhar com `denied` ou `unauthorized`, as imagens ainda não estão públicas. Entre com `docker login ghcr.io`, usando um token do GitHub com a permissão `read:packages`, ou use a opção 2.
+
+### Opção 2: Docker com build local
+
+```bash
+./setup.sh
+```
+
+O script faz a mesma preparação da opção 1, mas constrói as imagens a partir do código. Depois de alterar o código ou baixar uma nova versão, reconstrua:
+
+```bash
+docker compose up -d --build backend frontend
+docker compose exec backend alembic upgrade head
+docker compose restart nginx
+```
+
+Para trocar de opção, ajuste o `COMPOSE_FILE` no `.env`, se o tiver definido, e execute `./setup.sh --pull` ou `./setup.sh`. Os dados são mantidos.
+
+### Opção 3: Sem Docker
+
+Requisitos: Python 3.12, Node.js 22, PostgreSQL 16, Redis 7, `openssl` e um proxy reverso com HTTPS, como Caddy ou Nginx. Os comandos abaixo consideram Linux e PostgreSQL e Redis no mesmo servidor.
+
+**1. Variáveis de ambiente.** Na raiz do repositório, crie `backend/.env` com segredos aleatórios, trocando o domínio de exemplo:
+
+```bash
+PG_PASS="$(openssl rand -hex 24)"
+REDIS_PASS="$(openssl rand -hex 24)"
+(umask 077; cat > backend/.env <<EOF
+ENVIRONMENT=production
+SECRET_KEY=$(openssl rand -hex 32)
+DATABASE_URL=postgresql+psycopg2://calcmateriais:${PG_PASS}@127.0.0.1:5432/calcmateriais
+REDIS_URL=redis://:${REDIS_PASS}@127.0.0.1:6379/0
+PUBLIC_APP_URL=https://calc.exemplo.com.br
+CORS_ORIGINS=https://calc.exemplo.com.br
+COOKIE_SECURE=true
+ALLOW_PUBLIC_REGISTRATION=false
+EOF
+)
+```
+
+| Variável | Uso |
+| --- | --- |
+| `SECRET_KEY` | Assina os tokens de sessão. Use no mínimo 32 caracteres aleatórios |
+| `DATABASE_URL` | Conexão com o PostgreSQL |
+| `REDIS_URL` | Conexão com o Redis |
+| `PUBLIC_APP_URL` | Endereço público usado nos links de redefinição de senha |
+| `COOKIE_SECURE` | Restringe o cookie de sessão a HTTPS. Mantenha `true` em produção |
+
+As demais variáveis, como SMTP e duração da sessão, estão no [.env.example](.env.example) e são opcionais.
+
+**2. PostgreSQL e Redis.** No mesmo terminal, crie o usuário e o banco:
+
+```bash
+sudo -u postgres psql \
+  -c "CREATE ROLE calcmateriais LOGIN PASSWORD '${PG_PASS}'" \
+  -c "CREATE DATABASE calcmateriais OWNER calcmateriais"
+```
+
+No arquivo de configuração do Redis, geralmente `/etc/redis/redis.conf`, defina `requirepass` com a senha que está em `REDIS_URL` e reinicie o serviço.
+
+**3. Backend.** O `alembic` cria as tabelas, e o `seed-admin`, a [conta administradora](#conta-administradora-inicial):
+
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+alembic upgrade head
+python -m app.cli seed-admin
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers
+```
+
+Execute sempre a partir de `backend/`: é nessa pasta que a aplicação procura o `.env`.
+
+**4. Frontend.** Em outro terminal, a partir da raiz do repositório:
+
+```bash
+cd frontend
+npm ci
+npm run build
+cp -r .next/static .next/standalone/.next/static
+HOSTNAME=127.0.0.1 PORT=3000 node .next/standalone/server.js
+```
+
+**5. Proxy reverso.** É necessário para usar o sistema: o navegador chama a API em `/api`, no mesmo endereço da interface, e o login exige HTTPS. Exemplo de `Caddyfile`, com certificado emitido automaticamente:
+
+```caddyfile
+calc.exemplo.com.br {
+	request_body {
+		max_size 10MB
+	}
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8000
+	}
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}
+```
+
+O prefixo `/api` faz parte das rotas do backend e não deve ser removido pelo proxy. O exemplo não inclui os cabeçalhos de segurança nem os limites de requisições. Para tê-los, recomendados em qualquer instalação aberta à internet, use Nginx com base na configuração gerada por [infra/nginx/entrypoint.sh](infra/nginx/entrypoint.sh), trocando `backend:8000` e `frontend:3000` por `127.0.0.1:8000` e `127.0.0.1:3000` e ajustando os caminhos dos certificados.
+
+Em produção, execute o backend e o frontend como serviços, por exemplo com systemd, e com um usuário sem privilégios. O `scripts/reset_password.sh` depende do Docker. Sem ele, defina uma nova senha executando em `backend/`, com o ambiente virtual ativado:
+
+```bash
+python -m app.cli reset-password --email usuario@exemplo.com.br
+```
+
+### Primeiros passos
+
+Com Docker, abra `https://localhost` ou `https://IP-DO-SERVIDOR`. O navegador mostra um aviso de segurança porque o certificado é autoassinado. Sem Docker, abra o domínio configurado no proxy. Em seguida:
+
+1. entre com a [conta administradora inicial](#conta-administradora-inicial);
+2. altere a senha em "Minha conta";
+3. ative o [2FA](#verificação-em-duas-etapas-2fa), também em "Minha conta";
+4. com Docker, [use um domínio próprio](#domínio-próprio-e-certificado) com certificado válido;
+5. em "Obras", clone uma obra-modelo para conhecer os cálculos ou crie a sua.
+
+#### Conta administradora inicial
+
+Na primeira instalação, o `./setup.sh`, com ou sem `--pull`, cria a conta `admin@calcmateriais.com` com uma senha aleatória de 16 caracteres. O e-mail e a senha aparecem no terminal ao concluir.
+
+- **A senha é exibida uma única vez.** O banco guarda apenas o hash. Se executar o script em uma automação, cuide para que a saída não fique gravada em logs.
+- **Se perder a senha,** gere outra com `./scripts/reset_password.sh`.
+- **Se a conta já existir,** nada é criado nem alterado. O script apenas informa que ela existe.
+
+> `admin@calcmateriais.com` serve para entrar no sistema e não corresponde a uma caixa de e-mail sua. Antes de configurar o SMTP, crie uma conta com o seu e-mail, [torne-a administradora](#painel-do-administrador) e desative a conta inicial. Caso contrário, links de redefinição de senha dessa conta seriam enviados a um endereço que você não controla.
+
+#### Executar o setup novamente
+
+O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificados e as contas existentes são preservados. Não o use [atrás do proxy do Hub](#atrás-do-proxy-do-hub), porque ele sobe também o Nginx deste projeto.
+
+> **Guarde uma cópia segura do `.env`.**
+>
+> - O PostgreSQL grava a senha ao criar o volume de dados. Se o `.env` for gerado de novo, a nova senha não abrirá o banco existente.
+> - Trocar o `SECRET_KEY` encerra todas as sessões abertas, e os usuários precisam entrar de novo.
 
 ## Funcionalidades
 
-| Área | O que entrega |
+**Cálculo de materiais**
+
+- **Alvenaria:** blocos cerâmicos, blocos de concreto ou tijolo maciço, com cimento, areia e cal da argamassa de assentamento.
+- **Revestimento de base:** chapisco, reboco ou emboço e contrapiso, com espessura, traço e número de faces configuráveis.
+- **Pisos e azulejos:** caixas, argamassa colante AC-I, AC-II ou AC-III e rejunte, com paginação reta ou diagonal.
+- **Pintura:** selador, massa corrida ou acrílica e tinta em latas de 18 L e galões de 3,6 L, com desconto de vãos.
+- **Obras-modelo:** reforma de banheiro, pintura de apartamento de 2 quartos e construção de muro de 20 m.
+- **Lista de compras:** soma todos os cômodos da obra por categoria, com ajuste global da margem de perda.
+- **Relatórios:** PDF com responsável técnico, ART/RRT, alvará e endereço, e CSV pronto para o Excel em português.
+
+**Contas e administração**
+
+- **Contas de usuário:** cada conta vê apenas as próprias obras.
+- **Cadastro público opcional:** desligado por padrão. Quando ligado, a tela de login mostra o link "Criar conta".
+- **Recuperação de senha:** link por e-mail, quando o SMTP está configurado.
+- **2FA opcional:** por aplicativo autenticador (TOTP), ativado por cada usuário.
+- **Painel do administrador:** gestão de usuários e configuração de SMTP.
+
+### Critérios de cálculo
+
+| Parâmetro | Valor adotado |
 | --- | --- |
-| **Alvenaria** | Blocos cerâmicos (`9×19×19`, `14×19×19`), blocos de concreto (`14×19×39`) e tijolo maciço, além de argamassa de assentamento (cimento 50 kg, areia em m³ e cal 20 kg quando aplicável). |
-| **Revestimento de base** | Chapisco, reboco/emboço e contrapiso com espessura, faces e traços configuráveis. |
-| **Pisos e azulejos** | Paginação reta (10%) ou diagonal (15%), caixas (`m²/caixa`), argamassa colante `AC-I` / `AC-II` / `AC-III` (20 kg) e rejunte (kg). |
-| **Pintura** | Paredes e teto com desconto de vãos, demãos, selador/fundo, massa corrida/acrílica (25 kg) e tinta em latas de 18 L e galões de 3,6 L (otimização automática: 4 galões ou mais viram +1 lata). |
-| **Obras-modelo** | 3 modelos prontos para clonar: *Reforma de Banheiro*, *Pintura de Apartamento 2 Quartos* e *Construção de Muro 20m*. |
-| **Lista consolidada e exportação** | Soma todos os cômodos antes de arredondar embalagens, permite override global de perda (0 a 50%), gera CSV compatível com Excel PT-BR e PDF técnico (ReportLab) com dados de ART/RRT/alvará e referência às normas **ABNT NBR 15575** e **ABNT NBR 16280**. |
-| **Acesso e administração** | Autenticação JWT com revogação via Redis, 2FA (TOTP), recuperação de senha por SMTP, perfis `admin` e `user` e autocadastro público opcional (`/cadastro`, desligado por padrão). |
+| Referência de consumo | TCPO/SINAPI |
+| Perda padrão | 10% em alvenaria, revestimento de base e paginação reta; 15% na diagonal; 5% em pintura |
+| Perda global | Substitui a de todos os módulos: até 35% na tela e até 50% pela API |
+| Embalagens | Cimento 50 kg, cal e argamassa colante 20 kg, massa 25 kg, tinta 18 L e 3,6 L |
+| Tinta e selador | Latas de 18 L e galões de 3,6 L para o restante; 4 galões viram mais uma lata |
+| Arredondamento | Sempre para cima, sobre o total da obra, sem somar unidades por imprecisão numérica |
 
-> Os quantitativos são estimativas de planejamento baseadas em consumos de referência TCPO/SINAPI. Não substituem a especificação dos fabricantes nem a avaliação de um profissional habilitado.
+Como a lista soma a obra inteira antes de arredondar, ela pode indicar menos embalagens que a soma dos cômodos vistos um a um.
 
----
+## Arquitetura
 
-## Stack
+| Camada | Tecnologia |
+| --- | --- |
+| Proxy e TLS | Nginx 1.27 |
+| Frontend | Next.js 15, React 19, TypeScript, Tailwind CSS 4 |
+| Backend | Python 3.12, FastAPI, SQLAlchemy 2.0, Pydantic 2, Alembic |
+| Banco de dados | PostgreSQL 16 |
+| Sessões encerradas | Redis 7 |
+| PDF | ReportLab |
 
-- **Backend:** Python 3.12, FastAPI, SQLAlchemy 2.0, Pydantic 2, Alembic, ReportLab, PyJWT, bcrypt, PyOTP
-- **Frontend:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS 4, `@phosphor-icons/react`
-- **Dados e sessão:** PostgreSQL 16 e Redis 7 (AOF)
-- **Proxy / TLS:** Nginx 1.27 Alpine (TLS 1.2/1.3, headers de segurança e rate limiting)
-- **Distribuição:** Docker Compose local ou imagens pré-compiladas no GHCR
-
----
-
-## Instalação rápida (modo standalone)
-
-**Pré-requisitos:** Docker com plugin Compose e `openssl`.
-
-```bash
-chmod +x setup.sh scripts/reset_password.sh infra/nginx/entrypoint.sh
-./setup.sh          # build local
-# ou:
-./setup.sh --pull   # usa imagens publicadas no GHCR
+```text
+calc-materiais/
+├── setup.sh                  instalação em um comando
+├── docker-compose.yml        os 5 serviços, com build local
+├── docker-compose.ghcr.yml   os 5 serviços, com imagens prontas do GHCR
+├── .env.example              modelo das variáveis de ambiente
+├── backend/                  API, motor de cálculo, relatórios, migrations e testes
+├── frontend/                 interface web
+├── infra/nginx/              configuração do proxy e certificados
+├── scripts/                  redefinição de senha
+└── docs/screenshots/         capturas de tela
 ```
 
-O `setup.sh` realiza automaticamente:
+## Configuração
 
-1. Geração do `.env` com segredos aleatórios (`chmod 600`).
-2. Criação de certificado TLS autoassinado em `infra/nginx/certs`.
-3. Subida de PostgreSQL, Redis, backend, frontend e Nginx.
-4. Execução das migrations Alembic.
-5. Criação do usuário inicial `admin@calcmateriais.com` com senha aleatória exibida uma única vez no terminal.
+O `setup.sh` já deixa o `.env` pronto. Para configurar manualmente, copie o [.env.example](.env.example) e substitua todos os valores de exemplo.
 
-Acesse `https://localhost` (no primeiro acesso, o navegador alerta sobre o certificado autoassinado).
-
-### Redefinir senha pelo terminal
-
-```bash
-./scripts/reset_password.sh
-# ou especificando e-mail e senha:
-./scripts/reset_password.sh --email admin@calcmateriais.com --password "NovaSenhaForte123!"
-```
-
----
-
-## Configuração (`.env`)
-
-Todas as variáveis estão documentadas em [.env.example](./.env.example).
-
-| Variável | Padrão | Descrição |
+| Variável | Padrão | Uso |
 | --- | --- | --- |
-| `ENVIRONMENT` | `production` | Ambiente de execução da API |
-| `BASE_PATH` | *(vazio)* | Prefixo de URL para subpath (ex.: `/materiais`) |
-| `NEXT_PUBLIC_BASE_PATH` | *(vazio)* | Mesmo valor de `BASE_PATH`, injetado no build do frontend |
-| `PUBLIC_APP_URL` | `https://localhost` | URL base (sem `BASE_PATH`) usada em links de redefinição de senha |
-| `HTTP_PORT` / `HTTPS_PORT` | `80` / `443` | Portas publicadas pelo Nginx no host |
-| `POSTGRES_DB` / `POSTGRES_USER` | `calcmateriais` | Nome do banco e usuário do PostgreSQL |
-| `POSTGRES_PASSWORD` | *(obrigatória)* | Senha do PostgreSQL |
-| `REDIS_PASSWORD` | *(obrigatória)* | Senha do Redis |
-| `SECRET_KEY` | *(obrigatória)* | Chave JWT (mínimo 32 caracteres aleatórios) |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | `480` | Validade do token/cookie de sessão em minutos |
-| `COOKIE_SECURE` | `true` | Marca o cookie de sessão como `Secure` (exige HTTPS) |
-| `CORS_ORIGINS` | `https://localhost,http://localhost:3000` | Origens permitidas separadas por vírgula (sem subpath) |
-| `ALLOW_PUBLIC_REGISTRATION` | `false` | Habilita o cadastro público em `/cadastro` |
-| `SMTP_HOST` / `SMTP_PORT` | *(vazio)* / `587` | Servidor SMTP (também configurável pela interface admin) |
-| `SMTP_USER` / `SMTP_PASSWORD` | *(vazio)* | Credenciais SMTP |
-| `SMTP_FROM` / `SMTP_USE_TLS` | `noreply@calcmateriais.com` / `true` | Remetente e uso de TLS |
+| `BASE_PATH` | vazio | Prefixo de URL, como `/materiais`. Exige reconstruir o frontend |
+| `PUBLIC_APP_URL` | `https://localhost` | Endereço público usado nos links de redefinição de senha, sem o prefixo |
+| `HTTP_PORT` e `HTTPS_PORT` | `80` e `443` | Portas publicadas pelo Nginx |
+| `ALLOW_PUBLIC_REGISTRATION` | `false` | Libera o cadastro em `/cadastro` |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `480` | Duração da sessão, em minutos |
+| `CORS_ORIGINS` | `https://localhost` | Outros sites autorizados a chamar a API |
+| `SMTP_*` | vazio | Servidor de e-mail. O painel tem prioridade |
 
-### Cadastro público
+Depois de alterar o `.env`, execute `docker compose up -d backend`. O `BASE_PATH` é a exceção e está explicado em [Atrás do proxy do Hub](#atrás-do-proxy-do-hub).
 
-Por padrão, apenas administradores criam contas em **Configurações**. Para liberar o autocadastro em `/cadastro`:
+### Modos de operação
 
-```env
-ALLOW_PUBLIC_REGISTRATION=true
-```
+| | Standalone | Atrás do proxy do Hub |
+| --- | --- | --- |
+| Endereço | Raiz do domínio, como `https://calc.exemplo.com.br` | Prefixo, como `https://calc.exemplo.com.br/materiais` |
+| `BASE_PATH` | vazio | `/materiais` |
+| Quem atende as portas 80 e 443 | Nginx deste projeto | Proxy externo |
+| Nginx deste projeto | Em execução | Parado |
+| Imagens | Prontas ou build local | Somente build local |
+| Depois de recriar os containers | `docker compose restart nginx` | Nada a fazer |
 
-Aplique sem reconstruir imagens:
+No modo standalone, o [infra/nginx/entrypoint.sh](infra/nginx/entrypoint.sh) gera a configuração do Nginx ao iniciar. Ele também aceita um `BASE_PATH`, caso queira usar um prefixo sem outro proxy.
 
-```bash
-docker compose up -d backend
-docker compose restart nginx   # necessário apenas no modo standalone
-```
+### Atrás do proxy do Hub
 
-Contas criadas pelo cadastro público recebem sempre o perfil `user` (qualquer `role` enviado no payload é ignorado). Como não há verificação automática de e-mail, avalie antes de expor uma instância pública com essa flag ativa.
+Use este modo para servir o CalcMateriais em `/materiais`, no mesmo domínio de outros módulos da suíte.
 
----
+1. Ajuste o `.env`. O prefixo entra apenas nas duas primeiras variáveis:
 
-## Execução sob subpath (Hub CalcObra)
-
-Para servir o módulo em `/materiais` atrás do proxy reverso do Hub:
-
-1. Configure o `.env` (**sem** adicionar `/materiais` em `PUBLIC_APP_URL` ou `CORS_ORIGINS`):
-   ```env
+   ```dotenv
    BASE_PATH=/materiais
    NEXT_PUBLIC_BASE_PATH=/materiais
-   PUBLIC_APP_URL=[https://seu-dominio.com](https://seu-dominio.com)
-   CORS_ORIGINS=[https://seu-dominio.com](https://seu-dominio.com)
+   PUBLIC_APP_URL=https://calc.exemplo.com.br
+   CORS_ORIGINS=https://calc.exemplo.com.br
    ```
-2. Suba apenas `backend` e `frontend` (o `NEXT_PUBLIC_BASE_PATH` é gravado no build — as imagens prontas do GHCR atendem apenas `/`):
+
+2. Pare o Nginx deste projeto e reconstrua os serviços. O prefixo é gravado no build do frontend:
+
    ```bash
    docker compose stop nginx
    docker compose up -d --build backend frontend
    ```
-3. Para evitar subir o Nginx local acidentalmente em atualizações futuras, crie um `docker-compose.override.yml` local (não versionado):
-   ```yaml
-   services:
-     nginx:
-       profiles: ["standalone"]
+
+3. Conecte o container do proxy externo à rede `calc-materiais_default` e adicione as rotas. Exemplo para Nginx:
+
+   ```nginx
+   # No bloco http
+   limit_req_zone $binary_remote_addr zone=cm_auth_limit:10m rate=10r/m;
+
+   # No bloco server com HTTPS
+   resolver 127.0.0.11 valid=10s ipv6=off;   # DNS interno do Docker
+   set $cm_backend  http://calc-materiais-backend-1:8000;
+   set $cm_frontend http://calc-materiais-frontend-1:3000;
+
+   proxy_http_version 1.1;
+   proxy_set_header Host $http_host;
+   proxy_set_header X-Real-IP $remote_addr;
+   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+   proxy_set_header X-Forwarded-Proto $scheme;
+
+   location ~ ^/materiais(/api/auth/(?:login|register))$ {
+       limit_req zone=cm_auth_limit burst=10 nodelay;
+       limit_req_status 429;
+       rewrite ^/materiais(/api/.*)$ $1 break;
+       proxy_pass $cm_backend;
+   }
+   location /materiais/api/ {
+       client_max_body_size 10m;
+       rewrite ^/materiais(/api/.*)$ $1 break;
+       proxy_pass $cm_backend;
+   }
+   location = /materiais { proxy_pass $cm_frontend; }
+   location /materiais/  { proxy_pass $cm_frontend; }
    ```
 
-Os detalhes de roteamento, DNS interno e cabeçalhos para o proxy do Hub estão em [briefing.md](./briefing.md#integração-com-proxy-reverso-hub-calcobra).
+4. Confira o resultado em `https://calc.exemplo.com.br/materiais`.
 
----
+Três cuidados evitam os problemas mais comuns:
 
-## Atualizando após alterações
+- **DNS dinâmico:** com o `resolver` e o endereço em uma variável, o proxy encontra os containers recriados em até 10 segundos, sem reiniciar.
+- **Barra final:** não redirecione `/materiais` para `/materiais/`. O Next.js faz o caminho inverso, e os dois redirecionamentos juntos formariam um loop.
+- **Nginx local:** um `docker compose up -d` sem nomes de serviço, ou o `setup.sh`, tentaria subi-lo e disputar as portas 80 e 443. Para impedir, crie um `docker-compose.override.yml` só no servidor, sem versioná-lo:
 
-- **Standalone:**
-  ```bash
-  docker compose up -d --build backend frontend
-  docker compose restart nginx
+  ```yaml
+  services:
+    nginx:
+      profiles: ["standalone"]
   ```
-- **Atrás do Hub CalcObra:**
-  ```bash
-  docker compose up -d --build backend frontend
-  ```
-  *(Não execute `docker compose restart nginx` neste projeto quando as portas 80/443 pertencerem ao proxy do Hub.)*
 
----
+### Domínio próprio e certificado
 
-## Testes e validação
+1. Crie um registro DNS do tipo A apontando o domínio para o IP público do servidor e libere as portas 80 e 443.
+2. Defina o endereço no `.env`:
 
-### Backend (`pytest`)
+   ```dotenv
+   PUBLIC_APP_URL=https://calc.exemplo.com.br
+   CORS_ORIGINS=https://calc.exemplo.com.br
+   ```
 
-Rodando na própria imagem Python 3.12 (SQLite em memória, sem tocar no PostgreSQL):
+3. Substitua `infra/nginx/certs/server.crt` (certificado com a cadeia completa) e `infra/nginx/certs/server.key` (chave privada) pelos arquivos da sua autoridade certificadora.
+4. Aplique as mudanças:
+
+   ```bash
+   docker compose up -d backend
+   docker compose restart nginx
+   ```
+
+Repita os passos 3 e 4 a cada renovação. A emissão automática com Let's Encrypt ainda não faz parte do projeto.
+
+### Painel do administrador
+
+O painel fica em `/configuracoes`, no item "Configurações" do menu, que só aparece para administradores. O `setup.sh` cria a [primeira conta](#conta-administradora-inicial) desse tipo. As contas criadas pela tela de cadastro são comuns, e um administrador pode promovê-las na aba de usuários.
+
+| Aba | O que permite |
+| --- | --- |
+| Usuários | Criar contas, trocar o perfil, ativar, desativar, definir nova senha e excluir |
+| SMTP / E-mail | Configurar o servidor e o remetente, e enviar um e-mail de teste |
+
+A exclusão é definitiva e apaga também as obras do usuário. Para apenas impedir o acesso, desative a conta. O administrador não pode desativar, rebaixar nem excluir a própria conta.
+
+### Cadastro público
+
+Por padrão, só o administrador cria contas. Para que qualquer pessoa possa criar a sua em `/cadastro`, adicione ao `.env` e execute `docker compose up -d backend`:
+
+```dotenv
+ALLOW_PUBLIC_REGISTRATION=true
+```
+
+No modo standalone, execute também `docker compose restart nginx`. Não é preciso reconstruir as imagens.
+
+As contas criadas assim são sempre comuns e entram no sistema logo após o cadastro.
+
+> O cadastro não confirma se o e-mail pertence a quem o informou. Considere isso antes de ativá-lo em uma instância aberta à internet.
+
+### Recuperação de senha
+
+O link "Esqueci minha senha" envia por e-mail um endereço de uso único, válido por 60 minutos. Configure o SMTP no painel ou pelas variáveis `SMTP_*` do [.env.example](.env.example). A conexão usa STARTTLS, normalmente na porta 587.
+
+> Preencha `PUBLIC_APP_URL` sempre que usar SMTP. Com o valor padrão, o link enviado apontaria para `https://localhost`.
+
+Sem SMTP, o administrador define a nova senha no painel ou pelo terminal do servidor:
+
+```bash
+./scripts/reset_password.sh --email usuario@exemplo.com.br
+```
+
+O comando gera uma senha forte, mostra-a no terminal e reativa a conta, se estiver desativada.
+
+### Verificação em duas etapas (2FA)
+
+É opcional, e cada usuário a ativa em "Minha conta", lendo o QR Code com Google Authenticator, Authy, Bitwarden ou similar. A partir daí, o login pede também o código de 6 dígitos.
+
+Para desativá-la, o próprio usuário informa a senha e um código válido. Se ele perder o aplicativo, remova o 2FA da conta no servidor, trocando o e-mail:
+
+```bash
+docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "UPDATE users SET totp_enabled = false, totp_secret = NULL WHERE email = '"'"'usuario@exemplo.com.br'"'"'"'
+```
+
+## Operação
+
+```bash
+docker compose ps                               # estado dos serviços
+docker compose logs -f backend frontend nginx   # logs
+curl -k https://localhost/health                # verificar a API (standalone)
+curl https://calc.exemplo.com.br/materiais/api/health   # verificar a API (Hub)
+```
+
+Para aplicar uma nova versão, siga a atualização da sua opção de instalação: [imagens prontas](#opção-1-docker-com-imagens-prontas-recomendado) ou [build local](#opção-2-docker-com-build-local). Atrás do proxy do Hub, use o build local e não execute o `restart nginx`.
+
+### Scripts
+
+| Script | Função |
+| --- | --- |
+| `./setup.sh` | Instala e sobe o sistema, compilando as imagens |
+| `./setup.sh --pull` | Instala e sobe o sistema com as imagens prontas |
+| `./scripts/reset_password.sh` | Gera uma nova senha para a conta administradora inicial |
+| `./scripts/reset_password.sh --email <email>` | Gera uma nova senha para outra conta |
+| `./scripts/reset_password.sh --email <email> --password <senha>` | Define a senha informada |
+| `./scripts/reset_password.sh --ghcr` | Faz o mesmo em uma instalação com imagens prontas |
+
+### Backup e restauração
+
+O projeto ainda não tem scripts próprios. Todos os dados ficam no PostgreSQL, e o backup pode ser feito com `pg_dump`:
+
+```bash
+(umask 077; docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > ~/calcmateriais_$(date +%Y%m%d_%H%M%S).dump)
+```
+
+Para restaurar:
+
+```bash
+docker compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < ~/calcmateriais_AAAAMMDD_HHMMSS.dump
+```
+
+A restauração **substitui os dados atuais do banco** e não pede confirmação. Guarde os backups e o `.env` em local protegido e fora do repositório: eles contêm dados de contas e configurações.
+
+## Segurança
+
+- Backend e frontend rodam com usuários sem privilégios.
+- Somente o Nginx publica portas. PostgreSQL e Redis ficam restritos à rede do Compose.
+- Senhas com bcrypt, 2FA opcional e cookie de sessão `HttpOnly`, `Secure` e `SameSite=Lax`.
+- O logout invalida o token no servidor.
+- Tokens de redefinição de senha de uso único, dos quais o banco guarda apenas o hash.
+- Limite de requisições por IP no login e no cadastro, aplicado pelo proxy.
+- Rotas administrativas verificadas no backend, e obras acessíveis apenas ao dono e a administradores.
+
+Nunca versione `.env`, chaves privadas, certificados ou backups. Se encontrar uma vulnerabilidade, não abra uma issue pública: avise o mantenedor em particular.
+
+## Desenvolvimento
+
+### Testes
+
+O backend tem 84 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executá-los em Docker, a partir da raiz do repositório:
 
 ```bash
 docker compose build backend
-docker run --rm -v "$(pwd)/backend:/app:ro" calc-materiais-backend \
-  python -m pytest -v -p no:cacheprovider
+docker run --rm -v "$(pwd)/backend:/app:ro" calc-materiais-backend python -m pytest -v -p no:cacheprovider
 ```
 
-Ou localmente:
+Refaça a imagem sempre que `backend/requirements.txt` mudar.
+
+Para executar os testes sem Docker, com Python 3.12:
 
 ```bash
 cd backend
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 pytest -v
 ```
 
-### Frontend (`TypeScript`, `ESLint`, `Next.js`)
+### Frontend
+
+Requer Node.js 22:
 
 ```bash
 cd frontend
+npm ci
+npm run dev
+```
+
+A interface abre em `http://localhost:3000`. As chamadas à API usam o prefixo `/api` e dependem de um proxy para o backend, função que o Nginx cumpre no Compose.
+
+Antes de enviar mudanças, execute as verificações:
+
+```bash
 npm run typecheck
 npm run lint
 npm run build
 ```
 
----
+### API
 
-## Documentação complementar
+A API fica em `/api/`, e a documentação interativa do FastAPI, em `/api/docs`. Atrás do proxy do Hub, os endereços recebem o prefixo: `/materiais/api/` e `/materiais/api/docs`.
 
-- [briefing.md](./briefing.md) — arquitetura, contratos da API, regras de cálculo, integração com o Hub e runbook operacional.
-- [DESIGN.md](./DESIGN.md) — especificação visual e sistema de cores da interface.
-- [calc-materiais-mvp.md](./calc-materiais-mvp.md) — especificação original do MVP v1.0.
+## Contribuição
+
+- [briefing.md](briefing.md): documentação técnica detalhada.
+- [DESIGN.md](DESIGN.md): especificação visual da interface.
+- [calc-materiais-mvp.md](calc-materiais-mvp.md): plano original do MVP v1.0.
 
 ## Licença
 
-Distribuído sob a licença **MIT**. Consulte [LICENSE](./LICENSE).
+Distribuído sob a licença MIT. Consulte o arquivo [LICENSE](LICENSE).

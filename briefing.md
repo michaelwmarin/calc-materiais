@@ -1,202 +1,247 @@
 # CalcMateriais — Briefing Técnico e Operacional
 
-> Atualizado em: 2026-12-23 · Versão: 1.0.0 · Licença: MIT
+> Atualizado em: 2026-12-23
+>
+> Licença: MIT
 
 ## 1. Visão Geral
 
-O **CalcMateriais** é o módulo de estimativa de materiais de construção da suíte **CalcObra**. Modela obras e cômodos/muros em quatro disciplinas (alvenaria, revestimento de base, pisos/azulejos e pintura), consolida compras por embalagem e exporta relatórios em CSV e PDF.
+**CalcMateriais** é uma plataforma web para estimar materiais de construção em quatro etapas (alvenaria, revestimento de base, pisos e azulejos e pintura), com consumos de referência **TCPO/SINAPI**, margens de perda ajustáveis, lista de compras consolidada por embalagem e exportação em PDF e CSV com referência às normas **ABNT NBR 15575** e **ABNT NBR 16280**. Administradores contam com um painel para gerenciar contas e configurar o SMTP. É um módulo da suíte **CalcObra** e opera sozinho (standalone) ou atrás do proxy reverso do Hub, em `/materiais`.
 
-Opera em dois modos:
-- **Standalone (`/`):** stack completa com Nginx próprio (`infra/nginx/entrypoint.sh`).
-- **Hub / Subpath (ex.: `/materiais`):** `backend` e `frontend` servidos por um proxy reverso externo, mantendo o Nginx do projeto parado.
+O repositório está configurado com licença MIT. Identificadores de exemplo e configurações distribuídas são sanitizados. O briefing não registra segredos, credenciais, domínios internos ou dados pessoais.
 
-Este documento não contém segredos, credenciais, IPs internos ou dados pessoais.
+## 2. Stack e Arquitetura
 
----
-
-## 2. Arquitetura
-
-| Camada | Tecnologia | Papel |
+| Camada | Tecnologia | Observações |
 | --- | --- | --- |
-| Proxy (standalone) | Nginx 1.27 Alpine | TLS 1.2/1.3, redirect HTTP→HTTPS, headers de segurança, rate limit (`auth_limit`: `10r/m`, `burst=10 nodelay`) |
-| API | Python 3.12, FastAPI, SQLAlchemy 2.0, Pydantic 2 | Motor de cálculo, CRUD, exportações CSV/PDF, auth/2FA, OpenAPI (`/api/docs`) |
-| Frontend | Next.js 15 (`output: standalone`), React 19, TypeScript, Tailwind CSS 4 | Interface App Router com suporte a `basePath` e favicon SVG em `src/app/icon.svg` |
-| Persistência | PostgreSQL 16 Alpine (`postgres_data`) | Usuários, tokens de recuperação, SMTP, obras e cômodos |
-| Sessões | Redis 7 Alpine (`redis_data`, AOF) | Lista de revogação (`jti`) de tokens JWT após logout |
-| CI/CD | GitHub Actions → GHCR | Build/publicação das imagens de backend e frontend para uso na raiz (`/`) |
+| Proxy / TLS | Nginx `1.27` (Alpine) | Terminação HTTPS (TLS 1.2 e 1.3), redirecionamento de HTTP, cabeçalhos de segurança, proxy `/api` → `backend` e limite por IP no login e no cadastro. Configuração gerada por `infra/nginx/entrypoint.sh` |
+| Backend | Python `3.12` (`python:3.12-slim`), FastAPI, SQLAlchemy 2.0 síncrono, Pydantic 2 | ReportLab (PDF A4 retrato), PyJWT (sessão), `bcrypt` (senhas), `pyotp` e `qrcode` (TOTP e QR Code) e Alembic (migrations) |
+| Frontend | Node `22` (`node:22-alpine`), Next.js 15 (`output: standalone`), React 19, TypeScript, Tailwind CSS 4 | Tema claro (fundo `#F6F7F8`, cards brancos, terracota `#C2410C`), ícones `@phosphor-icons/react`, sem emojis, favicon em `src/app/icon.svg` |
+| Banco | PostgreSQL 16 (serviço `postgres`) | Credenciais gerenciadas por ambiente e não registradas neste documento |
+| Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração |
+| Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
+| Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
+| Testes | `pytest` na imagem do backend, com `backend/` montado | Suíte backend com **84 testes**, em SQLite na memória |
+| Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR. Não executa testes |
 
-### Invariantes operacionais
+### Modos de Operação
 
-- **Cálculo em tempo real:** quantitativos nunca são persistidos em tabela; alterações nas regras refletem imediatamente nas obras existentes.
-- **`BASE_PATH` em build-time no frontend:** alterar o prefixo exige rebuild da imagem `frontend`. No backend, `BASE_PATH` e demais variáveis são lidas em runtime (`docker compose up -d backend`).
-- **Cookie isolado por prefixo:** o cookie `calcmateriais_session` usa `Path=<BASE_PATH>` (ou `/` quando vazio), evitando colisão de sessão com outros módulos no mesmo domínio.
-- **Testes fora da imagem:** `backend/tests` é montado em somente leitura durante a execução do `pytest` e usa SQLite em memória.
+| | Standalone | Atrás do proxy do Hub |
+| --- | --- | --- |
+| `BASE_PATH` | vazio | `/materiais` |
+| Entrada | Nginx deste projeto, nas portas 80 e 443 | Proxy externo; o Nginx deste projeto fica parado |
+| Endereço dos containers | Resolvido uma vez, quando o Nginx inicia | DNS dinâmico, renovado a cada 10 s |
+| Após recriar containers | `docker compose restart nginx` | Nenhuma ação |
+| Limite no login e no cadastro | `auth_limit`: 10 por minuto, folga de 10, resposta `503` | Zona própria no proxy, com os mesmos valores e resposta `429` |
+| Imagens | GHCR ou build local | Somente build local |
 
----
+Rotas que o proxy externo deve atender:
 
-## 3. Integração com proxy reverso (Hub CalcObra)
+| Rota externa | Destino | Tratamento |
+| --- | --- | --- |
+| `/materiais/api/auth/login` e `/materiais/api/auth/register` | `calc-materiais-backend-1:8000` | Remove `/materiais` e aplica o limite por IP |
+| `/materiais/api/` | `calc-materiais-backend-1:8000` | Remove `/materiais`; corpo de até 10 MB |
+| `= /materiais` e `/materiais/` | `calc-materiais-frontend-1:3000` | Mantém o caminho. Inclui `/materiais/health` e `/materiais/icon.svg` |
 
-Quando o CalcMateriais roda em subpath (`/materiais`) atrás de outro proxy Docker nas portas 80/443:
+- **DNS dinâmico:** `resolver` do Docker com `valid=10s` e destino em variável (`set $cm_backend ...`). Com destino fixo, o proxy guardaria o endereço antigo dos containers.
+- **Nomes de container:** usar os nomes completos. `backend` e `frontend` se repetem entre os módulos e podem resolver para o container errado.
+- **Barra final:** o Next.js redireciona `/materiais/` para `/materiais` (`308`). O proxy não deve fazer o redirecionamento contrário, para não criar um loop. A raiz do módulo leva a `/materiais/obras` (`307`).
+- **Cabeçalhos:** repassar `Host`, `X-Real-IP`, `X-Forwarded-For` e `X-Forwarded-Proto`.
 
-1. **Conectar apenas o proxy do Hub** à rede `calc-materiais_default` (mantendo bancos e APIs dos módulos isolados em suas próprias redes).
-2. **Evitar colisão de DNS:** como múltiplos projetos podem usar serviços chamados `backend` e `frontend`, aponte o proxy para nomes de container explícitos (`calc-materiais-backend-1:8000` e `calc-materiais-frontend-1:3000`) e faça o mesmo para o app principal.
-3. **Resolução dinâmica:** configure `resolver 127.0.0.11 valid=10s ipv6=off;` e `set $cm_backend ...` / `set $cm_frontend ...` para que rebuilds sejam refletidos em até ~10 s sem reiniciar o proxy.
-4. **Reescrita de rotas:**
-   - `/materiais/health` → frontend (`/materiais/health`)
-   - `/materiais/api/auth/login` e `/materiais/api/auth/register` → `rewrite` para `/api/auth/...` com zona dedicada de rate limit (`limit_req_status 429`) e `client_max_body_size 64k`
-   - `/materiais/api/` → `rewrite ^/materiais(/api/.*)$ $1 break;` com `client_max_body_size 10m` e `proxy_read_timeout 60s`
-   - `location = /materiais` e `location /materiais/` → frontend sem `return 301 /materiais/;` (evita loop com o `trailingSlash: false` do Next.js)
-5. **Cabeçalhos:** preservar `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Host` e `X-Forwarded-Proto`; aplicar `Referrer-Policy: strict-origin` em `/materiais/redefinir-senha` para não vazar token na query string.
-6. **Nginx local:** manter `calc-materiais-nginx-1` parado (ou no profile `standalone` via `docker-compose.override.yml`).
+A configuração completa de exemplo está no `README.md`, em "Atrás do proxy do Hub".
 
-*(No modo standalone, `infra/nginx/entrypoint.sh` gera automaticamente os blocos conforme `BASE_PATH` e resolve os upstreams apenas na inicialização — por isso é preciso `docker compose restart nginx` após recriar containers.)*
+### Particularidades do Ambiente
 
----
+- `pytest`, ESLint e TypeScript podem rodar em containers Docker; não é preciso ter as dependências do projeto no host.
+- `backend/tests` não entra na imagem. Para testar, monte `backend/` no container (seção 7).
+- Containers do Compose: `postgres`, `redis`, `backend`, `frontend` e `nginx`. Atrás do Hub, `nginx` fica parado.
+- `BASE_PATH` é gravado no build do frontend: mudar o prefixo exige `docker compose up -d --build frontend`. No backend, todas as variáveis são lidas ao iniciar, e basta recriar o container.
+- `PUBLIC_APP_URL` e `CORS_ORIGINS` não levam o prefixo: o backend acrescenta o `BASE_PATH` aos links de redefinição.
+- O cookie `calcmateriais_session` usa o `BASE_PATH` como `Path`, o que o separa dos cookies de outros módulos no mesmo domínio.
+- O cálculo é refeito a cada consulta e não é gravado. Mudanças nas regras valem imediatamente para as obras existentes.
+- Atrás do Hub, não execute `./setup.sh`, `docker compose restart nginx` nem `docker compose up -d` sem nomes de serviço: eles subiriam o Nginx local. Um `docker-compose.override.yml` não versionado, com `profiles: ["standalone"]` no `nginx`, evita o acidente.
+- Após edições diretas no GitHub, sincronizar o ambiente antes de trabalhar novamente com `git pull --rebase origin main`.
+- Variáveis sensíveis ficam apenas em `.env` (não versionar nem exibir valores em logs ou comandos).
+- O `SECRET_KEY` assina os tokens de sessão. Se for trocado, todos os usuários precisam entrar de novo.
 
-## 4. Estrutura do Repositório
+## 3. Estrutura Principal
 
 ```text
 calc-materiais/
-├── setup.sh                      # Bootstrap (.env, TLS autoassinado, compose, migrations, admin)
-├── docker-compose.yml            # Stack com build local
-├── docker-compose.ghcr.yml       # Stack com imagens do GHCR (somente raiz "/")
-├── .env.example                  # Contrato de variáveis de ambiente
-├── infra/nginx/entrypoint.sh     # Gerador dinâmico do Nginx standalone
-├── scripts/reset_password.sh     # Redefinição administrativa via CLI
+├── .github/workflows/docker-publish.yml # Imagens no GHCR
+├── setup.sh                             # Instalação em um comando (.env, certificado, containers, migrations e admin inicial); --pull usa o GHCR
+├── docker-compose.yml                   # Os 5 serviços, com build local
+├── docker-compose.ghcr.yml              # Os 5 serviços, com imagens prontas do GHCR (somente na raiz)
 ├── backend/
-│   ├── alembic/versions/         # Migrations de schema
+│   ├── alembic/versions/                # Migrations (0001_initial_schema.py)
 │   ├── app/
-│   │   ├── main.py               # Entrypoint FastAPI (root_path dinâmico)
-│   │   ├── cli.py                # seed-admin e reset-password
-│   │   ├── core/                 # config.py, database.py, redis.py, security.py
-│   │   ├── models/               # ORM SQLAlchemy
-│   │   ├── schemas/              # Contratos Pydantic (fields.py: nome e senha)
-│   │   ├── api/                  # deps.py (auth/RBAC) e routes/
+│   │   ├── main.py                      # Criação da aplicação, CORS e registro de routers
+│   │   ├── cli.py                       # seed-admin e reset-password, usados pelos scripts
+│   │   ├── core/
+│   │   │   ├── config.py                # Variáveis de ambiente e normalização do BASE_PATH
+│   │   │   ├── security.py              # bcrypt, JWT, TOTP e hash dos tokens de redefinição
+│   │   │   ├── redis.py                 # Registro de sessões encerradas
+│   │   │   └── database.py              # Conexão com o PostgreSQL
+│   │   ├── models/                      # user.py, project.py, room.py, setting.py e reset_token.py
+│   │   ├── schemas/
+│   │   │   ├── fields.py                # Regras de nome e senha compartilhadas
+│   │   │   ├── calculation.py           # Configuração e resultado dos 4 módulos e da lista
+│   │   │   └── auth.py, user.py, project.py, room.py, setting.py
+│   │   ├── api/
+│   │   │   ├── deps.py                  # Sessão, cookie e require_admin
+│   │   │   └── routes/                  # auth.py, users.py, settings.py, templates.py, projects.py, rooms.py e health.py
 │   │   └── services/
-│   │       ├── calculator.py     # Motor puro de cálculo (sem acesso ao banco)
-│   │       ├── aggregator.py     # Consolidação da obra e arredondamento de embalagens
-│   │       ├── exporter.py       # Exportação CSV e PDF (ReportLab)
-│   │       ├── formatting.py     # Formatação PT-BR e horário de Brasília sem locale
-│   │       ├── accounts.py       # Criação de contas (admin e cadastro público)
-│   │       ├── templates.py      # Obras-modelo
-│   │       └── email.py          # Configuração e envio SMTP
-│   └── tests/                    # Suíte pytest (SQLite em memória)
-└── frontend/src/
-    ├── app/                      # App Router (login, cadastro, recuperação, obras, conta, configurações, icon.svg)
-    ├── components/               # AppShell, AuthProvider, modais e ShoppingListPanel
-    ├── lib/                      # api.ts, basePath.ts, format.ts
-    └── types/domain.ts           # Interfaces TypeScript espelhando a API
+│   │       ├── calculator.py            # Motor de cálculo, _ceil_clean() e embalagens de tinta
+│   │       ├── aggregator.py            # Lista de compras consolidada por categoria
+│   │       ├── exporter.py              # PDF (ReportLab) e CSV
+│   │       ├── formatting.py            # Números e datas em PT-BR, sem depender do locale
+│   │       ├── accounts.py              # Criação de contas pelo painel e pelo cadastro público
+│   │       ├── templates.py             # 3 obras-modelo
+│   │       └── email.py                 # Configuração e envio SMTP
+│   └── tests/                           # 5 arquivos de teste pytest
+├── frontend/src/
+│   ├── app/
+│   │   ├── page.tsx                     # Redireciona para /obras
+│   │   ├── login/page.tsx               # Login, etapa do código 2FA e link de cadastro
+│   │   ├── cadastro/page.tsx            # Cadastro público, ou aviso quando desativado
+│   │   ├── recuperar-senha/page.tsx     # Pedido de link
+│   │   ├── redefinir-senha/page.tsx     # Nova senha a partir do link
+│   │   ├── obras/page.tsx               # Lista de obras, nova obra e obras-modelo
+│   │   ├── obras/[id]/page.tsx          # Cômodos, cálculos e lista de compras
+│   │   ├── conta/page.tsx               # Senha e 2FA
+│   │   ├── configuracoes/page.tsx       # Abas Usuários e SMTP / E-mail (admin)
+│   │   ├── health/route.ts              # Verificação de saúde do frontend
+│   │   └── icon.svg                     # Favicon
+│   ├── components/
+│   │   ├── AppShell.tsx                 # Cabeçalho, menu por perfil e aviso de acesso restrito
+│   │   ├── AuthProvider.tsx             # Usuário atual e logout
+│   │   ├── ShoppingListPanel.tsx        # Lista de compras, perda global e exportação
+│   │   ├── RoomFormModal.tsx            # Cômodo e configuração dos 4 módulos
+│   │   └── ProjectFormModal.tsx, Modal.tsx
+│   ├── lib/api.ts                       # Wrapper fetch e endereços de exportação
+│   ├── lib/basePath.ts                  # withBasePath() para o prefixo de URL
+│   ├── lib/format.ts                    # Formatação numérica e rótulos
+│   └── types/domain.ts                  # Tipos da API
+├── infra/nginx/entrypoint.sh            # Gera a configuração do Nginx conforme o BASE_PATH
+├── scripts/reset_password.sh            # Nova senha pelo terminal
+└── docs/screenshots/                    # Capturas de tela com obras-modelo
 ```
 
----
+## 4. Banco de Dados (Tabelas Principais)
 
-## 5. Regras de Cálculo e Exportação
+* **`users`**: `id` (UUID), `email` (único), `full_name` (160), `hashed_password`, `role` (`admin` ou `user`), `is_active`, `totp_enabled`, `totp_secret` (nulo), `created_at`, `updated_at`. Administrador é quem tem `role = 'admin'`; o e-mail não concede acesso.
+* **`password_reset_tokens`**: `id`, `user_id` (FK `CASCADE`), `token_hash` (SHA-256, único), `expires_at`, `used_at` (nulo), `created_at`.
+* **`system_settings`**: pares `key` e `value` (JSON). Guarda a configuração SMTP salva pelo painel.
+* **`projects`**: `id`, `owner_id` (FK `CASCADE`), `name` (180), `usage_type` (`RESIDENCIAL`, `COMERCIAL` ou `REFORMA`), `notes`, `technical_responsible` (180), `art_rrt_number` (80), `permit_number` (80), `address` (255), `created_at`, `updated_at`.
+* **`rooms`**: `id`, `project_id` (FK `CASCADE`), `name` (140), `surface_type` (`AMBIENTE` ou `MURO`), `width_m`, `length_m`, `ceiling_height_m`, `openings_area_m2`, `masonry_config`, `plaster_config`, `tiling_config` e `painting_config` (JSON), `created_at`, `updated_at`.
+* Migrations com Alembic: `alembic upgrade head`, executado pelo `setup.sh` e nas atualizações. O backend não altera o banco ao iniciar.
 
-| Módulo | Itens calculados | Perda padrão |
+## 5. Rotas da API (prefixo `/api`)
+
+Atrás do Hub, os endereços externos recebem também o prefixo `/materiais`.
+
+| Método e Rota | Proteção | Função |
 | --- | --- | --- |
-| Alvenaria | Blocos/tijolos, cimento (50 kg), areia (m³), cal (20 kg) | 10% |
-| Revestimento de base | Chapisco, reboco/emboço, contrapiso (cimento, areia, cal) | 10% |
-| Pisos e azulejos | Caixas (`m²/caixa`), argamassa colante AC-I/II/III (20 kg), rejunte (kg) | 10% reto / 15% diagonal |
-| Pintura | Selador, massa (25 kg), tinta em latas (18 L) e galões (3,6 L) | 5% |
+| `GET /health` · `GET /api/health` | Pública | Estado do backend, do banco e do Redis |
+| `GET /api/auth/config` | Pública | Somente o booleano `allow_public_registration` |
+| `POST /api/auth/register` | Pública + flag | Cria conta comum e inicia a sessão. `403` desativado, `409` e-mail já usado, `422` dados inválidos |
+| `POST /api/auth/login` · `POST /api/auth/verify-2fa` | Pública | Autenticação. Com 2FA ativo, o login devolve `requires_2fa` e `temp_token` (5 min) em vez da sessão |
+| `POST /api/auth/forgot-password` · `POST /api/auth/reset-password` | Pública | Pedido de link (resposta genérica) e troca de senha com token de uso único, válido por 60 min |
+| `GET /api/auth/me` · `POST /api/auth/logout` · `POST /api/auth/change-password` | Auth | Perfil atual, encerramento da sessão e troca de senha com validação da atual |
+| `POST /api/auth/2fa/setup` · `/enable` · `/disable` | Auth | Ativação e desativação do 2FA pelo usuário |
+| `GET/POST /api/users` · `PATCH/DELETE /api/users/{id}` · `POST /api/users/{id}/reset-password` | Admin | Gestão de contas. A exclusão remove também as obras |
+| `GET/PUT /api/settings/smtp` · `POST /api/settings/smtp/test` | Admin | Configuração de SMTP e e-mail de teste; a senha nunca é retornada |
+| `GET /api/templates` · `POST /api/templates/{slug}/clone` | Auth | Lista as obras-modelo e cria uma obra a partir delas |
+| `GET/POST /api/projects` | Auth | Obras do próprio usuário, inclusive para o administrador |
+| `GET/PUT/DELETE /api/projects/{id}` | Dono ou admin | Gestão da obra. `403` para obra de outro usuário |
+| `GET/POST /api/projects/{id}/rooms` · `PUT/DELETE /api/projects/{id}/rooms/{room_id}` | Dono ou admin | Gestão de cômodos, com o cálculo na resposta |
+| `GET /api/projects/{id}/shopping-list` | Dono ou admin | Lista consolidada; aceita `loss_override_pct` (0 a 50) |
+| `GET /api/projects/{id}/export/csv` · `GET /api/projects/{id}/export/pdf` | Dono ou admin | Exportação da lista; aceita `loss_override_pct` |
 
-- **Perda global:** `loss_override_pct` (0 a 50%) substitui a perda individual de todos os módulos na lista consolidada.
-- **Consolidação antes do arredondamento:** cimento, cal, caixas, argamassa, massa e tinta são somados por obra antes da conversão em embalagens. Por isso, a soma das embalagens exibidas cômodo a cômodo pode superar o total consolidado.
-- **Arredondamento sem ruído IEEE-754:** todas as conversões para embalagem usam `_ceil_clean()` (nunca `math.ceil` direto), evitando acréscimos indevidos por ponto flutuante (ex.: `2 × 2 m` com 5% de perda e caixa de `1,40 m²` resulta em `3` caixas, não `4`).
-- **Otimização de tinta e selador:** o restante após latas de 18 L é convertido em galões de 3,6 L; a partir de **4 galões**, o cálculo converte em **+1 lata de 18 L**. O texto formatado (`paint_packaging`) vem pronto de `format_paint_containers()` no backend como fonte única para API, PDF, CSV e UI.
-- **Formatação e relatórios:**
-  - `formatting.py` formata inteiros, decimais e data/hora em BRT sem depender de `locale` do sistema operacional (com fallback quando `tzdata` não está presente).
-  - CSV: separador `;`, UTF-8 com BOM e quantidade sem ponto de milhar para interpretação numérica no Excel PT-BR.
-  - PDF: cabeçalho técnico e rodapé normativo (ABNT NBR 15575 / NBR 16280).
+A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `Authorization: Bearer`. A documentação interativa fica em `/api/docs`.
 
----
+## 6. Funcionalidades Concluídas e Validadas
 
-## 6. Banco de Dados
+* **Motor de cálculo**: `calculator.py` reúne funções puras, sem acesso ao banco. Calcula geometria com desconto de vãos, blocos e argamassa, chapisco, reboco e contrapiso, caixas, argamassa colante e rejunte, selador, massa e tinta. Perda padrão de 10% (15% na paginação diagonal e 5% na pintura).
+* **Arredondamento de embalagens**: `_ceil_clean()` arredonda para cima depois de eliminar o ruído de ponto flutuante (IEEE-754), que somaria uma unidade indevida. É usado em sacos, caixas, barricas, rejunte e galões.
+* **Embalagens de tinta e selador**: latas de 18 L e galões de 3,6 L para o restante; 4 galões ou mais viram mais uma lata. O texto, com plural correto e sem termos zerados, vem de `format_paint_containers()` e é o mesmo na API (`paint_packaging`), na tela, no PDF e no CSV.
+* **Lista de compras**: `aggregator.py` soma as quantidades da obra antes de converter em embalagens, com perda global opcional. Blocos são arredondados por cômodo. O total da lista pode ser menor que a soma das embalagens exibidas em cada cômodo.
+* **Relatório em PDF**: cabeçalho técnico (responsável, ART/RRT, alvará e endereço), cômodos, lista consolidada, observações e aviso normativo no rodapé. Data de emissão no horário de Brasília.
+* **Exportação em CSV**: separador `;`, UTF-8 com BOM e quantidades com vírgula decimal e sem ponto de milhar, para o Excel em português importar como número.
+* **Formatação PT-BR**: `formatting.py` formata inteiros, decimais, quantidades e datas em Python puro, com fallback de fuso quando `tzdata` não está instalado.
+* **Obras-modelo**: Reforma de Banheiro (`reforma-banheiro`), Pintura de Apartamento 2 Quartos (`pintura-apartamento-2-quartos`) e Construção de Muro 20m (`construcao-muro-20m`).
+* **Autenticação**: senhas com bcrypt, sessão em cookie `HttpOnly`, `Secure` e `SameSite=Lax`, e logout que invalida o token no Redis.
+* **Cadastro público (`/cadastro`)**: controlado por `ALLOW_PUBLIC_REGISTRATION`, desligado por padrão e lido ao iniciar o backend. Ignora qualquer `role` enviado e usa as mesmas regras do painel (`accounts.py` e `fields.py`). O e-mail não é confirmado.
+* **Recuperação de senha**: link de uso único enviado por SMTP, montado com `PUBLIC_APP_URL` e `BASE_PATH`. O SMTP do painel tem prioridade sobre o `.env`.
+* **2FA**: TOTP opcional, ativado pelo usuário em Minha conta com QR Code.
+* **Painel do administrador (`/configuracoes`)**: abas Usuários e SMTP / E-mail. O item de menu só aparece para administradores, a página não chama a API para os demais e o backend valida todas as rotas. O administrador não desativa, rebaixa nem exclui a própria conta.
+* **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
+* **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
+* **Suíte de testes**: **84 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
-| Tabela | Responsabilidade |
-| --- | --- |
-| `users` | Contas (`role`: `admin` / `user`), status `is_active`, hash `bcrypt` e dados de 2FA |
-| `password_reset_tokens` | Hash SHA-256 do token de uso único, expiração e `used_at` |
-| `system_settings` | Configuração SMTP persistida pelo painel admin |
-| `projects` | Obras, proprietário (`owner_id`) e metadados técnicos (RT, ART/RRT, alvará, endereço) |
-| `rooms` | Cômodos/muros, dimensões e parâmetros dos módulos em JSON |
-
----
-
-## 7. Autenticação, Permissões e API
-
-### Modelo de segurança
-
-- **JWT & cookie:** `HS256`, `access_token_expire_minutes` (padrão `480` min), cookie `calcmateriais_session` (`HttpOnly`, `SameSite=Lax`, `Secure` conforme `COOKIE_SECURE`). A API também aceita `Authorization: Bearer`.
-- **Logout e senhas:** revogação via `jti` no Redis; senhas de `8` a `128` caracteres com `bcrypt` (`rounds=12`).
-- **2FA (TOTP):** `pyotp` com `valid_window=1`, QR Code SVG inline e token temporário `2fa` com validade de `5` min.
-- **Recuperação de senha:** token gerado com `secrets.token_urlsafe(32)`, hash SHA-256 no banco e expiração de `60` min.
-- **Cadastro público:** controlado por `ALLOW_PUBLIC_REGISTRATION` (padrão `false`); atribui sempre `role="user"` (ignora `role` no payload) e inicia sessão automaticamente. Erros: `403` (desativado), `409` (e-mail já cadastrado) e `422` (validação).
-- **Rate limit (standalone):** `/api/auth/login` e `/api/auth/register` compartilham `auth_limit` (`10r/m`, `burst=10 nodelay`; responde `503` por padrão no Nginx standalone ou `429` quando configurado `limit_req_status 429`).
-- **RBAC e isolamento:** `AppShell.tsx` oculta **Configurações** para não-admins; o backend valida `require_admin` em todas as rotas administrativas. `GET /api/projects` lista apenas obras do usuário autenticado (inclusive para admin); acesso a obra de terceiros retorna `403` (ou `404` se inexistente).
-
-### Superfície da API
-
-| Endpoint | Acesso |
-| --- | --- |
-| `GET /health` | Público |
-| `GET /api/auth/config` | Público |
-| `POST /api/auth/register` | Público (quando `ALLOW_PUBLIC_REGISTRATION=true`) |
-| `POST /api/auth/login`, `verify-2fa`, `forgot-password`, `reset-password` | Público |
-| `GET /api/auth/me`, `POST /api/auth/logout`, `change-password`, `2fa/setup`, `2fa/enable`, `2fa/disable` | Autenticado |
-| `GET/POST /api/users`, `PATCH/DELETE /api/users/{user_id}`, `POST /api/users/{user_id}/reset-password` | Admin |
-| `GET/PUT /api/settings/smtp`, `POST /api/settings/smtp/test` | Admin |
-| `GET /api/templates`, `POST /api/templates/{slug}/clone` | Autenticado |
-| `GET/POST /api/projects`, `GET/PUT/DELETE /api/projects/{id}` | Dono ou admin |
-| `GET/POST /api/projects/{id}/rooms`, `PUT/DELETE /api/projects/{id}/rooms/{room_id}` | Dono ou admin |
-| `GET /api/projects/{id}/shopping-list`, `export/csv`, `export/pdf` | Dono ou admin |
-
-Documentação interativa disponível em `/api/docs` e `/api/redoc` (respeitando `BASE_PATH`).
-
----
-
-## 8. Runbook Operacional
+## 7. Comandos Úteis
 
 ```bash
-# Subir em modo standalone (build local ou GHCR)
-./setup.sh
-./setup.sh --pull
-
-# Atualizar código (backend + frontend)
+# Build e subida após alterações em código (standalone)
 docker compose up -d --build backend frontend
-docker compose restart nginx   # apenas se usar o Nginx standalone
+docker compose restart nginx
 
-# Executar suíte pytest (84 testes, SQLite em memória)
-docker compose build backend
-docker run --rm -v "$(pwd)/backend:/app:ro" calc-materiais-backend \
-  python -m pytest -v -p no:cacheprovider
+# Build e subida após alterações em código (atrás do Hub)
+docker compose up -d --build backend frontend
 
-# Migrations e diagnóstico
+# Aplicar mudanças do .env no backend
+docker compose up -d backend
+
+# Aplicar migrations
 docker compose exec backend alembic upgrade head
-docker compose exec nginx nginx -t
-docker compose logs -f backend
 
-# Reset de senha de qualquer usuário
-./scripts/reset_password.sh --email usuario@exemplo.com
+# Executar suíte backend no container
+docker compose build backend
+docker run --rm -v "$(pwd)/backend:/app:ro" calc-materiais-backend python -m pytest -v -p no:cacheprovider
+
+# Verificações do frontend
+cd frontend && npm run typecheck && npm run lint && npm run build
+
+# Conferir a configuração do Nginx (standalone)
+docker compose exec nginx nginx -t
+
+# Backup manual do banco
+(umask 077; docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > ~/calcmateriais_$(date +%Y%m%d_%H%M%S).dump)
+
+# Atender um usuário sem acesso, pelo terminal
+./scripts/reset_password.sh --email <email>                      # gera nova senha
+./scripts/reset_password.sh --email <email> --password <senha>   # define a senha
 ```
 
----
+## 8. Roadmap / Pendências
 
-## 9. Roadmap e Melhorias Planejadas
+- Executar `pytest`, `typecheck` e `lint` no GitHub Actions antes de publicar as imagens; hoje a validação é local.
+- Confirmar o e-mail no cadastro público antes de liberar a conta.
+- Permitir que o administrador remova o 2FA de um usuário pelo painel; hoje é preciso alterar o banco (ver `README.md`).
+- Criar scripts de backup e restauração, com retenção e verificação de integridade.
+- Automatizar a emissão e a renovação de certificados Let's Encrypt no modo standalone.
+- Validar o envio por um provedor SMTP real com STARTTLS.
+- Criar testes automatizados de interface, inclusive com `BASE_PATH`.
+- Publicar imagens compatíveis com prefixo de URL e com ARM.
+- Manter revisão técnica por profissional habilitado; testes não garantem a adequação dos quantitativos a uma obra real.
 
-- **Confirmação de e-mail no cadastro público** via link SMTP antes de ativar a conta.
-- **Pipeline de CI com testes:** executar `pytest`, `typecheck` e `lint` antes de publicar imagens no GHCR.
-- **Testes automatizados de frontend e E2E** (incluindo fluxo sob `BASE_PATH`).
-- **Automação de backup/restore** do PostgreSQL.
-- **Homologação SMTP** com provedor real em produção.
+## 9. Convenções para Próximas Alterações
 
----
-
-## 10. Convenções para Contribuições
-
-- Manter `calculator.py` puro (sem I/O nem ORM) e adicionar testes unitários cobrindo limites para toda regra nova.
-- Usar `_ceil_clean()` em todo arredondamento de embalagem e `formatting.py` para saída PT-BR.
-- Construir links e chamadas no frontend via `Link` / `withBasePath()` para compatibilidade com `BASE_PATH`.
-- Proteger endpoints administrativos no backend com `require_admin`.
-- Ao adicionar variável de ambiente, atualizar `config.py`, `.env.example`, `setup.sh`, `docker-compose.yml` e `docker-compose.ghcr.yml`.
-- Nunca versionar `.env`, chaves, certificados ou dados reais.
-- Atualizar `README.md` e `briefing.md` no mesmo commit de mudanças estruturais.
+- Interface: seguir o `DESIGN.md`. Terracota `#C2410C` para ações principais e verde-azulado `#0F766E` para informações de apoio. Sem gradientes, roxo ou emojis. Ícones apenas de `@phosphor-icons/react`.
+- Números em tabela: alinhados à direita, com `tabular-nums`.
+- Texto: "obra" em vez de "projeto", unidades com espaço ("18 L", "50 kg"), mensagens curtas.
+- Cálculo: manter `calculator.py` sem acesso ao banco, usar `_ceil_clean()` em toda embalagem, nunca `math.ceil` direto, e testar os limites de cada regra nova.
+- Regras de embalagem ficam no backend; o frontend apenas exibe o texto recebido.
+- Saída em PT-BR: usar `formatting.py`, sem `locale.setlocale`.
+- Links e chamadas no frontend: usar `Link` ou `withBasePath()`, para respeitar o prefixo.
+- Rotas administrativas usam `require_admin`; esconder o item do menu não substitui a verificação. Segredos nunca são retornados pela API.
+- Variável de ambiente nova: atualizar `config.py`, `.env.example`, `setup.sh`, `docker-compose.yml` e `docker-compose.ghcr.yml`.
+- Não commitar `.env`, chaves, certificados privados, credenciais, dumps com dados reais ou artefatos pessoais.
+- Usar domínio de exemplo em documentação e arquivos versionados, e apenas obras-modelo nas capturas de tela.
+- Não registrar no briefing dados pessoais, IPs privados, credenciais, domínios internos ou outros identificadores privados.
+- Tratar pontos de segurança em aberto em canal privado, e não neste documento.
+- Atualizar este briefing quando arquitetura, rotas, scripts ou estado de validação mudarem.
+- Antes de novas alterações locais após edição no GitHub, usar `git pull --rebase origin main`.
+- Antes de commit, revisar `git diff`, `git diff --check` e `git status`.
+- Manter mudanças focadas e atualizar README e briefing juntos quando um requisito de operação mudar.
