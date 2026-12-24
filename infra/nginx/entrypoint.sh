@@ -24,6 +24,23 @@ else
     FRONTEND_HEALTH_BLOCK=""
 fi
 
+# Authentication endpoints share the stricter per-IP limit
+AUTH_BLOCKS=""
+for AUTH_ENDPOINT in login register verify-2fa forgot-password reset-password; do
+    AUTH_BLOCKS="${AUTH_BLOCKS}
+    location = ${BASE_PREFIX}/api/auth/${AUTH_ENDPOINT} {
+        limit_req zone=auth_limit burst=10 nodelay;
+        limit_req_status 429;
+        client_max_body_size 64k;
+        proxy_pass http://calcmateriais_backend/api/auth/${AUTH_ENDPOINT};
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+    }
+"
+done
+
 cat > /etc/nginx/conf.d/default.conf <<EOF
 limit_req_zone \$binary_remote_addr zone=auth_limit:10m rate=10r/m;
 
@@ -79,24 +96,7 @@ server {
 
 ${FRONTEND_HEALTH_BLOCK}
 
-    location = ${BASE_PREFIX}/api/auth/login {
-        limit_req zone=auth_limit burst=10 nodelay;
-        proxy_pass http://calcmateriais_backend/api/auth/login;
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-    }
-
-    location = ${BASE_PREFIX}/api/auth/register {
-        limit_req zone=auth_limit burst=10 nodelay;
-        proxy_pass http://calcmateriais_backend/api/auth/register;
-        proxy_set_header Host \$host;
-        proxy_set_header X-Real-IP \$remote_addr;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-    }
-
+${AUTH_BLOCKS}
     location ${API_LOCATION} {
         proxy_pass http://calcmateriais_backend/api/;
         proxy_set_header Host \$host;

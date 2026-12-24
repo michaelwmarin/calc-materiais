@@ -104,7 +104,7 @@ EOF
 
 | Variável | Uso |
 | --- | --- |
-| `SECRET_KEY` | Assina os tokens de sessão. Use no mínimo 32 caracteres aleatórios |
+| `SECRET_KEY` | Assina os tokens de sessão e protege os segredos salvos (SMTP e 2FA). Use no mínimo 32 caracteres aleatórios |
 | `DATABASE_URL` | Conexão com o PostgreSQL |
 | `REDIS_URL` | Conexão com o Redis |
 | `PUBLIC_APP_URL` | Endereço público usado nos links de redefinição de senha |
@@ -197,7 +197,7 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 > **Guarde uma cópia segura do `.env`.**
 >
 > - O PostgreSQL grava a senha ao criar o volume de dados. Se o `.env` for gerado de novo, a nova senha não abrirá o banco existente.
-> - Trocar o `SECRET_KEY` encerra todas as sessões abertas, e os usuários precisam entrar de novo.
+> - Trocar o `SECRET_KEY` invalida as sessões e os segredos salvos: os usuários precisam entrar de novo, e a senha SMTP e o 2FA precisam ser recadastrados.
 
 ## Funcionalidades
 
@@ -322,9 +322,10 @@ Use este modo para servir o CalcMateriais em `/materiais`, no mesmo domínio de 
    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
    proxy_set_header X-Forwarded-Proto $scheme;
 
-   location ~ ^/materiais(/api/auth/(?:login|register))$ {
+   location ~ ^/materiais(/api/auth/(?:login|register|verify-2fa|forgot-password|reset-password))$ {
        limit_req zone=cm_auth_limit burst=10 nodelay;
        limit_req_status 429;
+       client_max_body_size 64k;
        rewrite ^/materiais(/api/.*)$ $1 break;
        proxy_pass $cm_backend;
    }
@@ -462,6 +463,7 @@ A restauração **substitui os dados atuais do banco** e não pede confirmação
 
 - Backend e frontend rodam com usuários sem privilégios.
 - Somente o Nginx publica portas. PostgreSQL e Redis ficam restritos à rede do Compose.
+- Trocar ou redefinir a senha encerra as outras sessões da conta.
 - Senhas com bcrypt, 2FA opcional e cookie de sessão `HttpOnly`, `Secure` e `SameSite=Lax`.
 - O logout invalida o token no servidor.
 - Tokens de redefinição de senha de uso único, dos quais o banco guarda apenas o hash.
@@ -474,7 +476,7 @@ Nunca versione `.env`, chaves privadas, certificados ou backups. Se encontrar um
 
 ### Testes
 
-O backend tem 84 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executá-los em Docker, a partir da raiz do repositório:
+O backend tem 100 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executá-los em Docker, a partir da raiz do repositório:
 
 ```bash
 docker compose build backend

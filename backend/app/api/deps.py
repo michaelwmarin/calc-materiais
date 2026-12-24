@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.redis import get_session_store
-from app.core.security import decode_jwt_token
+from app.core.security import create_jwt_token, decode_jwt_token
 from app.models.user import User
 
 
@@ -56,7 +56,17 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Usuário inativo ou não encontrado.",
         )
+    if not is_token_current(payload, user):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sessão encerrada. Entre novamente.",
+        )
     return user
+
+
+def is_token_current(payload: dict, user: User) -> bool:
+    """Whether the token was issued after the user's last password change."""
+    return payload.get("tv") == user.token_version
 
 
 def require_admin(current_user: User = Depends(get_current_user)) -> User:
@@ -79,6 +89,17 @@ def set_auth_cookie(response, token: str, max_age: int) -> None:
         secure=settings.cookie_secure,
         path=settings.cookie_path,
     )
+
+
+def start_session(response, user: User) -> str:
+    """Issue an access token for the user, set it as the session cookie, and return it."""
+    token, _, max_age = create_jwt_token(
+        subject=user.id,
+        purpose="access",
+        extra={"role": user.role, "tv": user.token_version},
+    )
+    set_auth_cookie(response, token, max_age=max_age)
+    return token
 
 
 def clear_auth_cookie(response) -> None:

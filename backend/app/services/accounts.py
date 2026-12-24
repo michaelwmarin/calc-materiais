@@ -1,4 +1,4 @@
-"""User account creation shared by the admin panel and public registration."""
+"""Account creation and password changes shared by the API routes and the CLI."""
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -14,6 +14,13 @@ class EmailAlreadyRegisteredError(Exception):
 
 def normalize_email(email: str) -> str:
     return email.strip().lower()
+
+
+def set_user_password(user: User, new_password: str) -> None:
+    """Replace the password and invalidate every session issued before the commit."""
+    user.hashed_password = hash_password(new_password)
+    # Incremented in SQL so concurrent changes never reuse a version
+    user.token_version = User.token_version + 1
 
 
 def create_user_account(

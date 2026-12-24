@@ -14,14 +14,14 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 
 | Camada | Tecnologia | Observações |
 | --- | --- | --- |
-| Proxy / TLS | Nginx `1.27` (Alpine) | Terminação HTTPS (TLS 1.2 e 1.3), redirecionamento de HTTP, cabeçalhos de segurança, proxy `/api` → `backend` e limite por IP no login e no cadastro. Configuração gerada por `infra/nginx/entrypoint.sh` |
-| Backend | Python `3.12` (`python:3.12-slim`), FastAPI, SQLAlchemy 2.0 síncrono, Pydantic 2 | ReportLab (PDF A4 retrato), PyJWT (sessão), `bcrypt` (senhas), `pyotp` e `qrcode` (TOTP e QR Code) e Alembic (migrations) |
+| Proxy / TLS | Nginx `1.27` (Alpine) | Terminação HTTPS (TLS 1.2 e 1.3), redirecionamento de HTTP, cabeçalhos de segurança, proxy `/api` → `backend` e limite por IP nas rotas públicas de autenticação. Configuração gerada por `infra/nginx/entrypoint.sh` |
+| Backend | Python `3.12` (`python:3.12-slim`), FastAPI, SQLAlchemy 2.0 síncrono, Pydantic 2 | ReportLab (PDF A4 retrato), PyJWT (sessão), `cryptography` (segredos salvos), `bcrypt` (senhas), `pyotp` e `qrcode` (TOTP e QR Code) e Alembic (migrations) |
 | Frontend | Node `22` (`node:22-alpine`), Next.js 15 (`output: standalone`), React 19, TypeScript, Tailwind CSS 4 | Tema claro (fundo `#F6F7F8`, cards brancos, terracota `#C2410C`), ícones `@phosphor-icons/react`, sem emojis, favicon em `src/app/icon.svg` |
 | Banco | PostgreSQL 16 (serviço `postgres`) | Credenciais gerenciadas por ambiente e não registradas neste documento |
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` na imagem do backend, com `backend/` montado | Suíte backend com **84 testes**, em SQLite na memória |
+| Testes | `pytest` na imagem do backend, com `backend/` montado | Suíte backend com **100 testes**, em SQLite na memória |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR. Não executa testes |
 
 ### Modos de Operação
@@ -32,7 +32,7 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Entrada | Nginx deste projeto, nas portas 80 e 443 | Proxy externo; o Nginx deste projeto fica parado |
 | Endereço dos containers | Resolvido uma vez, quando o Nginx inicia | DNS dinâmico, renovado a cada 10 s |
 | Após recriar containers | `docker compose restart nginx` | Nenhuma ação |
-| Limite no login e no cadastro | `auth_limit`: 10 por minuto, folga de 10, resposta `503` | Zona própria no proxy, com os mesmos valores e resposta `429` |
+| Limite nas rotas de autenticação | `auth_limit`: 10 por minuto, folga de 10, corpo de até 64 KB, resposta `429` | Definido no proxy do Hub (exemplo no `README.md`) |
 | Imagens | GHCR ou build local | Somente build local |
 
 Rotas que o proxy externo deve atender:
@@ -62,7 +62,7 @@ A configuração completa de exemplo está no `README.md`, em "Atrás do proxy d
 - Atrás do Hub, não execute `./setup.sh`, `docker compose restart nginx` nem `docker compose up -d` sem nomes de serviço: eles subiriam o Nginx local. Um `docker-compose.override.yml` não versionado, com `profiles: ["standalone"]` no `nginx`, evita o acidente.
 - Após edições diretas no GitHub, sincronizar o ambiente antes de trabalhar novamente com `git pull --rebase origin main`.
 - Variáveis sensíveis ficam apenas em `.env` (não versionar nem exibir valores em logs ou comandos).
-- O `SECRET_KEY` assina os tokens de sessão. Se for trocado, todos os usuários precisam entrar de novo.
+- O `SECRET_KEY` assina os tokens de sessão. Se for trocado, as sessões e os segredos salvos são invalidados: os usuários precisam entrar de novo, e a senha SMTP e o 2FA precisam ser recadastrados.
 
 ## 3. Estrutura Principal
 
@@ -73,13 +73,14 @@ calc-materiais/
 ├── docker-compose.yml                   # Os 5 serviços, com build local
 ├── docker-compose.ghcr.yml              # Os 5 serviços, com imagens prontas do GHCR (somente na raiz)
 ├── backend/
-│   ├── alembic/versions/                # Migrations (0001_initial_schema.py)
+│   ├── alembic/versions/                # Migrations (0001 a 0002)
 │   ├── app/
 │   │   ├── main.py                      # Criação da aplicação, CORS e registro de routers
 │   │   ├── cli.py                       # seed-admin e reset-password, usados pelos scripts
 │   │   ├── core/
 │   │   │   ├── config.py                # Variáveis de ambiente e normalização do BASE_PATH
 │   │   │   ├── security.py              # bcrypt, JWT, TOTP e hash dos tokens de redefinição
+│   │   │   ├── crypto.py                # Criptografia dos segredos salvos no banco
 │   │   │   ├── redis.py                 # Registro de sessões encerradas
 │   │   │   └── database.py              # Conexão com o PostgreSQL
 │   │   ├── models/                      # user.py, project.py, room.py, setting.py e reset_token.py
@@ -129,7 +130,7 @@ calc-materiais/
 
 ## 4. Banco de Dados (Tabelas Principais)
 
-* **`users`**: `id` (UUID), `email` (único), `full_name` (160), `hashed_password`, `role` (`admin` ou `user`), `is_active`, `totp_enabled`, `totp_secret` (nulo), `created_at`, `updated_at`. Administrador é quem tem `role = 'admin'`; o e-mail não concede acesso.
+* **`users`**: `id` (UUID), `email` (único), `full_name` (160), `hashed_password`, `role` (`admin` ou `user`), `is_active`, `totp_enabled`, `totp_secret` (nulo), `token_version`, `created_at`, `updated_at`. Administrador é quem tem `role = 'admin'`; o e-mail não concede acesso.
 * **`password_reset_tokens`**: `id`, `user_id` (FK `CASCADE`), `token_hash` (SHA-256, único), `expires_at`, `used_at` (nulo), `created_at`.
 * **`system_settings`**: pares `key` e `value` (JSON). Guarda a configuração SMTP salva pelo painel.
 * **`projects`**: `id`, `owner_id` (FK `CASCADE`), `name` (180), `usage_type` (`RESIDENCIAL`, `COMERCIAL` ou `REFORMA`), `notes`, `technical_responsible` (180), `art_rrt_number` (80), `permit_number` (80), `address` (255), `created_at`, `updated_at`.
@@ -147,7 +148,7 @@ Atrás do Hub, os endereços externos recebem também o prefixo `/materiais`.
 | `POST /api/auth/register` | Pública + flag | Cria conta comum e inicia a sessão. `403` desativado, `409` e-mail já usado, `422` dados inválidos |
 | `POST /api/auth/login` · `POST /api/auth/verify-2fa` | Pública | Autenticação. Com 2FA ativo, o login devolve `requires_2fa` e `temp_token` (5 min) em vez da sessão |
 | `POST /api/auth/forgot-password` · `POST /api/auth/reset-password` | Pública | Pedido de link (resposta genérica) e troca de senha com token de uso único, válido por 60 min |
-| `GET /api/auth/me` · `POST /api/auth/logout` · `POST /api/auth/change-password` | Auth | Perfil atual, encerramento da sessão e troca de senha com validação da atual |
+| `GET /api/auth/me` · `POST /api/auth/logout` · `POST /api/auth/change-password` | Auth | Perfil atual, encerramento da sessão e troca de senha com validação da atual, que renova a sessão em uso e encerra as demais |
 | `POST /api/auth/2fa/setup` · `/enable` · `/disable` | Auth | Ativação e desativação do 2FA pelo usuário |
 | `GET/POST /api/users` · `PATCH/DELETE /api/users/{id}` · `POST /api/users/{id}/reset-password` | Admin | Gestão de contas. A exclusão remove também as obras |
 | `GET/PUT /api/settings/smtp` · `POST /api/settings/smtp/test` | Admin | Configuração de SMTP e e-mail de teste; a senha nunca é retornada |
@@ -170,14 +171,14 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Exportação em CSV**: separador `;`, UTF-8 com BOM e quantidades com vírgula decimal e sem ponto de milhar, para o Excel em português importar como número.
 * **Formatação PT-BR**: `formatting.py` formata inteiros, decimais, quantidades e datas em Python puro, com fallback de fuso quando `tzdata` não está instalado.
 * **Obras-modelo**: Reforma de Banheiro (`reforma-banheiro`), Pintura de Apartamento 2 Quartos (`pintura-apartamento-2-quartos`) e Construção de Muro 20m (`construcao-muro-20m`).
-* **Autenticação**: senhas com bcrypt, sessão em cookie `HttpOnly`, `Secure` e `SameSite=Lax`, e logout que invalida o token no Redis.
+* **Autenticação**: senhas com bcrypt, sessão em cookie `HttpOnly`, `Secure` e `SameSite=Lax`, e logout que invalida o token no Redis. Trocar ou redefinir a senha incrementa `token_version` e invalida os tokens anteriores.
 * **Cadastro público (`/cadastro`)**: controlado por `ALLOW_PUBLIC_REGISTRATION`, desligado por padrão e lido ao iniciar o backend. Ignora qualquer `role` enviado e usa as mesmas regras do painel (`accounts.py` e `fields.py`). O e-mail não é confirmado.
 * **Recuperação de senha**: link de uso único enviado por SMTP, montado com `PUBLIC_APP_URL` e `BASE_PATH`. O SMTP do painel tem prioridade sobre o `.env`.
 * **2FA**: TOTP opcional, ativado pelo usuário em Minha conta com QR Code.
 * **Painel do administrador (`/configuracoes`)**: abas Usuários e SMTP / E-mail. O item de menu só aparece para administradores, a página não chama a API para os demais e o backend valida todas as rotas. O administrador não desativa, rebaixa nem exclui a própria conta.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **84 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **100 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis

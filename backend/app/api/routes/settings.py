@@ -22,7 +22,7 @@ def get_smtp_settings(
         host=cfg["host"],
         port=cfg["port"],
         username=cfg["username"],
-        has_password=bool(cfg.get("password")),
+        has_password=cfg["has_password"],
         from_email=cfg["from_email"],
         use_tls=cfg["use_tls"],
     )
@@ -39,7 +39,7 @@ def update_smtp_settings(
         host=cfg["host"],
         port=cfg["port"],
         username=cfg["username"],
-        has_password=bool(cfg.get("password")),
+        has_password=cfg["has_password"],
         from_email=cfg["from_email"],
         use_tls=cfg["use_tls"],
     )

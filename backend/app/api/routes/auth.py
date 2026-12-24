@@ -10,9 +10,11 @@ from app.api.deps import (
     clear_auth_cookie,
     get_current_token_payload,
     get_current_user,
-    set_auth_cookie,
+    is_token_current,
+    start_session,
 )
 from app.core.config import get_settings
+from app.core.crypto import SecretDecryptionError, decrypt_secret, encrypt_secret
 from app.core.database import get_db
 from app.core.redis import get_session_store
 from app.core.security import (
@@ -21,7 +23,6 @@ from app.core.security import (
     create_jwt_token,
     decode_jwt_token,
     generate_totp_secret,
-    hash_password,
     hash_reset_token,
     verify_password,
     verify_totp_code,
@@ -42,20 +43,30 @@ from app.schemas.auth import (
     UserProfile,
     Verify2FARequest,
 )
-from app.services.accounts import EmailAlreadyRegisteredError, create_user_account
+from app.services.accounts import EmailAlreadyRegisteredError, create_user_account, set_user_password
 from app.services.email import send_password_reset_email
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
 def _issue_session(response: Response, user: User) -> AuthResponse:
-    token, _, max_age = create_jwt_token(subject=user.id, purpose="access", extra={"role": user.role})
-    set_auth_cookie(response, token, max_age=max_age)
+    token = start_session(response, user)
     return AuthResponse(
         requires_2fa=False,
         access_token=token,
         user=UserProfile.model_validate(user),
     )
+
+
+def _is_totp_code_valid(user: User, code: str) -> bool:
+    try:
+        secret = decrypt_secret(user.totp_secret or "")
+    except SecretDecryptionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Não foi possível validar o 2FA desta conta. Contate o administrador.",
+        ) from exc
+    return verify_totp_code(secret, code)
 
 
 def require_public_registration() -> None:
@@ -120,6 +131,7 @@ def login(payload: LoginRequest, response: Response, db: Session = Depends(get_d
             subject=user.id,
             purpose="2fa",
             expires_minutes=settings.twofa_token_expire_minutes,
+            extra={"tv": user.token_version},
         )
         return AuthResponse(requires_2fa=True, temp_token=temp_token)
 
@@ -144,7 +156,12 @@ def verify_2fa(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Usuário inválido.",
         )
-    if not verify_totp_code(user.totp_secret, payload.code):
+    if not is_token_current(token_data, user):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sessão de verificação expirada. Faça login novamente.",
+        )
+    if not _is_totp_code_valid(user, payload.code):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Código 2FA inválido.",
@@ -174,18 +191,25 @@ def me(current_user: User = Depends(get_current_user)) -> UserProfile:
 @router.post("/change-password")
 def change_password(
     payload: ChangePasswordRequest,
+    response: Response,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
+    """Change the password, end every other session, and renew only the current one."""
     if not verify_password(payload.current_password, current_user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Senha atual incorreta.",
         )
-    current_user.hashed_password = hash_password(payload.new_password)
+    set_user_password(current_user, payload.new_password)
     db.add(current_user)
     db.commit()
-    return {"message": "Senha alterada com sucesso."}
+    db.refresh(current_user)
+    token = start_session(response, current_user)
+    return {
+        "message": "Senha alterada com sucesso. As outras sessões foram encerradas.",
+        "access_token": token,
+    }
 
 
 @router.post("/2fa/setup", response_model=TwoFactorSetupResponse)
@@ -199,7 +223,7 @@ def setup_2fa(
             detail="A autenticação em dois fatores já está ativada.",
         )
     secret = generate_totp_secret()
-    current_user.totp_secret = secret
+    current_user.totp_secret = encrypt_secret(secret)
     db.add(current_user)
     db.commit()
     uri = build_totp_provisioning_uri(secret, current_user.email)
@@ -221,7 +245,7 @@ def enable_2fa(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Inicie a configuração do 2FA primeiro.",
         )
-    if not verify_totp_code(current_user.totp_secret, payload.code):
+    if not _is_totp_code_valid(current_user, payload.code):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Código 2FA inválido.",
@@ -249,7 +273,7 @@ def disable_2fa(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Senha incorreta.",
         )
-    if not verify_totp_code(current_user.totp_secret, payload.code):
+    if not _is_totp_code_valid(current_user, payload.code):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Código 2FA inválido.",
@@ -320,7 +344,7 @@ def reset_password(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Usuário indisponível.",
         )
-    user.hashed_password = hash_password(payload.new_password)
+    set_user_password(user, payload.new_password)
     reset_row.used_at = now
     db.add(user)
     db.add(reset_row)

@@ -7,6 +7,7 @@ from sqlalchemy import select
 from app.core.database import SessionLocal
 from app.core.security import generate_strong_password, hash_password
 from app.models.user import User
+from app.services.accounts import set_user_password
 
 DEFAULT_ADMIN_EMAIL = "admin@calcmateriais.com"
 
@@ -51,7 +52,7 @@ def reset_password(email: str, password: str | None) -> int:
         if user is None:
             print(f"[ERRO] Usuário não encontrado: {normalized}", file=sys.stderr)
             return 1
-        user.hashed_password = hash_password(new_pwd)
+        set_user_password(user, new_pwd)
         user.is_active = True
         db.add(user)
         db.commit()

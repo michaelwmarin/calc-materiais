@@ -1,15 +1,14 @@
 """Admin user management routes."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import require_admin
+from app.api.deps import require_admin, start_session
 from app.core.database import get_db
-from app.core.security import hash_password
 from app.models.user import User
 from app.schemas.user import AdminResetPasswordRequest, UserCreate, UserOut, UserUpdate
-from app.services.accounts import EmailAlreadyRegisteredError, create_user_account
+from app.services.accounts import EmailAlreadyRegisteredError, create_user_account, set_user_password
 
 router = APIRouter(prefix="/api/users", tags=["users"])
 
@@ -86,15 +85,20 @@ def update_user(
 def admin_reset_password(
     user_id: str,
     payload: AdminResetPasswordRequest,
-    _: User = Depends(require_admin),
+    response: Response,
+    admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
     user = db.get(User, user_id)
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuário não encontrado.")
-    user.hashed_password = hash_password(payload.new_password)
+    set_user_password(user, payload.new_password)
     db.add(user)
     db.commit()
+    if user.id == admin.id:
+        # Keep the admin signed in here; every other session of the account is over
+        db.refresh(user)
+        start_session(response, user)
     return {"message": "Senha do usuário redefinida com sucesso."}
 
 
