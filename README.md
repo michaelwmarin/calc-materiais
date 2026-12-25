@@ -253,7 +253,7 @@ calc-materiais/
 ├── backend/                  API, motor de cálculo, relatórios, migrations e testes
 ├── frontend/                 interface web
 ├── infra/nginx/              configuração do proxy e certificados
-├── scripts/                  redefinição de senha
+├── scripts/                  verificações e redefinição de senha
 └── docs/screenshots/         capturas de tela
 ```
 
@@ -440,6 +440,7 @@ Para aplicar uma nova versão, siga a atualização da sua opção de instalaç�
 | --- | --- |
 | `./setup.sh` | Instala e sobe o sistema, compilando as imagens |
 | `./setup.sh --pull` | Instala e sobe o sistema com as imagens prontas |
+| `./scripts/check.sh` | Executa as [verificações do projeto](#testes); com `--fast`, não monta as imagens finais |
 | `./scripts/reset_password.sh` | Gera uma nova senha para a conta administradora inicial |
 | `./scripts/reset_password.sh --email <email>` | Gera uma nova senha para outra conta |
 | `./scripts/reset_password.sh --email <email> --password <senha>` | Define a senha informada |
@@ -483,7 +484,16 @@ Nunca versione `.env`, chaves privadas, certificados ou backups. Se encontrar um
 
 ### Testes
 
-O backend tem 127 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executá-los em Docker, a partir da raiz do repositório:
+Antes de enviar mudanças, execute todas as verificações: testes do backend e build, tipos e lint do frontend. Só é preciso ter o Docker:
+
+```bash
+./scripts/check.sh          # completo, com as imagens finais
+./scripts/check.sh --fast   # sem as imagens finais
+```
+
+O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
+
+O backend tem 127 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend
@@ -514,7 +524,7 @@ npm run dev
 
 A interface abre em `http://localhost:3000`. As chamadas à API usam o prefixo `/api` e dependem de um proxy para o backend, função que o Nginx cumpre no Compose.
 
-Antes de enviar mudanças, execute as verificações:
+Para executar só as verificações do frontend:
 
 ```bash
 npm run typecheck

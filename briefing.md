@@ -22,7 +22,8 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
 | Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **127 testes**, em SQLite na memória |
-| Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR. Não executa testes |
+| CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
+| Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
 
 ### Modos de Operação
 
@@ -68,7 +69,8 @@ A configuração completa de exemplo está no `README.md`, em "Atrás do proxy d
 
 ```text
 calc-materiais/
-├── .github/workflows/docker-publish.yml # Imagens no GHCR
+├── .github/workflows/ci.yml             # Verificações
+├── .github/workflows/docker-publish.yml # Imagens no GHCR, depois das verificações
 ├── setup.sh                             # Instalação em um comando (.env, certificado, containers, migrations e admin inicial); --pull usa o GHCR
 ├── docker-compose.yml                   # Os 5 serviços, com build local
 ├── docker-compose.ghcr.yml              # Os 5 serviços, com imagens prontas do GHCR (somente na raiz)
@@ -124,6 +126,7 @@ calc-materiais/
 │   ├── lib/format.ts                    # Formatação numérica e rótulos
 │   └── types/domain.ts                  # Tipos da API
 ├── infra/nginx/entrypoint.sh            # Gera a configuração do Nginx conforme o BASE_PATH
+├── scripts/check.sh                     # Testes, tipos, lint e build, no local e no CI
 ├── scripts/reset_password.sh            # Nova senha pelo terminal
 └── docs/screenshots/                    # Capturas de tela com obras-modelo
 ```
@@ -197,12 +200,8 @@ docker compose up -d backend
 # Aplicar migrations
 docker compose exec backend alembic upgrade head
 
-# Executar suíte backend no container
-docker compose build backend
-docker run --rm -v "$(pwd)/backend:/app:ro" calc-materiais-backend python -m pytest -v -p no:cacheprovider
-
-# Verificações do frontend
-cd frontend && npm run typecheck && npm run lint && npm run build
+# Verificações do backend e do frontend; --fast não monta as imagens finais
+./scripts/check.sh
 
 # Conferir a configuração do Nginx (standalone)
 docker compose exec nginx nginx -t
@@ -217,7 +216,6 @@ docker compose exec nginx nginx -t
 
 ## 8. Roadmap / Pendências
 
-- Executar `pytest`, `typecheck` e `lint` no GitHub Actions antes de publicar as imagens; hoje a validação é local.
 - Confirmar o e-mail no cadastro público antes de liberar a conta.
 - Permitir que o administrador remova o 2FA de um usuário pelo painel; hoje é preciso alterar o banco (ver `README.md`).
 - Criar scripts de backup e restauração, com retenção e verificação de integridade.
