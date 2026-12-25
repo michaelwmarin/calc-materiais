@@ -14,7 +14,7 @@ from app.api.deps import (
     is_token_current,
     start_session,
 )
-from app.core.audit import audit, client_ip, email_fingerprint
+from app.core.audit import audit, email_fingerprint
 from app.core.config import get_settings
 from app.core.crypto import SecretDecryptionError, decrypt_secret, encrypt_secret
 from app.core.database import get_db
@@ -28,8 +28,12 @@ from app.core.rate_limit import (
     REGISTER_IP,
     TWO_FACTOR,
     clear_hits,
+    clear_login_failures,
+    client_network,
     ensure_allowed,
+    is_known_network,
     record_hit,
+    remember_network,
 )
 from app.core.redis import get_session_store
 from app.core.security import (
@@ -70,7 +74,9 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 TOTP_REPLAY_SECONDS = 120
 
 
-def _issue_session(response: Response, user: User) -> AuthResponse:
+def _issue_session(request: Request, response: Response, user: User) -> AuthResponse:
+    """Finish a sign-in, after the 2FA code when the account uses it."""
+    remember_network(request, user.email)
     token = start_session(response, user)
     return AuthResponse(
         requires_2fa=False,
@@ -126,9 +132,9 @@ def register(
     db: Session = Depends(get_db),
 ) -> AuthResponse:
     """Create a regular (never admin) account and sign it in."""
-    ip = client_ip(request)
-    ensure_allowed(request, (REGISTER_IP, ip))
-    record_hit(REGISTER_IP, ip)
+    network = client_network(request)
+    ensure_allowed(request, (REGISTER_IP, network))
+    record_hit(REGISTER_IP, network)
     try:
         user = create_user_account(
             db,
@@ -143,7 +149,7 @@ def register(
             detail="Já existe uma conta com este e-mail. Entre ou recupere sua senha.",
         ) from exc
     audit("user_registered", request, user=user.id)
-    return _issue_session(response, user)
+    return _issue_session(request, response, user)
 
 
 @router.post("/login", response_model=AuthResponse)
@@ -154,14 +160,15 @@ def login(
     db: Session = Depends(get_db),
 ) -> AuthResponse:
     email = payload.email.strip().lower()
-    ip = client_ip(request)
+    network = client_network(request)
     account = email_fingerprint(email)
     limits = (
-        (LOGIN_IP_ACCOUNT, f"{ip}:{account}"),
-        (LOGIN_IP, ip),
+        (LOGIN_IP_ACCOUNT, f"{network}:{account}"),
+        (LOGIN_IP, network),
         (LOGIN_ACCOUNT, account),
     )
-    ensure_allowed(request, *limits)
+    # The per-account limit comes last
+    ensure_allowed(request, *(limits[:-1] if is_known_network(request, email) else limits))
     user = db.scalar(select(User).where(User.email == email))
     password_ok = verify_password_or_dummy(payload.password, user.hashed_password if user else None)
     if not user or not password_ok:
@@ -190,7 +197,7 @@ def login(
         return AuthResponse(requires_2fa=True, temp_token=temp_token)
 
     audit("login_succeeded", request, user=user.id)
-    return _issue_session(response, user)
+    return _issue_session(request, response, user)
 
 
 @router.post("/verify-2fa", response_model=AuthResponse)
@@ -232,7 +239,7 @@ def verify_2fa(
         )
     clear_hits(TWO_FACTOR, user.id)
     audit("login_succeeded", request, user=user.id, two_factor=True)
-    return _issue_session(response, user)
+    return _issue_session(request, response, user)
 
 
 @router.post("/logout")
@@ -310,11 +317,14 @@ def enable_2fa(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Inicie a configuração do 2FA primeiro.",
         )
+    ensure_allowed(request, (TWO_FACTOR, current_user.id))
     if not _is_totp_code_valid(current_user, payload.code):
+        record_hit(TWO_FACTOR, current_user.id)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Código 2FA inválido.",
         )
+    clear_hits(TWO_FACTOR, current_user.id)
     current_user.totp_enabled = True
     db.add(current_user)
     db.commit()
@@ -383,10 +393,10 @@ def forgot_password(
 ) -> dict[str, str]:
     """Answer the same way, in the same time, whether or not the account exists."""
     email = payload.email.strip().lower()
-    ip = client_ip(request)
+    network = client_network(request)
     account = email_fingerprint(email)
-    ensure_allowed(request, (FORGOT_IP, ip))
-    record_hit(FORGOT_IP, ip)
+    ensure_allowed(request, (FORGOT_IP, network))
+    record_hit(FORGOT_IP, network)
     audit("password_reset_requested", request, account=account)
     if record_hit(FORGOT_ACCOUNT, account) <= FORGOT_ACCOUNT.max_hits:
         background_tasks.add_task(_create_and_send_reset_link, db, email)
@@ -441,5 +451,6 @@ def reset_password(
     set_user_password(db, user, payload.new_password)
     db.add(user)
     db.commit()
+    clear_login_failures(user.email)
     audit("password_reset", request, user=user.id)
     return {"message": "Senha redefinida com sucesso."}

@@ -1,12 +1,20 @@
 """FastAPI entrypoint for CalcMateriais."""
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.routes import auth, health, projects, rooms, settings as settings_routes, templates, users
 from app.core.audit import configure_logging
 from app.core.config import get_settings
 from app.core.middleware import install_security_middleware
+from app.core.redis import StoreUnavailableError
+
+
+def _store_unavailable(_: Request, __: Exception) -> JSONResponse:
+    return JSONResponse(
+        {"detail": "Serviço temporariamente indisponível. Tente novamente em instantes."}, status_code=503
+    )
 
 
 def create_app() -> FastAPI:
@@ -31,6 +39,8 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
+
+    app.add_exception_handler(StoreUnavailableError, _store_unavailable)
 
     app.include_router(health.router)
     app.include_router(auth.router)

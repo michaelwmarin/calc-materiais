@@ -21,7 +21,7 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **127 testes**, em SQLite na memória |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **147 testes**, em SQLite na memória |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
 
@@ -83,7 +83,7 @@ calc-materiais/
 │   │   │   ├── config.py                # Variáveis de ambiente e normalização do BASE_PATH
 │   │   │   ├── security.py              # bcrypt, JWT, TOTP e hash dos tokens de redefinição
 │   │   │   ├── crypto.py                # Criptografia dos segredos salvos no banco
-│   │   │   ├── redis.py                 # Registro de sessões encerradas
+│   │   │   ├── redis.py                 # Sessões encerradas e contadores de tentativas
 │   │   │   └── database.py              # Conexão com o PostgreSQL
 │   │   ├── models/                      # user.py, project.py, room.py, setting.py e reset_token.py
 │   │   ├── schemas/
@@ -101,7 +101,7 @@ calc-materiais/
 │   │       ├── accounts.py              # Criação de contas pelo painel e pelo cadastro público
 │   │       ├── templates.py             # 3 obras-modelo
 │   │       └── email.py                 # Configuração e envio SMTP
-│   └── tests/                           # 5 arquivos de teste pytest
+│   └── tests/                           # 8 arquivos de teste pytest
 ├── frontend/src/
 │   ├── app/
 │   │   ├── page.tsx                     # Redireciona para /obras
@@ -175,13 +175,14 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Formatação PT-BR**: `formatting.py` formata inteiros, decimais, quantidades e datas em Python puro, com fallback de fuso quando `tzdata` não está instalado.
 * **Obras-modelo**: Reforma de Banheiro (`reforma-banheiro`), Pintura de Apartamento 2 Quartos (`pintura-apartamento-2-quartos`) e Construção de Muro 20m (`construcao-muro-20m`).
 * **Autenticação**: senhas com bcrypt, sessão em cookie `HttpOnly`, `Secure` e `SameSite=Lax`, e logout que invalida o token no Redis. Trocar ou redefinir a senha incrementa `token_version` e invalida os tokens anteriores.
+* **Limites de tentativas** (`rate_limit.py`, tabela no `README.md`): contados no Redis, com IPv6 agrupado por `/64`. O limite de login por conta não vale para redes em que ela concluiu um login nos últimos 30 dias (`remember_network()`, chamado só depois do 2FA). Sem o Redis, as rotas que dependem dos limites respondem `503`; as sessões abertas continuam.
 * **Cadastro público (`/cadastro`)**: controlado por `ALLOW_PUBLIC_REGISTRATION`, desligado por padrão e lido ao iniciar o backend. Ignora qualquer `role` enviado e usa as mesmas regras do painel (`accounts.py` e `fields.py`). O e-mail não é confirmado.
 * **Recuperação de senha**: link de uso único enviado por SMTP, montado com `PUBLIC_APP_URL` e `BASE_PATH`. O SMTP do painel tem prioridade sobre o `.env`.
 * **2FA**: TOTP opcional, ativado pelo usuário em Minha conta com QR Code.
 * **Painel do administrador (`/configuracoes`)**: abas Usuários e SMTP / E-mail. O item de menu só aparece para administradores, a página não chama a API para os demais e o backend valida todas as rotas. O administrador não desativa, rebaixa nem exclui a própria conta.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **127 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **147 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis

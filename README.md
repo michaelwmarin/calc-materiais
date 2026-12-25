@@ -241,7 +241,7 @@ Como a lista soma a obra inteira antes de arredondar, ela pode indicar menos emb
 | Frontend | Next.js 15, React 19, TypeScript, Tailwind CSS 4 |
 | Backend | Python 3.12, FastAPI, SQLAlchemy 2.0, Pydantic 2, Alembic |
 | Banco de dados | PostgreSQL 16 |
-| Sessões encerradas | Redis 7 |
+| Sessões encerradas e limites | Redis 7 |
 | PDF | ReportLab |
 
 ```text
@@ -471,12 +471,31 @@ A restauração **substitui os dados atuais do banco** e não pede confirmação
 - O logout invalida o token no servidor.
 - Tokens de redefinição de senha de uso único, dos quais o banco guarda apenas o hash.
 - Limite de requisições por IP nas rotas de autenticação e na API, aplicado pelo proxy.
-- Limite de tentativas no backend, com ou sem proxy: login (5 falhas em 15 minutos por IP e conta), código 2FA, confirmação de senha, cadastro e recuperação de senha.
+- [Limite de tentativas](#limites-de-tentativas) no backend, com ou sem proxy: login, código 2FA, confirmação de senha, cadastro e recuperação de senha.
 - Cada código 2FA vale para um único login, e trocar a senha cancela os links de redefinição pendentes.
 - Requisições de escrita vindas de outros sites são recusadas pela verificação de `Origin`.
 - Eventos de segurança, como falhas de login, bloqueios e ações administrativas, registrados no log do backend sem e-mails nem senhas: `docker compose logs backend | grep calcmateriais.audit`. Não há alerta automático.
 - Conexões SMTP com STARTTLS validam o certificado do servidor de e-mail.
 - Rotas administrativas verificadas no backend, e obras acessíveis apenas ao dono e a administradores.
+
+### Limites de tentativas
+
+| Contagem | Limite |
+| --- | --- |
+| Login, por IP e conta | 5 senhas erradas em 15 minutos |
+| Login, por IP | 30 senhas erradas em 15 minutos |
+| Login, por conta, somando todos os IPs | 50 senhas erradas em 15 minutos |
+| Código 2FA, por conta: entrar, ativar ou desativar | 5 códigos errados em 15 minutos |
+| Confirmação da senha atual, por conta | 5 senhas erradas em 15 minutos |
+| Cadastro, por IP | 10 pedidos em 1 hora |
+| Recuperação de senha, por IP | 10 pedidos em 1 hora |
+| Recuperação de senha, por conta | 3 e-mails em 1 hora |
+
+Endereços IPv6 são agrupados por `/64`, a faixa que um único cliente costuma controlar. Insistir durante o bloqueio não o prolonga.
+
+O limite de login por conta é zerado quando a senha é redefinida pelo link ou pelo painel e não se aplica às redes em que a conta entrou nos últimos 30 dias, já com o código 2FA, se estiver ativo. Assim, errar a senha de alguém de propósito não impede essa pessoa de entrar de onde costuma acessar.
+
+Se o Redis estiver fora do ar, login, cadastro, 2FA, troca de senha e pedido de recuperação respondem `503`, porque os limites não poderiam ser contados. Quem já entrou continua usando o sistema.
 
 Nunca versione `.env`, chaves privadas, certificados ou backups. Se encontrar uma vulnerabilidade, não abra uma issue pública: avise o mantenedor em particular.
 
@@ -493,7 +512,7 @@ Antes de enviar mudanças, execute todas as verificações: testes do backend e 
 
 O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
 
-O backend tem 127 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
+O backend tem 147 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend

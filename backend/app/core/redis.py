@@ -1,4 +1,8 @@
-"""Redis store for revoked sessions and attempt counters, with an in-memory fallback."""
+"""Redis store for revoked sessions and attempt counters.
+
+If Redis is down, revoked sessions fall back to memory so that signed-in users keep working, while the
+counters raise StoreUnavailableError: without them, passwords and codes could be guessed freely.
+"""
 
 import logging
 import threading
@@ -9,6 +13,10 @@ import redis
 from app.core.config import get_settings
 
 logger = logging.getLogger("calcmateriais.security")
+
+
+class StoreUnavailableError(Exception):
+    """Redis is configured but did not answer."""
 
 
 class SessionStore:
@@ -73,6 +81,11 @@ class SessionStore:
     def _warn_unavailable() -> None:
         logger.warning("Redis indisponível: usando a memória deste processo.")
 
+    @staticmethod
+    def _unavailable(exc: redis.RedisError) -> StoreUnavailableError:
+        logger.error("Redis indisponível para os limites de tentativas (%s).", type(exc).__name__)
+        return StoreUnavailableError()
+
     def increment(self, key: str, ttl_seconds: int) -> int:
         """Add one to a counter that expires ttl_seconds after its first hit."""
         if self._client is not None:
@@ -81,8 +94,8 @@ class SessionStore:
                     pipe.set(key, 0, ex=ttl_seconds, nx=True)
                     pipe.incr(key)
                     return int(pipe.execute()[1])
-            except redis.RedisError:
-                self._warn_unavailable()
+            except redis.RedisError as exc:
+                raise self._unavailable(exc) from exc
         now = time.time()
         with self._lock:
             self._memory_counters = {k: v for k, v in self._memory_counters.items() if v[1] > now}
@@ -94,17 +107,29 @@ class SessionStore:
         if self._client is not None:
             try:
                 return int(self._client.get(key) or 0)
-            except redis.RedisError:
-                self._warn_unavailable()
+            except redis.RedisError as exc:
+                raise self._unavailable(exc) from exc
         count, expires_at = self._memory_counters.get(key, (0, 0.0))
         return count if expires_at > time.time() else 0
+
+    def mark(self, key: str, ttl_seconds: int) -> None:
+        """Set a counter to one and renew its expiration."""
+        if self._client is not None:
+            try:
+                self._client.setex(key, ttl_seconds, 1)
+                return
+            except redis.RedisError as exc:
+                raise self._unavailable(exc) from exc
+        with self._lock:
+            self._memory_counters[key] = (1, time.time() + ttl_seconds)
 
     def delete(self, key: str) -> None:
         if self._client is not None:
             try:
                 self._client.delete(key)
-            except redis.RedisError:
-                self._warn_unavailable()
+                return
+            except redis.RedisError as exc:
+                raise self._unavailable(exc) from exc
         with self._lock:
             self._memory_counters.pop(key, None)
 

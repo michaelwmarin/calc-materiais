@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import require_admin, start_session
 from app.core.audit import audit
 from app.core.database import get_db
+from app.core.rate_limit import clear_login_failures
 from app.models.user import User
 from app.schemas.user import AdminResetPasswordRequest, UserCreate, UserOut, UserUpdate
 from app.services.accounts import EmailAlreadyRegisteredError, create_user_account, set_user_password
@@ -103,6 +104,7 @@ def admin_reset_password(
     set_user_password(db, user, payload.new_password)
     db.add(user)
     db.commit()
+    clear_login_failures(user.email)
     audit("password_reset_by_admin", request, admin=admin.id, user=user.id)
     if user.id == admin.id:
         # Keep the admin signed in here; every other session of the account is over
