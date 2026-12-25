@@ -1,0 +1,66 @@
+# Roadmap do CalcMateriais
+
+Evolução planejada do produto, em 5 fases e 18 itens. **Todos os itens estão planejados**; nenhum tem data definida. A ordem das fases é a ordem sugerida de execução.
+
+| Fase | Tema | Itens |
+| --- | --- | --- |
+| [1](#fase-1--ganhos-rápidos-e-base) | Ganhos rápidos e base | 1 a 4 |
+| [2](#fase-2--compras-e-entrega) | Compras e entrega | 5 a 8 |
+| [3](#fase-3--novos-módulos-de-cálculo) | Novos módulos de cálculo | 9 a 14 |
+| [4](#fase-4--visualização-e-versões) | Visualização e versões | 15 a 17 |
+| [5](#fase-5--modo-aberto) | Modo aberto | 18 |
+
+## Fase 1 — Ganhos rápidos e base
+
+1. **Resumo copiável para WhatsApp.** Texto curto e limpo, com material, embalagem e quantidade.
+2. **Memória de cálculo expansível.** Mostra a fórmula aplicada em cada linha da lista.
+3. **Templates de cômodos e duplicação de obra.** Modelos prontos, como "Banheiro padrão", "Quarto 3×3" e "Cozinha", e cópia de uma obra existente.
+4. **Log de auditoria no painel do administrador.** Exibe ações relevantes, como login, tentativas bloqueadas, redefinição de senha e alterações de obra, com o IP completo.
+
+## Fase 2 — Compras e entrega
+
+5. **Otimização de embalagens em todos os módulos.** Estende a lógica usada na tinta:
+   - piso e azulejo em caixas fechadas, com m² por caixa e reserva técnica;
+   - cimento, argamassa e rejunte em sacos de 20 kg ou 50 kg;
+   - barras e perfis lineares.
+6. **Lista de compras por etapa.** Alvenaria → revestimento → impermeabilização → piso → pintura, e as demais etapas futuras.
+7. **Modo "loja de materiais" (Orçado × Comprado).** Tela enxuta para celular, com checklist, quantidade e preço pagos e o desvio em relação ao cálculo.
+8. **Personalização do PDF (white-label).** Logo e dados do responsável ou escritório no cabeçalho.
+
+## Fase 3 — Novos módulos de cálculo
+
+### 3A — Baseados em cômodos (`rooms`)
+
+9. **Rodapés, soleiras e peitoris.** Perímetro com desconto de vãos e margem de corte para esquadria.
+10. **Contrapiso e regularização.** Cimento, areia e água por área e espessura média. **Já existe em parte:** o contrapiso é uma camada de "Revestimento de Base". Evoluir essa mesma camada, sem criar um módulo paralelo, que contaria o material em dobro.
+11. **Impermeabilização de áreas molhadas.** Banheiro, cozinha, lavanderia e área externa: piso e rodapé elevado (em cm), demãos de argamassa polimérica ou manta asfáltica, primer e tela de reforço.
+12. **Forro e drywall.** Teto e perímetro: placas, guias, montantes, tabicas, tirantes, parafusos, massa e fita.
+
+### 3B — Elementos fora de `rooms`
+
+13. **Telhado e cobertura.** Área real pela inclinação (%), telhas cerâmicas, de fibrocimento ou metálicas, madeiramento básico (ripas, caibros e terças), cumeeiras e rufos.
+14. **Concreto básico.** Sapatas, vigas baldrame, vergas, contravergas, calçadas e pisos externos, com traços configuráveis.
+
+> O módulo de concreto calculará apenas quantidades de material. **Ele não substitui o projeto estrutural**, e esse aviso deve aparecer na tela e nos relatórios.
+
+## Fase 4 — Visualização e versões
+
+15. **Prévia esquemática 2D (SVG) por ambiente.** Planta simples, paredes, área bruta, vãos descontados e paginação reta × diagonal.
+16. **Comparativo de cenários.** Lado a lado: por exemplo, bloco cerâmico × bloco de concreto × drywall, ou tinta econômica × premium.
+17. **Histórico de revisões (snapshots).** Salva versões ao editar medidas e compara, por exemplo, a revisão 1 com a 2.
+
+## Fase 5 — Modo aberto
+
+18. **Calculadora rápida sem login.** Um cômodo sem cadastro, para visitantes testarem antes de instalar o sistema.
+
+## Diretrizes técnicas
+
+- **Saída padronizada primeiro.** Definir nas Fases 1 e 2, antes dos módulos da Fase 3, uma estrutura única para cada item calculado: etapa, quantidade líquida, perda, embalagem otimizada e memória de cálculo. PDF, CSV, WhatsApp, checklist e comparativo usam a mesma estrutura.
+- **Fase 3 em duas partes.** Os módulos da 3A usam `rooms`. Os da 3B têm elementos próprios, para não encher a tabela de cômodos de campos opcionais.
+- **Logo do PDF (item 8).** Se as imagens ficarem em volume ou disco, esse volume deve entrar no backup. Alternativa a avaliar: salvar no PostgreSQL uma imagem redimensionada, com limite de tamanho.
+- **Calculadora sem login (item 18).** Priorizar o cálculo no frontend ou um endpoint *stateless*, sem escrita no banco, com limite de requisições por `/64` no IPv6.
+- **Testes.** Cada módulo novo entra com testes no `pytest`, validando casos de referência conferidos manualmente, e precisa passar pelo `./scripts/check.sh`.
+
+## Fora de escopo (no momento)
+
+- Link público de compartilhamento somente leitura: removido do planejamento.
