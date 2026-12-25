@@ -191,7 +191,7 @@ def _shopping_quantities(monkeypatch: pytest.MonkeyPatch, noise) -> dict[str, fl
     calc = SimpleNamespace(
         geometry=SimpleNamespace(floor_area_m2=0.0, net_wall_area_m2=0.0),
         masonry=SimpleNamespace(
-            block_label="Bloco", blocks_count=1, sand_m3=0.0,
+            block_label="Bloco", blocks_exact=noise(50.0), sand_m3=0.0,
             cement_kg=noise(150.0), lime_kg=noise(60.0),
         ),
         plaster=SimpleNamespace(sand_m3=0.0, cement_kg=noise(200.0), lime_kg=noise(80.0)),
@@ -212,6 +212,7 @@ def _shopping_quantities(monkeypatch: pytest.MonkeyPatch, noise) -> dict[str, fl
 
 
 PACKAGED_MATERIALS = {
+    "Bloco": 50,
     "Cimento Portland (assentamento)": 3,
     "Cal hidratada (assentamento)": 3,
     "Cimento Portland (chapisco/reboco/contrapiso)": 4,
@@ -251,3 +252,28 @@ def test_tile_boxes_with_real_room_dimensions() -> None:
     project = Project(id="p", owner_id="u1", name="Obra", usage_type="RESIDENCIAL")
     items = {i.material: i.quantity for i in build_shopping_list(project, [room]).items}
     assert items["Revestimento cerâmico / porcelanato"] == 3
+
+
+def _masonry_room(idx: int, **config) -> Room:
+    return Room(
+        id=f"r{idx}", project_id="p", name=f"Quarto {idx}", surface_type="AMBIENTE",
+        width_m=3.01, length_m=3.01, ceiling_height_m=2.7, openings_area_m2=0.0,
+        masonry_config={"enabled": True, "block_type": "CERAMICO_9x19x19", "loss_pct": 10.0, **config},
+    )
+
+
+def test_blocks_are_rounded_once_for_the_whole_project() -> None:
+    project = Project(id="p", owner_id="u1", name="Obra", usage_type="RESIDENCIAL")
+    rooms = [_masonry_room(i) for i in range(10)]
+    items = {i.material: i.quantity for i in build_shopping_list(project, rooms).items}
+    # 10 * 894.025 = 8940.25 -> 8941 (rounding each room first would give 10 * 895 = 8950)
+    assert items["Bloco cerâmico 9x19x19 cm"] == 8941
+
+
+def test_each_block_type_is_rounded_on_its_own() -> None:
+    project = Project(id="p", owner_id="u1", name="Obra", usage_type="RESIDENCIAL")
+    rooms = [_masonry_room(i) for i in range(2)]
+    rooms += [_masonry_room(i, block_type="CONCRETO_14x19x39") for i in range(2, 5)]
+    items = {i.material: i.quantity for i in build_shopping_list(project, rooms).items}
+    assert items["Bloco cerâmico 9x19x19 cm"] == 1789  # 2 * 894.025 = 1788.05
+    assert items["Bloco de concreto 14x19x39 cm"] == 1342  # 3 * 447.0125 = 1341.0375

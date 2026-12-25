@@ -116,6 +116,7 @@ export interface MasonryResult {
   loss_pct: number;
   net_wall_area_m2: number;
   blocks_count: number;
+  blocks_exact: number;
   mortar_volume_m3: number;
   cement_kg: number;
   cement_bags_50kg: number;

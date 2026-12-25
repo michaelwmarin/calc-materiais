@@ -167,7 +167,7 @@ def calculate_masonry(
     loss_factor = 1.0 + (loss_pct / 100.0)
 
     area = geometry.net_wall_area_m2
-    blocks = _ceil_clean(area * spec.units_per_m2 * loss_factor)
+    blocks = area * spec.units_per_m2 * loss_factor
     mortar_volume = area * spec.mortar_m3_per_m2 * loss_factor
     cement_kg = mortar_volume * mix.cement_kg_per_m3
     sand_m3 = mortar_volume * mix.sand_m3_per_m3
@@ -179,7 +179,8 @@ def calculate_masonry(
         mortar_mix=config.mortar_mix,
         loss_pct=round(loss_pct, 2),
         net_wall_area_m2=round(area, 2),
-        blocks_count=blocks,
+        blocks_count=_ceil_clean(blocks),
+        blocks_exact=round(blocks, 6),
         mortar_volume_m3=round(mortar_volume, 4),
         cement_kg=round(cement_kg, 2),
         cement_bags_50kg=_ceil_clean(cement_kg / CEMENT_BAG_KG),

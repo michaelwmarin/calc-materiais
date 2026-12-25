@@ -82,6 +82,13 @@ class TestMasonryModule:
         assert res_high.blocks_count > res_base.blocks_count
         assert res_high.loss_pct == 20.0
 
+    def test_keeps_fractional_blocks_besides_the_room_count(self) -> None:
+        geo = calculate_room_geometry(width_m=3.01, length_m=3.01, ceiling_height_m=2.7)
+        res = calculate_masonry(geo, MasonryConfig(enabled=True, loss_pct=10.0))
+        # 32.51 m² * 25 * 1.10 = 894.025
+        assert res.blocks_exact == 894.025
+        assert res.blocks_count == 895
+
 
 class TestPlasterModule:
     def test_chapisco_reboco_and_contrapiso(self) -> None:

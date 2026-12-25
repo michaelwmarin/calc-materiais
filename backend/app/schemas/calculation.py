@@ -86,7 +86,8 @@ class MasonryResult(BaseModel):
     mortar_mix: MortarMix
     loss_pct: float
     net_wall_area_m2: float
-    blocks_count: int
+    blocks_count: int  # rounded up for this room alone
+    blocks_exact: float  # unrounded demand, summed across the whole project
     mortar_volume_m3: float
     cement_kg: float
     cement_bags_50kg: int

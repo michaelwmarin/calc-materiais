@@ -41,7 +41,7 @@ def build_shopping_list(
     total_wall = 0.0
 
     # Masonry accumulators
-    blocks_by_label: dict[str, int] = defaultdict(int)
+    blocks_by_label: dict[str, float] = defaultdict(float)
     masonry_cement_kg = 0.0
     masonry_sand_m3 = 0.0
     masonry_lime_kg = 0.0
@@ -78,7 +78,7 @@ def build_shopping_list(
         total_wall += calc.geometry.net_wall_area_m2
 
         if calc.masonry:
-            blocks_by_label[calc.masonry.block_label] += calc.masonry.blocks_count
+            blocks_by_label[calc.masonry.block_label] += calc.masonry.blocks_exact
             masonry_cement_kg += calc.masonry.cement_kg
             masonry_sand_m3 += calc.masonry.sand_m3
             masonry_lime_kg += calc.masonry.lime_kg
@@ -114,7 +114,7 @@ def build_shopping_list(
                     category="Alvenaria",
                     material=label,
                     specification="Assentamento com margem de quebra",
-                    quantity=float(qty),
+                    quantity=float(_ceil_clean(qty)),
                     unit="un",
                 )
             )
