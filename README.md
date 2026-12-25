@@ -210,6 +210,7 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 - **Pintura:** selador, massa corrida ou acrílica e tinta em latas de 18 L e galões de 3,6 L, com desconto de vãos.
 - **Obras-modelo:** reforma de banheiro, pintura de apartamento de 2 quartos e construção de muro de 20 m.
 - **Lista de compras:** soma todos os cômodos da obra por categoria, com ajuste global da margem de perda.
+- **Memória de cálculo:** cada linha da lista mostra a fórmula, a perda e o subtotal de cada cômodo.
 - **Relatórios:** PDF com responsável técnico, ART/RRT, alvará e endereço, e CSV pronto para o Excel em português.
 
 **Contas e administração**

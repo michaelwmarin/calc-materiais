@@ -1,11 +1,13 @@
 """Aggregates room calculations into a consolidated shopping list by category."""
 
 from collections import defaultdict
+from collections.abc import Hashable
 from typing import Iterable
 
 from app.models.project import Project
 from app.models.room import Room
 from app.schemas.calculation import (
+    ConstructionStage,
     ShoppingListCategoryGroup,
     ShoppingListItem,
     ShoppingListResponse,
@@ -20,7 +22,15 @@ from app.services.calculator import (
     format_paint_containers,
     split_paint_containers,
 )
-from app.services.formatting import _fmt_num_pt
+from app.services.formatting import _fmt_int_pt, _fmt_num_pt, _fmt_trimmed_pt
+from app.services.memory import (
+    ParcelsByMaterial,
+    add_room_parcels,
+    build_item_calculation,
+    describe_packages,
+    new_parcels,
+    total_demand,
+)
 
 CATEGORY_ORDER = [
     "Alvenaria",
@@ -28,6 +38,17 @@ CATEGORY_ORDER = [
     "Pisos e Azulejos",
     "Pintura",
 ]
+STAGE_BY_CATEGORY: dict[str, ConstructionStage] = {
+    "Alvenaria": "ALVENARIA",
+    "Revestimento de Base": "REVESTIMENTO_BASE",
+    "Pisos e Azulejos": "PISOS_AZULEJOS",
+    "Pintura": "PINTURA",
+}
+
+
+def _variants(parcels: ParcelsByMaterial, prefix: str) -> list[tuple]:
+    """Sorted keys of a material sold in variants, such as ("blocks", <label>)."""
+    return sorted(k for k in parcels if isinstance(k, tuple) and k[0] == prefix)
 
 
 def build_shopping_list(
@@ -40,26 +61,7 @@ def build_shopping_list(
     total_floor = 0.0
     total_wall = 0.0
 
-    # Masonry accumulators
-    blocks_by_label: dict[str, float] = defaultdict(float)
-    masonry_cement_kg = 0.0
-    masonry_sand_m3 = 0.0
-    masonry_lime_kg = 0.0
-
-    # Plaster accumulators
-    plaster_cement_kg = 0.0
-    plaster_sand_m3 = 0.0
-    plaster_lime_kg = 0.0
-
-    # Tiling accumulators
-    tiling_boxes_by_spec: dict[tuple[str, float], tuple[float, int]] = {}
-    adhesive_kg_by_type: dict[str, float] = defaultdict(float)
-    total_grout_kg = 0.0
-
-    # Painting accumulators
-    total_sealer_liters = 0.0
-    putty_kg_by_type: dict[str, float] = defaultdict(float)
-    total_paint_liters = 0.0
+    parcels = new_parcels()
 
     for room in room_list:
         calc = calculate_room(
@@ -77,117 +79,96 @@ def build_shopping_list(
         total_floor += calc.geometry.floor_area_m2
         total_wall += calc.geometry.net_wall_area_m2
 
-        if calc.masonry:
-            blocks_by_label[calc.masonry.block_label] += calc.masonry.blocks_exact
-            masonry_cement_kg += calc.masonry.cement_kg
-            masonry_sand_m3 += calc.masonry.sand_m3
-            masonry_lime_kg += calc.masonry.lime_kg
-
-        if calc.plaster:
-            plaster_cement_kg += calc.plaster.cement_kg
-            plaster_sand_m3 += calc.plaster.sand_m3
-            plaster_lime_kg += calc.plaster.lime_kg
-
-        if calc.tiling and calc.tiling.net_area_m2 > 0:
-            key = (calc.tiling.laying_pattern, calc.tiling.box_area_m2)
-            prev_area, prev_boxes = tiling_boxes_by_spec.get(key, (0.0, 0))
-            tiling_boxes_by_spec[key] = (
-                prev_area + calc.tiling.area_with_loss_m2,
-                prev_boxes + calc.tiling.boxes_count,
-            )
-            adhesive_kg_by_type[calc.tiling.adhesive_type] += calc.tiling.adhesive_kg
-            total_grout_kg += calc.tiling.grout_kg
-
-        if calc.painting and calc.painting.paintable_area_m2 > 0:
-            total_sealer_liters += calc.painting.sealer_liters
-            if calc.painting.putty_type != "NENHUMA" and calc.painting.putty_kg > 0:
-                putty_kg_by_type[calc.painting.putty_type] += calc.painting.putty_kg
-            total_paint_liters += calc.painting.paint_liters
+        add_room_parcels(parcels, room, calc)
 
     items: list[ShoppingListItem] = []
 
-    # Category 1: Alvenaria
-    for label, qty in sorted(blocks_by_label.items()):
-        if qty > 0:
+    def add_bags(category: str, key: Hashable, material: str, bag_kg: float, package: str = "sacos") -> None:
+        """Material bought in closed bags or pails, from a demand in kg."""
+        if rows := parcels.get(key):
+            kg = total_demand(rows)
+            bags = _ceil_clean(kg / bag_kg)
+            label = "Barrica/saco" if package == "barricas" else "Saco"
             items.append(
                 ShoppingListItem(
-                    category="Alvenaria",
-                    material=label,
-                    specification="Assentamento com margem de quebra",
-                    quantity=float(_ceil_clean(qty)),
-                    unit="un",
+                    category=category,
+                    material=material,
+                    specification=f"{label} {bag_kg:.0f} kg (consumo estimado: {_fmt_num_pt(kg, 1)} kg)",
+                    quantity=float(bags),
+                    unit=f"{package} {bag_kg:.0f} kg",
+                    calculation=build_item_calculation(
+                        rows, describe_packages(kg, "kg", bag_kg, bags, package)
+                    ),
                 )
             )
-    if masonry_cement_kg > 0:
-        bags = _ceil_clean(masonry_cement_kg / CEMENT_BAG_KG)
+
+    def add_sand(category: str, key: Hashable, material: str) -> None:
+        if rows := parcels.get(key):
+            items.append(
+                ShoppingListItem(
+                    category=category,
+                    material=material,
+                    specification="Volume estimado com perdas",
+                    quantity=round(total_demand(rows), 2),
+                    unit="m³",
+                    calculation=build_item_calculation(
+                        rows, "Vendida a granel: total da obra arredondado para 2 casas decimais"
+                    ),
+                )
+            )
+
+    def add_paint(key: Hashable, material: str) -> None:
+        if rows := parcels.get(key):
+            liters = total_demand(rows)
+            packaging = format_paint_containers(*split_paint_containers(liters)) or None
+            rounding = "Total da obra arredondado para 1 casa decimal"
+            if packaging:
+                rounding += f"; o volume exato define a compra: {packaging}"
+            items.append(
+                ShoppingListItem(
+                    category="Pintura",
+                    material=material,
+                    specification=f"Volume estimado: {_fmt_num_pt(liters, 1)} L",
+                    quantity=round(liters, 1),
+                    unit="L",
+                    packaging_note=packaging,
+                    calculation=build_item_calculation(rows, rounding),
+                )
+            )
+
+    # Category 1: Alvenaria
+    for key in _variants(parcels, "blocks"):
+        blocks = total_demand(parcels[key])
+        count = _ceil_clean(blocks)
         items.append(
             ShoppingListItem(
                 category="Alvenaria",
-                material="Cimento Portland (assentamento)",
-                specification=f"Saco 50 kg (consumo estimado: {_fmt_num_pt(masonry_cement_kg, 1)} kg)",
-                quantity=float(bags),
-                unit="sacos 50 kg",
+                material=key[1],
+                specification="Assentamento com margem de quebra",
+                quantity=float(count),
+                unit="un",
+                calculation=build_item_calculation(
+                    parcels[key],
+                    f"{_fmt_trimmed_pt(blocks, 4)} → {_fmt_int_pt(count)} un,"
+                    " arredondado para cima no total da obra",
+                ),
             )
         )
-    if masonry_lime_kg > 0:
-        bags = _ceil_clean(masonry_lime_kg / LIME_BAG_KG)
-        items.append(
-            ShoppingListItem(
-                category="Alvenaria",
-                material="Cal hidratada (assentamento)",
-                specification=f"Saco 20 kg (consumo estimado: {_fmt_num_pt(masonry_lime_kg, 1)} kg)",
-                quantity=float(bags),
-                unit="sacos 20 kg",
-            )
-        )
-    if masonry_sand_m3 > 0:
-        items.append(
-            ShoppingListItem(
-                category="Alvenaria",
-                material="Areia média lavada (assentamento)",
-                specification="Volume estimado com perdas",
-                quantity=round(masonry_sand_m3, 2),
-                unit="m³",
-            )
-        )
+    add_bags("Alvenaria", "masonry_cement", "Cimento Portland (assentamento)", CEMENT_BAG_KG)
+    add_bags("Alvenaria", "masonry_lime", "Cal hidratada (assentamento)", LIME_BAG_KG)
+    add_sand("Alvenaria", "masonry_sand", "Areia média lavada (assentamento)")
 
     # Category 2: Revestimento de Base
-    if plaster_cement_kg > 0:
-        bags = _ceil_clean(plaster_cement_kg / CEMENT_BAG_KG)
-        items.append(
-            ShoppingListItem(
-                category="Revestimento de Base",
-                material="Cimento Portland (chapisco/reboco/contrapiso)",
-                specification=f"Saco 50 kg (consumo estimado: {_fmt_num_pt(plaster_cement_kg, 1)} kg)",
-                quantity=float(bags),
-                unit="sacos 50 kg",
-            )
-        )
-    if plaster_lime_kg > 0:
-        bags = _ceil_clean(plaster_lime_kg / LIME_BAG_KG)
-        items.append(
-            ShoppingListItem(
-                category="Revestimento de Base",
-                material="Cal hidratada (reboco/emboço)",
-                specification=f"Saco 20 kg (consumo estimado: {_fmt_num_pt(plaster_lime_kg, 1)} kg)",
-                quantity=float(bags),
-                unit="sacos 20 kg",
-            )
-        )
-    if plaster_sand_m3 > 0:
-        items.append(
-            ShoppingListItem(
-                category="Revestimento de Base",
-                material="Areia lavada (revestimento de base)",
-                specification="Volume estimado com perdas",
-                quantity=round(plaster_sand_m3, 2),
-                unit="m³",
-            )
-        )
+    base = "Revestimento de Base"
+    add_bags(base, "plaster_cement", "Cimento Portland (chapisco/reboco/contrapiso)", CEMENT_BAG_KG)
+    add_bags(base, "plaster_lime", "Cal hidratada (reboco/emboço)", LIME_BAG_KG)
+    add_sand(base, "plaster_sand", "Areia lavada (revestimento de base)")
 
     # Category 3: Pisos e Azulejos
-    for (pattern, box_area), (total_area, boxes_sum) in sorted(tiling_boxes_by_spec.items()):
-        total_boxes = _ceil_clean(total_area / box_area) if total_area > 0 else boxes_sum
+    for key in _variants(parcels, "tiles"):
+        _, pattern, box_area = key
+        area = total_demand(parcels[key])
+        boxes = _ceil_clean(area / box_area)
         pattern_label = "Paginação diagonal" if pattern == "DIAGONAL" else "Paginação reta"
         items.append(
             ShoppingListItem(
@@ -195,73 +176,44 @@ def build_shopping_list(
                 material="Revestimento cerâmico / porcelanato",
                 specification=(
                     f"{pattern_label} • caixa de {_fmt_num_pt(box_area, 2)} m² "
-                    f"({_fmt_num_pt(total_area, 2)} m² c/ perda)"
+                    f"({_fmt_num_pt(area, 2)} m² c/ perda)"
                 ),
-                quantity=float(total_boxes),
+                quantity=float(boxes),
                 unit="caixas",
+                calculation=build_item_calculation(
+                    parcels[key], describe_packages(area, "m²", box_area, boxes, "caixas")
+                ),
             )
         )
-    for adhesive_type, kg in sorted(adhesive_kg_by_type.items()):
-        if kg > 0:
-            bags = _ceil_clean(kg / ADHESIVE_BAG_KG)
-            items.append(
-                ShoppingListItem(
-                    category="Pisos e Azulejos",
-                    material=f"Argamassa colante {adhesive_type}",
-                    specification=f"Saco 20 kg (consumo estimado: {_fmt_num_pt(kg, 1)} kg)",
-                    quantity=float(bags),
-                    unit="sacos 20 kg",
-                )
-            )
-    if total_grout_kg > 0:
+    for key in _variants(parcels, "adhesive"):
+        add_bags("Pisos e Azulejos", key, f"Argamassa colante {key[1]}", ADHESIVE_BAG_KG)
+    if rows := parcels.get("grout"):
+        grout_kg = total_demand(rows)
+        kilos = _ceil_clean(grout_kg)
         items.append(
             ShoppingListItem(
                 category="Pisos e Azulejos",
                 material="Rejunte cimentício / acrílico",
                 specification="Embalagem de 1 kg ou 5 kg",
-                quantity=float(_ceil_clean(total_grout_kg)),
+                quantity=float(kilos),
                 unit="kg",
+                calculation=build_item_calculation(
+                    rows,
+                    f"{_fmt_trimmed_pt(grout_kg, 4)} → {_fmt_int_pt(kilos)} kg,"
+                    " arredondado para cima no total da obra",
+                ),
             )
         )
 
     # Category 4: Pintura
-    if total_sealer_liters > 0:
-        cans, gallons = split_paint_containers(total_sealer_liters)
-        items.append(
-            ShoppingListItem(
-                category="Pintura",
-                material="Selador / Fundo preparador",
-                specification=f"Volume estimado: {_fmt_num_pt(total_sealer_liters, 1)} L",
-                quantity=round(total_sealer_liters, 1),
-                unit="L",
-                packaging_note=format_paint_containers(cans, gallons) or None,
-            )
-        )
-    for putty_type, kg in sorted(putty_kg_by_type.items()):
-        if kg > 0:
-            pails = _ceil_clean(kg / PUTTY_PAIL_KG)
-            label = "Massa acrílica" if putty_type == "MASSA_ACRILICA" else "Massa corrida PVA"
-            items.append(
-                ShoppingListItem(
-                    category="Pintura",
-                    material=label,
-                    specification=f"Barrica/saco 25 kg (consumo estimado: {_fmt_num_pt(kg, 1)} kg)",
-                    quantity=float(pails),
-                    unit="barricas 25 kg",
-                )
-            )
-    if total_paint_liters > 0:
-        cans, gallons = split_paint_containers(total_paint_liters)
-        items.append(
-            ShoppingListItem(
-                category="Pintura",
-                material="Tinta acrílica / látex",
-                specification=f"Volume estimado: {_fmt_num_pt(total_paint_liters, 1)} L",
-                quantity=round(total_paint_liters, 1),
-                unit="L",
-                packaging_note=format_paint_containers(cans, gallons) or None,
-            )
-        )
+    add_paint("sealer", "Selador / Fundo preparador")
+    for key in _variants(parcels, "putty"):
+        label = "Massa acrílica" if key[1] == "MASSA_ACRILICA" else "Massa corrida PVA"
+        add_bags("Pintura", key, label, PUTTY_PAIL_KG, package="barricas")
+    add_paint("paint", "Tinta acrílica / látex")
+
+    for item in items:
+        item.stage = STAGE_BY_CATEGORY[item.category]
 
     grouped: dict[str, list[ShoppingListItem]] = defaultdict(list)
     for item in items:

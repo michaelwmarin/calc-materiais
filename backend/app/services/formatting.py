@@ -22,6 +22,12 @@ def _fmt_qty_pt(val: float) -> str:
     return text.rstrip("0").rstrip(",")
 
 
+def _fmt_trimmed_pt(val: float, max_decimals: int) -> str:
+    """Format with up to `max_decimals`, without trailing zeros (894.025, 4 -> 894,025)."""
+    text = _fmt_num_pt(val, max_decimals)
+    return text.rstrip("0").rstrip(",") if "," in text else text
+
+
 def _sao_paulo_tz() -> tzinfo:
     try:
         return ZoneInfo("America/Sao_Paulo")

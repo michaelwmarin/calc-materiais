@@ -291,6 +291,7 @@ def calculate_tiling(
         floor_area_m2=round(floor_area, 2),
         wall_area_m2=round(wall_area, 2),
         net_area_m2=round(net_area, 2),
+        net_area_exact_m2=round(net_area, 6),
         area_with_loss_m2=round(area_with_loss, 2),
         box_area_m2=config.box_area_m2,
         boxes_count=boxes,

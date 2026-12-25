@@ -244,6 +244,36 @@ export interface ProjectTemplate {
   modules: string[];
 }
 
+export type ConstructionStage = "ALVENARIA" | "REVESTIMENTO_BASE" | "PISOS_AZULEJOS" | "PINTURA";
+
+export interface CalculationTerm {
+  label: string;
+  base_quantity: number;
+  base_unit: string;
+  consumption: number;
+  consumption_unit: string;
+  expression: string;
+}
+
+export interface CalculationParcel {
+  room_id: string;
+  room_name: string;
+  terms: CalculationTerm[];
+  loss_pct: number;
+  net_quantity: number;
+  subtotal: number;
+  unit: string;
+  formula: string;
+}
+
+export interface ItemCalculation {
+  net_quantity: number;
+  unrounded_quantity: number;
+  unit: string;
+  rounding: string;
+  parcels: CalculationParcel[];
+}
+
 export interface ShoppingListItem {
   category: string;
   material: string;
@@ -251,6 +281,8 @@ export interface ShoppingListItem {
   quantity: number;
   unit: string;
   packaging_note: string | null;
+  stage?: ConstructionStage | null;
+  calculation?: ItemCalculation | null;
 }
 
 export interface ShoppingListCategoryGroup {

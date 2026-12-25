@@ -14,6 +14,7 @@ LayingPattern = Literal["RETO", "DIAGONAL"]
 AdhesiveType = Literal["AC-I", "AC-II", "AC-III"]
 PuttyType = Literal["NENHUMA", "MASSA_CORRIDA", "MASSA_ACRILICA"]
 SurfaceType = Literal["AMBIENTE", "MURO"]
+ConstructionStage = Literal["ALVENARIA", "REVESTIMENTO_BASE", "PISOS_AZULEJOS", "PINTURA"]
 
 
 class MasonryConfig(BaseModel):
@@ -124,6 +125,7 @@ class TilingResult(BaseModel):
     floor_area_m2: float
     wall_area_m2: float
     net_area_m2: float
+    net_area_exact_m2: float = Field(exclude=True)  # internal: partial walls may need more decimals
     area_with_loss_m2: float
     box_area_m2: float
     boxes_count: int
@@ -157,6 +159,38 @@ class RoomCalculationSummary(BaseModel):
     painting: PaintingResult | None = None
 
 
+class CalculationTerm(BaseModel):
+    """One `base x consumption` product, e.g. the walls of a room or a single mortar layer."""
+
+    label: str
+    base_quantity: float
+    base_unit: str
+    consumption: float
+    consumption_unit: str
+    expression: str  # PT-BR text, e.g. "46,00 m² × 25 un/m²"
+
+
+class CalculationParcel(BaseModel):
+    """Share of one room in an item: sum of the terms, plus its own loss."""
+
+    room_id: str
+    room_name: str
+    terms: list[CalculationTerm]
+    loss_pct: float
+    net_quantity: float  # before loss
+    subtotal: float  # with loss, before the final rounding
+    unit: str
+    formula: str
+
+
+class ItemCalculation(BaseModel):
+    net_quantity: float  # whole project, before loss
+    unrounded_quantity: float  # whole project, with loss: the sum of the parcels' subtotals
+    unit: str  # unit of the demand (kg, m²...), which may differ from the purchase unit
+    rounding: str
+    parcels: list[CalculationParcel]
+
+
 class ShoppingListItem(BaseModel):
     category: str
     material: str
@@ -164,6 +198,8 @@ class ShoppingListItem(BaseModel):
     quantity: float
     unit: str
     packaging_note: str | None = None
+    stage: ConstructionStage | None = None
+    calculation: ItemCalculation | None = None
 
 
 class ShoppingListCategoryGroup(BaseModel):

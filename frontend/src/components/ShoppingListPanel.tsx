@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { FileCsv, FilePdf, Info, SlidersHorizontal } from "@phosphor-icons/react";
+import { ShoppingListRow } from "@/components/ShoppingListRow";
 import { api, ApiError } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import type { ShoppingListResponse } from "@/types/domain";
@@ -17,6 +18,17 @@ export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelPr
   const [error, setError] = useState<string | null>(null);
   const [useGlobalLoss, setUseGlobalLoss] = useState(false);
   const [globalLossPct, setGlobalLossPct] = useState(10);
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+
+  const toggleMemory = (key: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(key)) {
+        next.add(key);
+      }
+      return next;
+    });
+  };
 
   const effectiveOverride = useGlobalLoss ? globalLossPct : null;
 
@@ -147,7 +159,7 @@ export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelPr
                     {group.items.length} {group.items.length === 1 ? "item" : "itens"}
                   </span>
                 </div>
-                <div className="overflow-x-auto">
+                <div className="@container overflow-x-auto">
                   <table className="min-w-full divide-y divide-[#E2E8F0] text-sm">
                     <thead className="text-left text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                       <tr>
@@ -157,25 +169,17 @@ export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelPr
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E2E8F0]">
-                      {group.items.map((item, idx) => (
-                        <tr key={`${item.material}-${idx}`} className="hover:bg-[#F8FAFC]">
-                          <td className="px-4 py-3 font-medium text-[#0F172A]">{item.material}</td>
-                          <td className="px-4 py-3 text-[#475569]">
-                            <div>{item.specification}</div>
-                            {item.packaging_note && (
-                              <div className="mt-0.5 text-xs font-semibold text-[#0F766E]">
-                                Compra sugerida: {item.packaging_note}
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-right whitespace-nowrap">
-                            <span className="text-base font-bold font-mono-metric text-[#C2410C]">
-                              {formatNumber(item.quantity)}
-                            </span>{" "}
-                            <span className="text-xs font-medium text-[#475569]">{item.unit}</span>
-                          </td>
-                        </tr>
-                      ))}
+                      {group.items.map((item, idx) => {
+                        const key = `${group.category}-${item.material}-${idx}`;
+                        return (
+                          <ShoppingListRow
+                            key={key}
+                            item={item}
+                            isOpen={expanded.has(key)}
+                            onToggle={() => toggleMemory(key)}
+                          />
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

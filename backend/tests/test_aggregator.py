@@ -191,17 +191,18 @@ def _shopping_quantities(monkeypatch: pytest.MonkeyPatch, noise) -> dict[str, fl
     calc = SimpleNamespace(
         geometry=SimpleNamespace(floor_area_m2=0.0, net_wall_area_m2=0.0),
         masonry=SimpleNamespace(
+            block_type="CERAMICO_9x19x19", mortar_mix="1:2:8", loss_pct=10.0, net_wall_area_m2=10.0,
             block_label="Bloco", blocks_exact=noise(50.0), sand_m3=0.0,
             cement_kg=noise(150.0), lime_kg=noise(60.0),
         ),
-        plaster=SimpleNamespace(sand_m3=0.0, cement_kg=noise(200.0), lime_kg=noise(80.0)),
+        plaster=SimpleNamespace(layers=[], loss_pct=10.0, sand_m3=0.0, cement_kg=noise(200.0), lime_kg=noise(80.0)),
         tiling=SimpleNamespace(
-            net_area_m2=10.0, laying_pattern="RETO", box_area_m2=2.0, boxes_count=11,
+            loss_pct=10.0, net_area_m2=10.0, net_area_exact_m2=10.0, laying_pattern="RETO", box_area_m2=2.0, boxes_count=11,
             area_with_loss_m2=noise(22.0), adhesive_type="AC-I",
             adhesive_kg=noise(100.0), grout_kg=noise(7.0),
         ),
         painting=SimpleNamespace(
-            paintable_area_m2=10.0, sealer_liters=0.0, paint_liters=0.0,
+            loss_pct=0.0, coats=2, paintable_area_m2=10.0, sealer_liters=0.0, paint_liters=0.0,
             putty_type="MASSA_CORRIDA", putty_kg=noise(75.0),
         ),
     )
@@ -277,3 +278,102 @@ def test_each_block_type_is_rounded_on_its_own() -> None:
     items = {i.material: i.quantity for i in build_shopping_list(project, rooms).items}
     assert items["Bloco cerâmico 9x19x19 cm"] == 1789  # 2 * 894.025 = 1788.05
     assert items["Bloco de concreto 14x19x39 cm"] == 1342  # 3 * 447.0125 = 1341.0375
+
+
+CSV_HEADER = ["Categoria", "Material", "Especificação", "Quantidade", "Unidade", "Embalagem sugerida"]
+
+
+def test_calculation_memory_keeps_the_loss_of_each_room() -> None:
+    project = Project(id="p", owner_id="u1", name="Obra", usage_type="RESIDENCIAL")
+    rooms = [_masonry_room(0, loss_pct=10.0), _masonry_room(1, loss_pct=20.0)]
+    item = build_shopping_list(project, rooms).items[0]
+    memory = item.calculation
+    assert memory is not None and item.stage == "ALVENARIA"
+
+    assert [(p.room_name, p.loss_pct, p.subtotal) for p in memory.parcels] == [
+        ("Quarto 0", 10.0, 894.025),
+        ("Quarto 1", 20.0, 975.3),
+    ]
+    assert memory.parcels[0].formula == "32,51 m² × 25 un/m² × 1,1 = 894,025 un"
+    term = memory.parcels[0].terms[0]
+    assert (term.base_quantity, term.base_unit) == (32.51, "m²")
+    assert (term.consumption, term.consumption_unit) == (25.0, "un/m²")
+
+    assert memory.net_quantity == 1625.5  # 2 * 32.51 * 25, before loss
+    assert memory.unrounded_quantity == 1869.325  # 894.025 + 975.3
+    assert item.quantity == 1870
+    assert memory.rounding == "1.869,325 → 1.870 un, arredondado para cima no total da obra"
+
+
+def test_calculation_memory_uses_the_global_loss_when_set() -> None:
+    project = Project(id="p", owner_id="u1", name="Obra", usage_type="RESIDENCIAL")
+    rooms = [_masonry_room(0, loss_pct=10.0), _masonry_room(1, loss_pct=20.0)]
+    for item in build_shopping_list(project, rooms, loss_override_pct=5.0).items:
+        assert item.calculation is not None
+        assert {p.loss_pct for p in item.calculation.parcels} == {5.0}
+
+
+def _every_module_room(idx: int, loss: float) -> Room:
+    return Room(
+        id=f"m{idx}", project_id="p", name=f"Banheiro {idx}", surface_type="AMBIENTE",
+        width_m=2.13, length_m=3.07, ceiling_height_m=2.8, openings_area_m2=1.7,
+        masonry_config={"enabled": True, "mortar_mix": "1:2:8", "loss_pct": loss},
+        plaster_config={
+            "enabled": True, "loss_pct": loss,
+            "reboco": {"enabled": True, "thickness_mm": 20.0, "mix": "1:2:8", "faces": 2},
+            "contrapiso": {"enabled": True, "thickness_mm": 40.0, "mix": "1:4"},
+        },
+        tiling_config={
+            "enabled": True, "wall_enabled": True, "wall_tile_height_m": 1.5, "loss_pct": loss,
+            "adhesive_consumption_kg_m2": 6.5,
+        },
+        painting_config={"enabled": True, "coats": 3, "paint_yield_m2_per_l": 11.5, "loss_pct": loss},
+    )
+
+
+def test_every_item_has_a_memory_that_adds_up() -> None:
+    project = Project(id="p", owner_id="u1", name="Obra", usage_type="RESIDENCIAL")
+    items = build_shopping_list(project, [_every_module_room(1, 10.0), _every_module_room(2, 12.5)]).items
+    assert len(items) == 13  # every material the engine knows, one variant of each
+    for item in items:
+        memory = item.calculation
+        assert memory is not None, item.material
+        assert [p.room_name for p in memory.parcels] == ["Banheiro 1", "Banheiro 2"]
+        assert memory.unrounded_quantity == pytest.approx(sum(p.subtotal for p in memory.parcels))
+        for parcel in memory.parcels:
+            demand = sum(t.base_quantity * t.consumption for t in parcel.terms)
+            # The engine rounds each room to cents of kg/L (each layer, in plaster)
+            assert parcel.subtotal == pytest.approx(demand * (1 + parcel.loss_pct / 100), abs=0.021)
+
+    formulas = {i.material: i.calculation.parcels[1].formula for i in items if i.calculation}
+    assert formulas["Cimento Portland (chapisco/reboco/contrapiso)"].startswith(
+        "(Chapisco: 27,42 m² × 5 mm × 420 kg/m³ + Reboco/Emboço: 54,84 m² × 20 mm × 170 kg/m³"
+        " + Contrapiso: 6,54 m² × 40 mm × 340 kg/m³) × 1,125 = "
+    )
+    assert "3 demãos ÷ 11,5 m²/L × 1,125 = " in formulas["Tinta acrílica / látex"]
+    # Tiles up to 1.5 m: the area needs more than two decimals for the formula to add up
+    assert formulas["Revestimento cerâmico / porcelanato"].startswith("21,2293 m² × 1,125 = ")
+
+
+def test_calculation_memory_explains_closed_packages(large_project: tuple[Project, list[Room]]) -> None:
+    items = {i.material: i for i in build_shopping_list(*large_project).items}
+    cement = items["Cimento Portland (assentamento)"].calculation
+    assert cement is not None and (cement.unrounded_quantity, cement.unit) == (950.4, "kg")
+    assert cement.rounding.startswith("950,4 kg ÷ 50 kg = 19,008 → 20 sacos")
+    assert cement.parcels[0].formula == "300,00 m² × 0,012 m³/m² × 240 kg/m³ × 1,1 = 950,4 kg"
+    paint = items["Tinta acrílica / látex"].calculation
+    assert paint is not None and "3 latas de 18 L + 2 galões de 3,6 L" in paint.rounding
+
+
+def test_csv_keeps_its_six_columns(large_project: tuple[Project, list[Room]]) -> None:
+    project, rooms = large_project
+    shopping = build_shopping_list(project, rooms)
+    content = exporter.export_shopping_list_csv(project, shopping).decode("utf-8-sig")
+    rows = list(csv.reader(io.StringIO(content), delimiter=";"))
+    start = rows.index(CSV_HEADER)
+    table = rows[start + 1 : start + 1 + len(shopping.items)]
+    assert all(len(row) == 6 for row in table)
+    assert table[0] == [
+        "Alvenaria", "Bloco cerâmico 9x19x19 cm", "Assentamento com margem de quebra", "8250", "un", "",
+    ]
+    assert rows[start + 1 + len(table)] == []
