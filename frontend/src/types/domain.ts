@@ -299,4 +299,5 @@ export interface ShoppingListResponse {
   total_wall_area_m2: number;
   categories: ShoppingListCategoryGroup[];
   items: ShoppingListItem[];
+  whatsapp_text?: string | null;
 }

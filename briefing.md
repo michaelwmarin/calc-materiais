@@ -21,7 +21,7 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **147 testes**, em SQLite na memória |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **157 testes**, em SQLite na memória |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
 
@@ -171,6 +171,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Embalagens de tinta e selador**: latas de 18 L e galões de 3,6 L para o restante; 4 galões ou mais viram mais uma lata. O texto, com plural correto e sem termos zerados, vem de `format_paint_containers()` e é o mesmo na API (`paint_packaging`), na tela, no PDF e no CSV.
 * **Lista de compras**: `aggregator.py` soma as quantidades da obra antes de converter em embalagens, com perda global opcional. Blocos seguem a mesma regra: `blocks_exact` é somado e só o total da obra é arredondado; `blocks_count` vale para o cômodo isolado. O total da lista pode ser menor que a soma das embalagens exibidas em cada cômodo.
 * **Memória de cálculo**: `memory.py` gera uma parcela por cômodo (área, consumo, perda, subtotal e fórmula), e a lista soma essas parcelas. Cada `ShoppingListItem` leva `stage` e `calculation`, opcionais, com o total antes de arredondar e o critério usado. Novos módulos devem usar a mesma estrutura.
+* **Resumo para WhatsApp**: `whatsapp.py` monta o texto, enviado em `whatsapp_text` junto da lista (`null` sem itens). O botão só copia o que já recebeu, com alternativa para navegadores que bloqueiam `navigator.clipboard`.
 * **Relatório em PDF**: cabeçalho técnico (responsável, ART/RRT, alvará e endereço), cômodos, lista consolidada, observações e aviso normativo no rodapé. Data de emissão no horário de Brasília.
 * **Exportação em CSV**: separador `;`, UTF-8 com BOM e quantidades com vírgula decimal e sem ponto de milhar, para o Excel em português importar como número.
 * **Formatação PT-BR**: `formatting.py` formata inteiros, decimais, quantidades e datas em Python puro, com fallback de fuso quando `tzdata` não está instalado.
@@ -183,7 +184,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Painel do administrador (`/configuracoes`)**: abas Usuários e SMTP / E-mail. O item de menu só aparece para administradores, a página não chama a API para os demais e o backend valida todas as rotas. O administrador não desativa, rebaixa nem exclui a própria conta.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **147 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **157 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis

@@ -136,10 +136,11 @@ def test_project_template_clone_and_exports(client: TestClient, admin_headers: d
     assert sl.status_code == 200
     assert sl.json()["loss_override_pct"] == 15.0
     assert len(sl.json()["items"]) > 0
-    # Additive fields: calculation memory per item
+    # Additive fields: calculation memory per item and the text for WhatsApp
     memory = sl.json()["categories"][0]["items"][0]["calculation"]
     assert memory["parcels"][0]["room_name"] == project["rooms"][0]["name"]
     assert memory["parcels"][0]["loss_pct"] == 15.0
+    assert sl.json()["whatsapp_text"].startswith(f"*Lista de materiais*\nObra: *{project['name']}*")
 
     # CSV Export
     csv_resp = client.get(f"/api/projects/{project_id}/export/csv", headers=admin_headers)

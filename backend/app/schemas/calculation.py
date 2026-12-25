@@ -216,3 +216,4 @@ class ShoppingListResponse(BaseModel):
     total_wall_area_m2: float
     categories: list[ShoppingListCategoryGroup]
     items: list[ShoppingListItem]
+    whatsapp_text: str | None = None  # ready to paste; None when the list is empty

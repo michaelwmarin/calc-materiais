@@ -377,3 +377,48 @@ def test_csv_keeps_its_six_columns(large_project: tuple[Project, list[Room]]) ->
         "Alvenaria", "Bloco cerâmico 9x19x19 cm", "Assentamento com margem de quebra", "8250", "un", "",
     ]
     assert rows[start + 1 + len(table)] == []
+
+
+def test_whatsapp_text_has_packages_and_essential_specs() -> None:
+    project = Project(id="p", owner_id="u1", name="Casa *Nova*", usage_type="RESIDENCIAL")
+    room = Room(
+        id="r", project_id="p", name="Sala", surface_type="AMBIENTE",
+        width_m=4.0, length_m=5.0, ceiling_height_m=2.7, openings_area_m2=3.6,
+        masonry_config={"enabled": True, "loss_pct": 10.0},
+        tiling_config={"enabled": True, "loss_pct": 10.0, "adhesive_consumption_kg_m2": 0.9},
+        painting_config={"enabled": True, "coats": 3, "loss_pct": 5.0},
+    )
+    text = build_shopping_list(project, [room]).whatsapp_text
+    assert text is not None and text.split("\n") == [
+        "*Lista de materiais*",
+        "Obra: *Casa Nova*",
+        "",
+        "*Alvenaria*",
+        "- Bloco cerâmico 9x19x19 cm: 1.238 un",
+        "- Cimento Portland (assentamento): 3 sacos de 50 kg",
+        "- Areia média lavada (assentamento): 0,68 m³",
+        "",
+        "*Pisos e Azulejos*",
+        "- Revestimento cerâmico / porcelanato, paginação reta, caixa de 2,00 m²: 11 caixas",
+        "- Argamassa colante AC-II: 1 saco de 20 kg",
+        "- Rejunte cimentício / acrílico, embalagem de 1 kg ou 5 kg: 11 kg",
+        "",
+        "*Pintura*",
+        "- Selador / Fundo preparador: 2 galões de 3,6 L (total: 6,8 L)",
+        "- Massa corrida PVA: 3 barricas de 25 kg",
+        "- Tinta acrílica / látex: 1 lata de 18 L + 1 galão de 3,6 L (total: 20,5 L)",
+        "",
+        "Quantidades já com a margem de perda.",
+    ]
+
+
+def test_whatsapp_text_is_empty_without_items() -> None:
+    project = Project(id="p", owner_id="u1", name="Obra", usage_type="RESIDENCIAL")
+    bare = Room(
+        id="r", project_id="p", name="Sala", surface_type="AMBIENTE",
+        width_m=4.0, length_m=5.0, ceiling_height_m=2.7, openings_area_m2=0.0,
+    )
+    for rooms in ([], [bare]):
+        shopping = build_shopping_list(project, rooms)
+        assert shopping.items == []
+        assert shopping.whatsapp_text is None

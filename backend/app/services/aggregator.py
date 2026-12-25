@@ -31,6 +31,7 @@ from app.services.memory import (
     new_parcels,
     total_demand,
 )
+from app.services.whatsapp import build_whatsapp_text
 
 CATEGORY_ORDER = [
     "Alvenaria",
@@ -225,7 +226,7 @@ def build_shopping_list(
         if grouped.get(cat)
     ]
 
-    return ShoppingListResponse(
+    response = ShoppingListResponse(
         project_id=project.id,
         project_name=project.name,
         loss_override_pct=loss_override_pct,
@@ -235,3 +236,5 @@ def build_shopping_list(
         categories=categories,
         items=items,
     )
+    response.whatsapp_text = build_whatsapp_text(response)
+    return response

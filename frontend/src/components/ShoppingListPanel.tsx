@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { FileCsv, FilePdf, Info, SlidersHorizontal } from "@phosphor-icons/react";
+import { CopyWhatsAppButton } from "@/components/CopyWhatsAppButton";
 import { ShoppingListRow } from "@/components/ShoppingListRow";
 import { api, ApiError } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
@@ -19,6 +20,7 @@ export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelPr
   const [useGlobalLoss, setUseGlobalLoss] = useState(false);
   const [globalLossPct, setGlobalLossPct] = useState(10);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const [showManualCopy, setShowManualCopy] = useState(false);
 
   const toggleMemory = (key: string) => {
     setExpanded((prev) => {
@@ -49,6 +51,8 @@ export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelPr
     void fetchList();
   }, [fetchList, refreshKey]);
 
+  // Só copia a lista que está na tela: nada durante o recálculo ou depois de um erro
+  const whatsappText = loading || error ? null : (data?.whatsapp_text ?? null);
   const csvUrl = api.getExportUrl(projectId, "csv", effectiveOverride);
   const pdfUrl = api.getExportUrl(projectId, "pdf", effectiveOverride);
 
@@ -90,6 +94,7 @@ export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelPr
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <CopyWhatsAppButton text={whatsappText} onBlocked={() => setShowManualCopy(true)} />
           <a
             href={csvUrl}
             className="inline-flex items-center gap-1.5 rounded-md border border-[#CBD5E1] bg-white px-3.5 py-2 text-sm font-semibold text-[#0F172A] hover:bg-[#F1F5F9] whitespace-nowrap"
@@ -106,6 +111,31 @@ export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelPr
           </a>
         </div>
       </div>
+
+      {showManualCopy && whatsappText && (
+        <div className="rounded-md border border-[#CBD5E1] bg-white p-4 space-y-2">
+          <div className="flex items-center justify-between gap-4 text-sm text-[#334155]">
+            <label htmlFor="whatsapp-text">
+              O navegador bloqueou a cópia. Selecione o texto e copie manualmente:
+            </label>
+            <button
+              type="button"
+              onClick={() => setShowManualCopy(false)}
+              className="text-xs font-semibold text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+            >
+              Fechar
+            </button>
+          </div>
+          <textarea
+            id="whatsapp-text"
+            readOnly
+            rows={8}
+            value={whatsappText}
+            onFocus={(e) => e.target.select()}
+            className="w-full rounded-md border border-[#CBD5E1] p-3 text-base sm:text-sm text-[#0F172A]"
+          />
+        </div>
+      )}
 
       {error && (
         <div className="rounded-md border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]">
