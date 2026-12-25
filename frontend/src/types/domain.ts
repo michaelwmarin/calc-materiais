@@ -309,3 +309,38 @@ export interface ShoppingListResponse {
   items: ShoppingListItem[];
   whatsapp_text?: string | null;
 }
+
+export type AuditStatus = "success" | "failure" | "blocked";
+
+export interface AuditEvent {
+  id: number;
+  created_at: string;
+  event_type: string;
+  status: AuditStatus;
+  actor_user_id: string | null;
+  actor_name: string | null;
+  actor_email: string | null;
+  actor_label: string | null;
+  ip_address: string;
+  resource_type: string | null;
+  resource_id: string | null;
+  resource_label: string | null;
+  details: Record<string, string | number | boolean> | null;
+}
+
+export interface AuditLogPage {
+  items: AuditEvent[];
+  total: number;
+  page: number;
+  page_size: number;
+  retention_days: number;
+}
+
+export interface AuditLogFilters {
+  page: number;
+  pageSize: number;
+  days: number;
+  eventType: string;
+  status: AuditStatus | "";
+  q: string;
+}

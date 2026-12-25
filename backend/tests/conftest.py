@@ -13,6 +13,7 @@ os.environ.setdefault("COOKIE_SECURE", "false")
 os.environ.setdefault("REDIS_URL", "memory://")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-at-least-32-bytes-long-123456")
 
+from app.core.audit_store import AuditStore, audit_store
 from app.core.database import Base, get_db
 from app.core.redis import reset_session_store
 from app.core.security import hash_password
@@ -38,8 +39,11 @@ def db_session() -> Generator[Session, None, None]:
 
 
 @pytest.fixture()
-def client(db_session: Session) -> Generator[TestClient, None, None]:
+def client(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient, None, None]:
     reset_session_store("memory://")
+    # No writer thread: it would share the single SQLite connection. Tests call audit_store.drain()
+    monkeypatch.setattr(AuditStore, "start", lambda self: None)
+    audit_store.__init__(sessionmaker(bind=db_session.get_bind(), expire_on_commit=False))
     app = create_app()
 
     def _override_get_db() -> Generator[Session, None, None]:

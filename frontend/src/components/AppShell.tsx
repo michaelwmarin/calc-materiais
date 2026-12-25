@@ -161,7 +161,7 @@ export function AppShell({ children, requireAdmin = false }: AppShellProps) {
         )}
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+      <main tabIndex={-1} className="outline-none mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
         {requireAdmin && user.role !== "admin" ? (
           <div className="rounded-lg border border-[#FDBA74] bg-[#FFF7ED] p-6 text-sm text-[#9A3412]">
             Acesso restrito a administradores. Solicite permissão ao responsável pela instância.

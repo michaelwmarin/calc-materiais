@@ -12,6 +12,7 @@ import {
   Trash,
 } from "@phosphor-icons/react";
 import { AppShell } from "@/components/AppShell";
+import { useConfirm } from "@/components/ConfirmProvider";
 import { ProjectFormModal } from "@/components/ProjectFormModal";
 import { RoomFormModal } from "@/components/RoomFormModal";
 import { ShoppingListPanel } from "@/components/ShoppingListPanel";
@@ -22,6 +23,7 @@ import type { ProjectDetail, ProjectPayload, RoomItem, RoomPayload } from "@/typ
 export default function ObraDetalhePage() {
   const params = useParams<{ id: string }>();
   const projectId = params.id;
+  const askConfirmation = useConfirm();
 
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -91,24 +93,28 @@ export default function ObraDetalhePage() {
     }
   }
 
-  async function handleDeleteRoom(room: RoomItem) {
-    if (!window.confirm(`Remover "${room.name}" desta obra?`)) return;
+  function handleDeleteRoom(room: RoomItem) {
     setError(null);
-    try {
-      await api.deleteRoom(projectId, room.id);
-      setProject((prev) =>
-        prev
-          ? {
-              ...prev,
-              room_count: Math.max(0, prev.rooms.length - 1),
-              rooms: prev.rooms.filter((r) => r.id !== room.id),
-            }
-          : prev,
-      );
-      setShoppingRefreshKey((k) => k + 1);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Erro ao remover cômodo.");
-    }
+    askConfirmation({
+      title: "Excluir cômodo",
+      message: `Excluir "${room.name}" desta obra? Esta ação não pode ser desfeita.`,
+      confirmLabel: "Excluir",
+      busyLabel: "Excluindo...",
+      destructive: true,
+      onConfirm: async () => {
+        await api.deleteRoom(projectId, room.id);
+        setProject((prev) =>
+          prev
+            ? {
+                ...prev,
+                room_count: Math.max(0, prev.rooms.length - 1),
+                rooms: prev.rooms.filter((r) => r.id !== room.id),
+              }
+            : prev,
+        );
+        setShoppingRefreshKey((k) => k + 1);
+      },
+    });
   }
 
   return (
@@ -303,9 +309,9 @@ export default function ObraDetalhePage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => void handleDeleteRoom(room)}
+                              onClick={() => handleDeleteRoom(room)}
                               className="inline-flex items-center rounded-md border border-[#FECACA] p-1.5 text-[#B91C1C] hover:bg-[#FEF2F2] cursor-pointer"
-                              aria-label={`Remover ${room.name}`}
+                              aria-label={`Excluir ${room.name}`}
                             >
                               <Trash size={14} />
                             </button>

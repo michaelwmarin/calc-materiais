@@ -3,11 +3,12 @@
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import re
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import get_current_user
+from app.core.audit import audit
 from app.core.database import get_db
 from app.models.project import Project
 from app.models.room import Room
@@ -119,6 +120,7 @@ def list_projects(
 @router.post("", response_model=ProjectDetailOut, status_code=status.HTTP_201_CREATED)
 def create_project(
     payload: ProjectCreate,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ProjectDetailOut:
@@ -137,6 +139,7 @@ def create_project(
     db.add(project)
     db.commit()
     db.refresh(project)
+    audit("project_created", request, user=current_user.id, project=project.id, label=project.name)
     return ProjectDetailOut(
         id=project.id,
         name=project.name,
@@ -180,6 +183,7 @@ def get_project(
 def update_project(
     project_id: str,
     payload: ProjectUpdate,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ProjectDetailOut:
@@ -194,6 +198,14 @@ def update_project(
     db.add(project)
     db.commit()
     db.refresh(project)
+    audit(
+        "project_updated",
+        request,
+        user=current_user.id,
+        project=project.id,
+        label=project.name,
+        fields=",".join(sorted(data)),
+    )
     project = get_owned_project(db, project_id, current_user)
     return ProjectDetailOut(
         id=project.id,
@@ -214,12 +226,15 @@ def update_project(
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_project(
     project_id: str,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> None:
     project = get_owned_project(db, project_id, current_user)
+    name = project.name
     db.delete(project)
     db.commit()
+    audit("project_deleted", request, user=current_user.id, project=project_id, label=name)
 
 
 @router.post(
@@ -227,6 +242,7 @@ def delete_project(
 )
 def duplicate_project(
     project_id: str,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ProjectDetailOut:
@@ -263,6 +279,15 @@ def duplicate_project(
         )
     db.add(copy)
     db.commit()
+    audit(
+        "project_duplicated",
+        request,
+        user=current_user.id,
+        project=copy.id,
+        label=copy.name,
+        source_project=source.id,
+        rooms=len(copy.rooms),
+    )
     return get_project(copy.id, current_user, db)
 
 
@@ -280,6 +305,7 @@ def get_shopping_list(
 @router.get("/{project_id}/export/csv")
 def download_shopping_list_csv(
     project_id: str,
+    request: Request,
     loss_override_pct: float | None = Query(default=None, ge=0.0, le=50.0),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -287,6 +313,7 @@ def download_shopping_list_csv(
     project = get_owned_project(db, project_id, current_user)
     shopping_list = build_shopping_list(project, project.rooms, loss_override_pct=loss_override_pct)
     content = export_shopping_list_csv(project, shopping_list)
+    audit("export_csv", request, user=current_user.id, project=project.id, label=project.name)
     filename = f"calcmateriais-{_slugify_filename(project.name)}.csv"
     return Response(
         content=content,
@@ -298,6 +325,7 @@ def download_shopping_list_csv(
 @router.get("/{project_id}/export/pdf")
 def download_shopping_list_pdf(
     project_id: str,
+    request: Request,
     loss_override_pct: float | None = Query(default=None, ge=0.0, le=50.0),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -305,6 +333,7 @@ def download_shopping_list_pdf(
     project = get_owned_project(db, project_id, current_user)
     shopping_list = build_shopping_list(project, project.rooms, loss_override_pct=loss_override_pct)
     content = export_shopping_list_pdf(project, list(project.rooms), shopping_list)
+    audit("export_pdf", request, user=current_user.id, project=project.id, label=project.name)
     filename = f"calcmateriais-{_slugify_filename(project.name)}.pdf"
     return Response(
         content=content,

@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 3 estão concluídos**; os itens 4 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) está concluída**; os itens 5 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -14,8 +14,8 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 3 estão 
 
 1. ✅ **Resumo copiável para WhatsApp.** *Concluído, em produção (`0e03fa1`).* Texto curto e limpo, com material, embalagem e quantidade.
 2. ✅ **Memória de cálculo expansível.** *Concluído, em produção (`0e03fa1`).* Mostra a fórmula aplicada em cada linha da lista.
-3. ✅ **Templates de cômodos e duplicação de obra.** *Concluído, aguardando deploy.* Modelos prontos, como "Banheiro padrão", "Quarto 3×3" e "Cozinha", e cópia de uma obra existente.
-4. **Log de auditoria no painel do administrador.** Exibe ações relevantes, como login, tentativas bloqueadas, redefinição de senha e alterações de obra, com o IP completo.
+3. ✅ **Templates de cômodos e duplicação de obra.** *Concluído, em produção (`51e5ed9`).* Modelos prontos, como "Banheiro padrão", "Quarto 3×3" e "Cozinha", e cópia de uma obra existente.
+4. ✅ **Log de auditoria no painel do administrador.** *Concluído, aguardando deploy e a migração `0003` nesta VM.* Exibe ações relevantes, como login, tentativas bloqueadas, redefinição de senha e alterações de obra, com o IP completo e retenção de 90 dias.
 
 ## Fase 2 — Compras e entrega
 

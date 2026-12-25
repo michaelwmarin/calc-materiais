@@ -1,11 +1,15 @@
 """FastAPI entrypoint for CalcMateriais."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import auth, health, projects, rooms, settings as settings_routes, templates, users
+from app.api.routes import audit_logs, auth, health, projects, rooms, settings as settings_routes, templates, users
 from app.core.audit import configure_logging
+from app.core.audit_store import audit_store
 from app.core.config import get_settings
 from app.core.middleware import install_security_middleware
 from app.core.redis import StoreUnavailableError
@@ -15,6 +19,13 @@ def _store_unavailable(_: Request, __: Exception) -> JSONResponse:
     return JSONResponse(
         {"detail": "Serviço temporariamente indisponível. Tente novamente em instantes."}, status_code=503
     )
+
+
+@asynccontextmanager
+async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
+    audit_store.start()
+    yield
+    audit_store.stop()
 
 
 def create_app() -> FastAPI:
@@ -28,6 +39,7 @@ def create_app() -> FastAPI:
         root_path=cfg.normalized_base_path,
         docs_url="/api/docs" if docs else None,
         redoc_url="/api/redoc" if docs else None,
+        lifespan=_lifespan,
         openapi_url="/api/openapi.json" if docs else None,
     )
 
@@ -46,6 +58,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(users.router)
     app.include_router(settings_routes.router)
+    app.include_router(audit_logs.router)
     app.include_router(templates.router)
     app.include_router(projects.router)
     app.include_router(rooms.router)

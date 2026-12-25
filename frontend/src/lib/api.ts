@@ -1,5 +1,7 @@
 import { withBasePath } from "@/lib/basePath";
 import type {
+  AuditLogFilters,
+  AuditLogPage,
   AuthResponse,
   ProjectDetail,
   ProjectPayload,
@@ -154,6 +156,19 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ to_email }),
     }),
+
+  // Audit (admin)
+  listAuditLogs: ({ page, pageSize, days, eventType, status, q }: AuditLogFilters) => {
+    const params = new URLSearchParams({
+      page: String(page),
+      page_size: String(pageSize),
+      days: String(days),
+    });
+    if (eventType) params.set("event_type", eventType);
+    if (status) params.set("status", status);
+    if (q) params.set("q", q);
+    return request<AuditLogPage>(`/api/admin/audit-logs?${params}`);
+  },
 
   // Templates & Projects
   listTemplates: () => request<ProjectTemplate[]>("/api/templates"),

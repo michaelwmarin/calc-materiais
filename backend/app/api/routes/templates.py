@@ -1,10 +1,11 @@
 """Ready-to-clone project template routes."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.api.routes.projects import serialize_room
+from app.core.audit import audit
 from app.core.database import get_db
 from app.models.project import Project
 from app.models.room import Room
@@ -32,6 +33,7 @@ def get_room_templates(
 @router.post("/{slug}/clone", response_model=ProjectDetailOut, status_code=status.HTTP_201_CREATED)
 def clone_project_template(
     slug: str,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ProjectDetailOut:
@@ -73,6 +75,14 @@ def clone_project_template(
     db.refresh(project)
     for room in created_rooms:
         db.refresh(room)
+    audit(
+        "project_created",
+        request,
+        user=current_user.id,
+        project=project.id,
+        label=project.name,
+        template=slug,
+    )
 
     return ProjectDetailOut(
         id=project.id,

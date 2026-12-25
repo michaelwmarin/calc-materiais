@@ -4,6 +4,7 @@ import argparse
 import sys
 from sqlalchemy import select
 
+from app.core.audit_store import RETENTION_DAYS, purge_expired
 from app.core.database import SessionLocal
 from app.core.security import generate_strong_password, hash_password
 from app.models.user import User
@@ -65,6 +66,12 @@ def reset_password(email: str, password: str | None) -> int:
     return 0
 
 
+def purge_audit() -> int:
+    removed = purge_expired(SessionLocal)
+    print(f"[INFO] Eventos de auditoria com mais de {RETENTION_DAYS} dias removidos: {removed}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -76,11 +83,15 @@ def main() -> int:
     p_reset.add_argument("--email", default=DEFAULT_ADMIN_EMAIL)
     p_reset.add_argument("--password", default=None)
 
+    sub.add_parser("purge-audit", help=f"Remove eventos de auditoria com mais de {RETENTION_DAYS} dias")
+
     args = parser.parse_args()
     if args.command == "seed-admin":
         return seed_admin(args.email)
     if args.command == "reset-password":
         return reset_password(args.email, args.password)
+    if args.command == "purge-audit":
+        return purge_audit()
     return 1
 
 

@@ -21,7 +21,7 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **168 testes**, em SQLite na memória |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **184 testes**, em SQLite na memória |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
 
@@ -75,24 +75,26 @@ calc-materiais/
 ├── docker-compose.yml                   # Os 5 serviços, com build local
 ├── docker-compose.ghcr.yml              # Os 5 serviços, com imagens prontas do GHCR (somente na raiz)
 ├── backend/
-│   ├── alembic/versions/                # Migrations (0001 a 0002)
+│   ├── alembic/versions/                # Migrations (0001 a 0003)
 │   ├── app/
 │   │   ├── main.py                      # Criação da aplicação, CORS e registro de routers
-│   │   ├── cli.py                       # seed-admin e reset-password, usados pelos scripts
+│   │   ├── cli.py                       # seed-admin, reset-password e purge-audit
 │   │   ├── core/
 │   │   │   ├── config.py                # Variáveis de ambiente e normalização do BASE_PATH
 │   │   │   ├── security.py              # bcrypt, JWT, TOTP e hash dos tokens de redefinição
 │   │   │   ├── crypto.py                # Criptografia dos segredos salvos no banco
 │   │   │   ├── redis.py                 # Sessões encerradas e contadores de tentativas
+│   │   │   ├── audit.py                 # audit(): log de texto e envio do evento para a tabela
+│   │   │   ├── audit_store.py           # Fila, gravação, proteção contra enxurrada e retenção
 │   │   │   └── database.py              # Conexão com o PostgreSQL
-│   │   ├── models/                      # user.py, project.py, room.py, setting.py e reset_token.py
+│   │   ├── models/                      # user.py, project.py, room.py, setting.py, reset_token.py e audit_event.py
 │   │   ├── schemas/
 │   │   │   ├── fields.py                # Regras de nome e senha compartilhadas
 │   │   │   ├── calculation.py           # Configuração e resultado dos 4 módulos e da lista
-│   │   │   └── auth.py, user.py, project.py, room.py, setting.py
+│   │   │   └── auth.py, user.py, project.py, room.py, setting.py, audit.py
 │   │   ├── api/
 │   │   │   ├── deps.py                  # Sessão, cookie e require_admin
-│   │   │   └── routes/                  # auth.py, users.py, settings.py, templates.py, projects.py, rooms.py e health.py
+│   │   │   └── routes/                  # auth.py, users.py, settings.py, templates.py, projects.py, rooms.py, audit_logs.py e health.py
 │   │   └── services/
 │   │       ├── calculator.py            # Motor de cálculo, _ceil_clean() e embalagens de tinta
 │   │       ├── aggregator.py            # Lista de compras consolidada por categoria
@@ -101,7 +103,7 @@ calc-materiais/
 │   │       ├── accounts.py              # Criação de contas pelo painel e pelo cadastro público
 │   │       ├── templates.py             # 3 obras-modelo e 5 modelos de cômodo
 │   │       └── email.py                 # Configuração e envio SMTP
-│   └── tests/                           # 9 arquivos de teste pytest
+│   └── tests/                           # 10 arquivos de teste pytest
 ├── frontend/src/
 │   ├── app/
 │   │   ├── page.tsx                     # Redireciona para /obras
@@ -112,13 +114,14 @@ calc-materiais/
 │   │   ├── obras/page.tsx               # Lista de obras, nova obra, duplicação e obras-modelo
 │   │   ├── obras/[id]/page.tsx          # Cômodos, cálculos e lista de compras
 │   │   ├── conta/page.tsx               # Senha e 2FA
-│   │   ├── configuracoes/page.tsx       # Abas Usuários e SMTP / E-mail (admin)
+│   │   ├── configuracoes/page.tsx       # Abas Usuários, SMTP / E-mail e Auditoria (admin)
 │   │   ├── health/route.ts              # Verificação de saúde do frontend
 │   │   └── icon.svg                     # Favicon
 │   ├── components/
 │   │   ├── AppShell.tsx                 # Cabeçalho, menu por perfil e aviso de acesso restrito
 │   │   ├── AuthProvider.tsx             # Usuário atual e logout
 │   │   ├── ShoppingListPanel.tsx        # Lista de compras, perda global e exportação
+│   │   ├── AuditLogPanel.tsx            # Aba Auditoria: filtros, tabela ou cartões e paginação
 │   │   ├── RoomFormModal.tsx            # Cômodo e configuração dos 4 módulos
 │   │   └── ProjectFormModal.tsx, Modal.tsx
 │   ├── lib/api.ts                       # Wrapper fetch e endereços de exportação
@@ -136,6 +139,7 @@ calc-materiais/
 * **`users`**: `id` (UUID), `email` (único), `full_name` (160), `hashed_password`, `role` (`admin` ou `user`), `is_active`, `totp_enabled`, `totp_secret` (nulo), `token_version`, `created_at`, `updated_at`. Administrador é quem tem `role = 'admin'`; o e-mail não concede acesso.
 * **`password_reset_tokens`**: `id`, `user_id` (FK `CASCADE`), `token_hash` (SHA-256, único), `expires_at`, `used_at` (nulo), `created_at`.
 * **`system_settings`**: pares `key` e `value` (JSON). Guarda a configuração SMTP salva pelo painel.
+* **`audit_events`** (migração `0003`): `id`, `created_at`, `event_type`, `status` (`success`, `failure` ou `blocked`), `actor_user_id` (FK `SET NULL`), `actor_label` (e-mail mascarado), `ip_address` (completo), `resource_type`, `resource_id`, `resource_label` e `details` (JSON pequeno). Retenção de **90 dias**.
 * **`projects`**: `id`, `owner_id` (FK `CASCADE`), `name` (180), `usage_type` (`RESIDENCIAL`, `COMERCIAL` ou `REFORMA`), `notes`, `technical_responsible` (180), `art_rrt_number` (80), `permit_number` (80), `address` (255), `created_at`, `updated_at`.
 * **`rooms`**: `id`, `project_id` (FK `CASCADE`), `name` (140), `surface_type` (`AMBIENTE` ou `MURO`), `width_m`, `length_m`, `ceiling_height_m`, `openings_area_m2`, `masonry_config`, `plaster_config`, `tiling_config` e `painting_config` (JSON), `created_at`, `updated_at`.
 * Migrations com Alembic: `alembic upgrade head`, executado pelo `setup.sh` e nas atualizações. O backend não altera o banco ao iniciar.
@@ -155,6 +159,7 @@ Atrás do Hub, os endereços externos recebem também o prefixo `/materiais`.
 | `POST /api/auth/2fa/setup` · `/enable` · `/disable` | Auth | Ativação e desativação do 2FA pelo usuário |
 | `GET/POST /api/users` · `PATCH/DELETE /api/users/{id}` · `POST /api/users/{id}/reset-password` | Admin | Gestão de contas. A exclusão remove também as obras |
 | `GET/PUT /api/settings/smtp` · `POST /api/settings/smtp/test` | Admin | Configuração de SMTP e e-mail de teste; a senha nunca é retornada |
+| `GET /api/admin/audit-logs` | Admin | Auditoria, do mais recente ao mais antigo. Aceita `page`, `page_size` (até 100), `days` (padrão 7, até 90), `event_type`, `status` e `q` (usuário, IP ou recurso) |
 | `GET /api/templates` · `POST /api/templates/{slug}/clone` | Auth | Lista as obras-modelo e cria uma obra a partir delas |
 | `GET /api/templates/rooms` | Auth | Lista os modelos de cômodo, prontos para preencher o formulário |
 | `GET/POST /api/projects` | Auth | Obras do próprio usuário, inclusive para o administrador |
@@ -185,10 +190,11 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Cadastro público (`/cadastro`)**: controlado por `ALLOW_PUBLIC_REGISTRATION`, desligado por padrão e lido ao iniciar o backend. Ignora qualquer `role` enviado e usa as mesmas regras do painel (`accounts.py` e `fields.py`). O e-mail não é confirmado.
 * **Recuperação de senha**: link de uso único enviado por SMTP, montado com `PUBLIC_APP_URL` e `BASE_PATH`. O SMTP do painel tem prioridade sobre o `.env`.
 * **2FA**: TOTP opcional, ativado pelo usuário em Minha conta com QR Code.
-* **Painel do administrador (`/configuracoes`)**: abas Usuários e SMTP / E-mail. O item de menu só aparece para administradores, a página não chama a API para os demais e o backend valida todas as rotas. O administrador não desativa, rebaixa nem exclui a própria conta.
+* **Painel do administrador (`/configuracoes`)**: abas Usuários, SMTP / E-mail e Auditoria. O item de menu só aparece para administradores, a página não chama a API para os demais e o backend valida todas as rotas. O administrador não desativa, rebaixa nem exclui a própria conta.
+* **Auditoria** (`audit.py` e `audit_store.py`): `audit()` escreve no log e põe o evento numa fila em memória; uma thread grava na tabela com sessão própria, então uma falha do banco não afeta a requisição. Eventos provocáveis de fora têm teto de 20 por hora por origem (IPv4, `/64` ou conta) e 1.000 por dia no total; o excesso vira resumos em 1, 10, 100 etc. eventos descartados. A contagem usa o Redis, com memória como alternativa. A limpeza roda ao iniciar e a cada 6 horas. Um evento novo precisa de regra em `EVENT_RULES`, se for frequente, e de rótulo em `AuditLogPanel.tsx`.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **168 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **184 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis

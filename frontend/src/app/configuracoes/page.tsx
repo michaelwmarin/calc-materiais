@@ -4,13 +4,16 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   EnvelopeSimple,
   Key,
+  ListMagnifyingGlass,
   PaperPlaneTilt,
   Plus,
   Trash,
   UsersThree,
 } from "@phosphor-icons/react";
 import { AppShell } from "@/components/AppShell";
+import { AuditLogPanel } from "@/components/AuditLogPanel";
 import { useAuth } from "@/components/AuthProvider";
+import { useConfirm } from "@/components/ConfirmProvider";
 import { Modal } from "@/components/Modal";
 import { api, ApiError } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -18,7 +21,8 @@ import type { SmtpSettings, UserAdminItem, UserRole } from "@/types/domain";
 
 export default function ConfiguracoesPage() {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<"users" | "smtp">("users");
+  const askConfirmation = useConfirm();
+  const [activeTab, setActiveTab] = useState<"users" | "smtp" | "audit">("users");
 
   // Users state
   const [users, setUsers] = useState<UserAdminItem[]>([]);
@@ -128,17 +132,21 @@ export default function ConfiguracoesPage() {
     }
   }
 
-  async function handleDeleteUser(target: UserAdminItem) {
-    if (!window.confirm(`Excluir permanentemente o usuário ${target.email}?`)) return;
+  function handleDeleteUser(target: UserAdminItem) {
     setUsersError(null);
     setUsersSuccess(null);
-    try {
-      await api.deleteUser(target.id);
-      setUsers((prev) => prev.filter((u) => u.id !== target.id));
-      setUsersSuccess(`Usuário ${target.email} removido.`);
-    } catch (err) {
-      setUsersError(err instanceof ApiError ? err.message : "Erro ao remover usuário.");
-    }
+    askConfirmation({
+      title: "Excluir usuário",
+      message: `Excluir permanentemente o usuário ${target.email}? As obras desta conta também serão apagadas. Esta ação não pode ser desfeita.`,
+      confirmLabel: "Excluir",
+      busyLabel: "Excluindo...",
+      destructive: true,
+      onConfirm: async () => {
+        await api.deleteUser(target.id);
+        setUsers((prev) => prev.filter((u) => u.id !== target.id));
+        setUsersSuccess(`Usuário ${target.email} removido.`);
+      },
+    });
   }
 
   async function handleResetUserPassword(event: FormEvent) {
@@ -205,7 +213,7 @@ export default function ConfiguracoesPage() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Configurações</h1>
             <p className="mt-1 text-sm text-[#475569]">
-              Gestão de usuários da instância e servidor SMTP para recuperação de senha.
+              Usuários da instância, servidor SMTP para recuperação de senha e auditoria.
             </p>
           </div>
           {activeTab === "users" && (
@@ -220,11 +228,11 @@ export default function ConfiguracoesPage() {
           )}
         </div>
 
-        <div className="flex gap-2 border-b border-[#E2E8F0]">
+        <div className="flex overflow-x-auto border-b border-[#E2E8F0] sm:gap-2">
           <button
             type="button"
             onClick={() => setActiveTab("users")}
-            className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 sm:px-4 py-2.5 text-sm font-semibold transition cursor-pointer ${
               activeTab === "users"
                 ? "border-[#C2410C] text-[#C2410C]"
                 : "border-transparent text-[#475569] hover:text-[#0F172A]"
@@ -236,14 +244,28 @@ export default function ConfiguracoesPage() {
           <button
             type="button"
             onClick={() => setActiveTab("smtp")}
-            className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 sm:px-4 py-2.5 text-sm font-semibold transition cursor-pointer ${
               activeTab === "smtp"
                 ? "border-[#C2410C] text-[#C2410C]"
                 : "border-transparent text-[#475569] hover:text-[#0F172A]"
             }`}
           >
             <EnvelopeSimple size={18} />
-            SMTP / E-mail
+            <span>
+              SMTP<span className="hidden sm:inline"> / E-mail</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("audit")}
+            className={`inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 sm:px-4 py-2.5 text-sm font-semibold transition cursor-pointer ${
+              activeTab === "audit"
+                ? "border-[#C2410C] text-[#C2410C]"
+                : "border-transparent text-[#475569] hover:text-[#0F172A]"
+            }`}
+          >
+            <ListMagnifyingGlass size={18} />
+            Auditoria
           </button>
         </div>
 
@@ -335,7 +357,7 @@ export default function ConfiguracoesPage() {
                               {!isSelf && (
                                 <button
                                   type="button"
-                                  onClick={() => void handleDeleteUser(u)}
+                                  onClick={() => handleDeleteUser(u)}
                                   className="inline-flex items-center rounded-md border border-[#FECACA] p-1.5 text-[#B91C1C] hover:bg-[#FEF2F2] cursor-pointer"
                                   aria-label={`Excluir ${u.email}`}
                                 >
@@ -352,6 +374,8 @@ export default function ConfiguracoesPage() {
               </table>
             </div>
           </div>
+        ) : activeTab === "audit" ? (
+          <AuditLogPanel />
         ) : (
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <form

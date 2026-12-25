@@ -1,12 +1,11 @@
 """Attempt limits enforced by the application, whatever proxy is in front of it."""
 
 from dataclasses import dataclass
-import ipaddress
 import logging
 
 from fastapi import HTTPException, Request, status
 
-from app.core.audit import audit, client_ip, email_fingerprint
+from app.core.audit import audit, client_ip, email_fingerprint, network_of
 from app.core.redis import StoreUnavailableError, get_session_store
 
 logger = logging.getLogger("calcmateriais.security")
@@ -42,16 +41,7 @@ _KNOWN_NETWORK_SECONDS = 30 * 24 * _HOUR
 
 def client_network(request: Request) -> str:
     """Address used in the limits: the whole IPv4, or the IPv6 /64 that a single client controls."""
-    ip = client_ip(request)
-    try:
-        address = ipaddress.ip_address(ip)
-    except ValueError:
-        return ip
-    if address.version == 4:
-        return str(address)
-    if address.ipv4_mapped:
-        return str(address.ipv4_mapped)
-    return str(ipaddress.IPv6Network((int(address), 64), strict=False))
+    return network_of(client_ip(request))
 
 
 def record_hit(limit: Limit, subject: str) -> int:

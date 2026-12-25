@@ -14,6 +14,7 @@ import {
   Trash,
 } from "@phosphor-icons/react";
 import { AppShell } from "@/components/AppShell";
+import { useConfirm } from "@/components/ConfirmProvider";
 import { Modal } from "@/components/Modal";
 import { ProjectFormModal } from "@/components/ProjectFormModal";
 import { api, ApiError } from "@/lib/api";
@@ -22,6 +23,7 @@ import type { ProjectPayload, ProjectSummary, ProjectTemplate } from "@/types/do
 
 export default function ObrasPage() {
   const router = useRouter();
+  const askConfirmation = useConfirm();
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [templates, setTemplates] = useState<ProjectTemplate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -102,16 +104,20 @@ export default function ObrasPage() {
     }
   }
 
-  async function handleDeleteProject(project: ProjectSummary) {
-    if (!window.confirm(`Excluir a obra "${project.name}" e todos os seus cômodos?`)) return;
+  function handleDeleteProject(project: ProjectSummary) {
     setError(null);
-    try {
-      await api.deleteProject(project.id);
-      setProjects((prev) => prev.filter((p) => p.id !== project.id));
-      setDuplicated((prev) => (prev?.id === project.id ? null : prev));
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Erro ao excluir obra.");
-    }
+    askConfirmation({
+      title: "Excluir obra",
+      message: `Excluir a obra "${project.name}" e todos os seus cômodos? Esta ação não pode ser desfeita.`,
+      confirmLabel: "Excluir",
+      busyLabel: "Excluindo...",
+      destructive: true,
+      onConfirm: async () => {
+        await api.deleteProject(project.id);
+        setProjects((prev) => prev.filter((p) => p.id !== project.id));
+        setDuplicated((prev) => (prev?.id === project.id ? null : prev));
+      },
+    });
   }
 
   return (
@@ -229,7 +235,7 @@ export default function ObrasPage() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => void handleDeleteProject(project)}
+                      onClick={() => handleDeleteProject(project)}
                       className="rounded p-1 text-[#94A3B8] hover:bg-[#FEF2F2] hover:text-[#B91C1C] cursor-pointer"
                       aria-label={`Excluir obra ${project.name}`}
                     >

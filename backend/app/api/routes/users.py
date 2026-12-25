@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_admin, start_session
 from app.core.audit import audit
+from app.core.audit_store import mask_email
 from app.core.database import get_db
 from app.core.rate_limit import clear_login_failures
 from app.models.user import User
@@ -45,7 +46,7 @@ def create_user(
             status_code=status.HTTP_409_CONFLICT,
             detail="Já existe um usuário com este e-mail.",
         ) from exc
-    audit("user_created", request, admin=admin.id, user=user.id, role=user.role)
+    audit("user_created", request, admin=admin.id, user=user.id, role=user.role, label=mask_email(user.email))
     return UserOut.model_validate(user)
 
 
@@ -84,7 +85,13 @@ def update_user(
     db.commit()
     db.refresh(user)
     audit(
-        "user_updated", request, admin=admin.id, user=user.id, role=user.role, active=user.is_active
+        "user_updated",
+        request,
+        admin=admin.id,
+        user=user.id,
+        role=user.role,
+        active=user.is_active,
+        label=mask_email(user.email),
     )
     return UserOut.model_validate(user)
 
@@ -105,7 +112,7 @@ def admin_reset_password(
     db.add(user)
     db.commit()
     clear_login_failures(user.email)
-    audit("password_reset_by_admin", request, admin=admin.id, user=user.id)
+    audit("password_reset_by_admin", request, admin=admin.id, user=user.id, label=mask_email(user.email))
     if user.id == admin.id:
         # Keep the admin signed in here; every other session of the account is over
         db.refresh(user)
@@ -139,4 +146,4 @@ def delete_user(
             )
     db.delete(user)
     db.commit()
-    audit("user_deleted", request, admin=admin.id, user=user_id)
+    audit("user_deleted", request, admin=admin.id, user=user_id, label=mask_email(user.email))

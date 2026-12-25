@@ -1,16 +1,23 @@
 """Room / Surface CRUD routes scoped to a Project (Obra)."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.api.routes.projects import get_owned_project, serialize_room
+from app.core.audit import audit
 from app.core.database import get_db
 from app.models.room import Room
 from app.models.user import User
 from app.schemas.room import RoomCreate, RoomOut, RoomUpdate
 
 router = APIRouter(prefix="/api/projects/{project_id}/rooms", tags=["rooms"])
+
+
+def _audit_room(
+    event: str, request: Request, user: User, project_id: str, room_id: str, name: str
+) -> None:
+    audit(event, request, user=user.id, project=project_id, room=room_id, label=name)
 
 
 @router.get("", response_model=list[RoomOut])
@@ -27,6 +34,7 @@ def list_rooms(
 def create_room(
     project_id: str,
     payload: RoomCreate,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> RoomOut:
@@ -47,6 +55,7 @@ def create_room(
     db.add(room)
     db.commit()
     db.refresh(room)
+    _audit_room("room_created", request, current_user, project.id, room.id, room.name)
     return serialize_room(room)
 
 
@@ -55,6 +64,7 @@ def update_room(
     project_id: str,
     room_id: str,
     payload: RoomUpdate,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> RoomOut:
@@ -73,6 +83,7 @@ def update_room(
     db.add(room)
     db.commit()
     db.refresh(room)
+    _audit_room("room_updated", request, current_user, project.id, room.id, room.name)
     return serialize_room(room)
 
 
@@ -80,6 +91,7 @@ def update_room(
 def delete_room(
     project_id: str,
     room_id: str,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> None:
@@ -87,5 +99,7 @@ def delete_room(
     room = db.get(Room, room_id)
     if not room or room.project_id != project.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cômodo não encontrado.")
+    name = room.name
     db.delete(room)
     db.commit()
+    _audit_room("room_deleted", request, current_user, project_id, room_id, name)

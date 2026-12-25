@@ -222,7 +222,7 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 - **Cadastro público opcional:** desligado por padrão. Quando ligado, a tela de login mostra o link "Criar conta".
 - **Recuperação de senha:** link por e-mail, quando o SMTP está configurado.
 - **2FA opcional:** por aplicativo autenticador (TOTP), ativado por cada usuário.
-- **Painel do administrador:** gestão de usuários e configuração de SMTP.
+- **Painel do administrador:** gestão de usuários, configuração de SMTP e log de auditoria.
 
 ### Critérios de cálculo
 
@@ -386,6 +386,7 @@ O painel fica em `/configuracoes`, no item "Configurações" do menu, que só ap
 | --- | --- |
 | Usuários | Criar contas, trocar o perfil, ativar, desativar, definir nova senha e excluir |
 | SMTP / E-mail | Configurar o servidor e o remetente, e enviar um e-mail de teste |
+| Auditoria | Consultar logins, falhas, bloqueios, ações administrativas, alterações de obras e cômodos e exportações, com filtros e IP completo |
 
 A exclusão é definitiva e apaga também as obras do usuário. Para apenas impedir o acesso, desative a conta. O administrador não pode desativar, rebaixar nem excluir a própria conta.
 
@@ -479,6 +480,9 @@ A restauração **substitui os dados atuais do banco** e não pede confirmação
 - Cada código 2FA vale para um único login, e trocar a senha cancela os links de redefinição pendentes.
 - Requisições de escrita vindas de outros sites são recusadas pela verificação de `Origin`.
 - Eventos de segurança, como falhas de login, bloqueios e ações administrativas, registrados no log do backend sem e-mails nem senhas: `docker compose logs backend | grep calcmateriais.audit`. Não há alerta automático.
+- Os mesmos eventos, e os de obras, cômodos e exportações, ficam na tabela `audit_events` por **90 dias** e aparecem na aba Auditoria. A tabela não guarda senhas, códigos nem tokens. Em caso de muitas tentativas repetidas, ela guarda as primeiras e alguns resumos; o log do backend continua completo.
+- A limpeza dos eventos antigos é automática. Para executá-la na hora: `docker compose exec backend python -m app.cli purge-audit`.
+- Ao atualizar uma instalação existente, execute `docker compose exec backend alembic upgrade head`: a migração `0003` cria essa tabela. Até lá, o sistema funciona, mas a aba Auditoria não abre.
 - Conexões SMTP com STARTTLS validam o certificado do servidor de e-mail.
 - Rotas administrativas verificadas no backend, e obras acessíveis apenas ao dono e a administradores.
 
@@ -516,7 +520,7 @@ Antes de enviar mudanças, execute todas as verificações: testes do backend e 
 
 O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
 
-O backend tem 168 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
+O backend tem 184 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend

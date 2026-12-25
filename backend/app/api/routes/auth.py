@@ -15,6 +15,7 @@ from app.api.deps import (
     start_session,
 )
 from app.core.audit import audit, email_fingerprint
+from app.core.audit_store import mask_email
 from app.core.config import get_settings
 from app.core.crypto import SecretDecryptionError, decrypt_secret, encrypt_secret
 from app.core.database import get_db
@@ -174,7 +175,13 @@ def login(
     if not user or not password_ok:
         for limit, subject in limits:
             record_hit(limit, subject)
-        audit("login_failed", request, level=logging.WARNING, account=account)
+        audit(
+            "login_failed",
+            request,
+            level=logging.WARNING,
+            account=account,
+            actor_label=mask_email(email),
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="E-mail ou senha inválidos.",
@@ -244,6 +251,7 @@ def verify_2fa(
 
 @router.post("/logout")
 def logout(
+    request: Request,
     response: Response,
     payload: dict = Depends(get_current_token_payload),
 ) -> dict[str, str]:
@@ -253,6 +261,7 @@ def logout(
     if jti:
         get_session_store().revoke_jti(jti, max(60, exp - now_ts))
     clear_auth_cookie(response)
+    audit("logout", request, user=payload["sub"])
     return {"message": "Sessão encerrada com sucesso."}
 
 
@@ -397,7 +406,7 @@ def forgot_password(
     account = email_fingerprint(email)
     ensure_allowed(request, (FORGOT_IP, network))
     record_hit(FORGOT_IP, network)
-    audit("password_reset_requested", request, account=account)
+    audit("password_reset_requested", request, account=account, actor_label=mask_email(email))
     if record_hit(FORGOT_ACCOUNT, account) <= FORGOT_ACCOUNT.max_hits:
         background_tasks.add_task(_create_and_send_reset_link, db, email)
 
