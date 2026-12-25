@@ -235,6 +235,14 @@ export interface ProjectDetail extends ProjectSummary {
   rooms: RoomItem[];
 }
 
+export interface RoomTemplate {
+  slug: string;
+  name: string;
+  description: string;
+  modules: string[];
+  room: RoomPayload;
+}
+
 export interface ProjectTemplate {
   slug: string;
   name: string;

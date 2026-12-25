@@ -21,7 +21,7 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **157 testes**, em SQLite na memória |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **168 testes**, em SQLite na memória |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
 
@@ -99,9 +99,9 @@ calc-materiais/
 │   │       ├── exporter.py              # PDF (ReportLab) e CSV
 │   │       ├── formatting.py            # Números e datas em PT-BR, sem depender do locale
 │   │       ├── accounts.py              # Criação de contas pelo painel e pelo cadastro público
-│   │       ├── templates.py             # 3 obras-modelo
+│   │       ├── templates.py             # 3 obras-modelo e 5 modelos de cômodo
 │   │       └── email.py                 # Configuração e envio SMTP
-│   └── tests/                           # 8 arquivos de teste pytest
+│   └── tests/                           # 9 arquivos de teste pytest
 ├── frontend/src/
 │   ├── app/
 │   │   ├── page.tsx                     # Redireciona para /obras
@@ -109,7 +109,7 @@ calc-materiais/
 │   │   ├── cadastro/page.tsx            # Cadastro público, ou aviso quando desativado
 │   │   ├── recuperar-senha/page.tsx     # Pedido de link
 │   │   ├── redefinir-senha/page.tsx     # Nova senha a partir do link
-│   │   ├── obras/page.tsx               # Lista de obras, nova obra e obras-modelo
+│   │   ├── obras/page.tsx               # Lista de obras, nova obra, duplicação e obras-modelo
 │   │   ├── obras/[id]/page.tsx          # Cômodos, cálculos e lista de compras
 │   │   ├── conta/page.tsx               # Senha e 2FA
 │   │   ├── configuracoes/page.tsx       # Abas Usuários e SMTP / E-mail (admin)
@@ -156,9 +156,11 @@ Atrás do Hub, os endereços externos recebem também o prefixo `/materiais`.
 | `GET/POST /api/users` · `PATCH/DELETE /api/users/{id}` · `POST /api/users/{id}/reset-password` | Admin | Gestão de contas. A exclusão remove também as obras |
 | `GET/PUT /api/settings/smtp` · `POST /api/settings/smtp/test` | Admin | Configuração de SMTP e e-mail de teste; a senha nunca é retornada |
 | `GET /api/templates` · `POST /api/templates/{slug}/clone` | Auth | Lista as obras-modelo e cria uma obra a partir delas |
+| `GET /api/templates/rooms` | Auth | Lista os modelos de cômodo, prontos para preencher o formulário |
 | `GET/POST /api/projects` | Auth | Obras do próprio usuário, inclusive para o administrador |
 | `GET/PUT/DELETE /api/projects/{id}` | Dono ou admin | Gestão da obra. `403` para obra de outro usuário |
 | `GET/POST /api/projects/{id}/rooms` · `PUT/DELETE /api/projects/{id}/rooms/{room_id}` | Dono ou admin | Gestão de cômodos, com o cálculo na resposta |
+| `POST /api/projects/{id}/duplicate` | Dono ou admin | Copia a obra e os cômodos para quem pediu, sem ART/RRT e alvará |
 | `GET /api/projects/{id}/shopping-list` | Dono ou admin | Lista consolidada; aceita `loss_override_pct` (0 a 50) |
 | `GET /api/projects/{id}/export/csv` · `GET /api/projects/{id}/export/pdf` | Dono ou admin | Exportação da lista; aceita `loss_override_pct` |
 
@@ -176,6 +178,8 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Exportação em CSV**: separador `;`, UTF-8 com BOM e quantidades com vírgula decimal e sem ponto de milhar, para o Excel em português importar como número.
 * **Formatação PT-BR**: `formatting.py` formata inteiros, decimais, quantidades e datas em Python puro, com fallback de fuso quando `tzdata` não está instalado.
 * **Obras-modelo**: Reforma de Banheiro (`reforma-banheiro`), Pintura de Apartamento 2 Quartos (`pintura-apartamento-2-quartos`) e Construção de Muro 20m (`construcao-muro-20m`).
+* **Modelos de cômodo**: catálogo estático em `templates.py`, usado em "Usar modelo" no formulário de novo cômodo. Só preenche os campos; nada é salvo até a confirmação. Um modelo não deve definir valor que o formulário não mostre.
+* **Duplicar obra**: a cópia recebe o sufixo ` (Cópia)`, com o nome cortado para caber em 180 caracteres, e mantém a ordem e as configurações dos cômodos. ART/RRT e alvará ficam em branco.
 * **Autenticação**: senhas com bcrypt, sessão em cookie `HttpOnly`, `Secure` e `SameSite=Lax`, e logout que invalida o token no Redis. Trocar ou redefinir a senha incrementa `token_version` e invalida os tokens anteriores.
 * **Limites de tentativas** (`rate_limit.py`, tabela no `README.md`): contados no Redis, com IPv6 agrupado por `/64`. O limite de login por conta não vale para redes em que ela concluiu um login nos últimos 30 dias (`remember_network()`, chamado só depois do 2FA). Sem o Redis, as rotas que dependem dos limites respondem `503`; as sessões abertas continuam.
 * **Cadastro público (`/cadastro`)**: controlado por `ALLOW_PUBLIC_REGISTRATION`, desligado por padrão e lido ao iniciar o backend. Ignora qualquer `role` enviado e usa as mesmas regras do painel (`accounts.py` e `fields.py`). O e-mail não é confirmado.
@@ -184,7 +188,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Painel do administrador (`/configuracoes`)**: abas Usuários e SMTP / E-mail. O item de menu só aparece para administradores, a página não chama a API para os demais e o backend valida todas as rotas. O administrador não desativa, rebaixa nem exclui a própria conta.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **157 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **168 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis

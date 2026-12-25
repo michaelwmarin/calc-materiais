@@ -1,5 +1,7 @@
 """Project (Obra) CRUD, shopping list, and CSV/PDF export routes."""
 
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 import re
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
@@ -17,6 +19,7 @@ from app.schemas.calculation import (
     ShoppingListResponse,
     TilingConfig,
 )
+from app.schemas.fields import PROJECT_NAME_MAX
 from app.schemas.project import (
     ProjectCreate,
     ProjectDetailOut,
@@ -29,6 +32,8 @@ from app.services.calculator import calculate_room
 from app.services.exporter import export_shopping_list_csv, export_shopping_list_pdf
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
+
+COPY_SUFFIX = " (Cópia)"
 
 
 def serialize_room(room: Room) -> RoomOut:
@@ -215,6 +220,50 @@ def delete_project(
     project = get_owned_project(db, project_id, current_user)
     db.delete(project)
     db.commit()
+
+
+@router.post(
+    "/{project_id}/duplicate", response_model=ProjectDetailOut, status_code=status.HTTP_201_CREATED
+)
+def duplicate_project(
+    project_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectDetailOut:
+    """Copy a project and its rooms into the current user's own projects."""
+    source = get_owned_project(db, project_id, current_user)
+    copy = Project(
+        owner_id=current_user.id,
+        name=source.name[: PROJECT_NAME_MAX - len(COPY_SUFFIX)].rstrip() + COPY_SUFFIX,
+        usage_type=source.usage_type,
+        notes=source.notes,
+        technical_responsible=source.technical_responsible,
+        # The ART/RRT and the permit belong to the original project only
+        art_rrt_number=None,
+        permit_number=None,
+        address=source.address,
+    )
+    now = datetime.now(timezone.utc)
+    for position, room in enumerate(source.rooms):
+        copy.rooms.append(
+            Room(
+                name=room.name,
+                surface_type=room.surface_type,
+                width_m=room.width_m,
+                length_m=room.length_m,
+                ceiling_height_m=room.ceiling_height_m,
+                openings_area_m2=room.openings_area_m2,
+                masonry_config=deepcopy(room.masonry_config),
+                plaster_config=deepcopy(room.plaster_config),
+                tiling_config=deepcopy(room.tiling_config),
+                painting_config=deepcopy(room.painting_config),
+                # Rooms are listed by creation time: keep the original order
+                created_at=now + timedelta(microseconds=position),
+            )
+        )
+    db.add(copy)
+    db.commit()
+    return get_project(copy.id, current_user, db)
 
 
 @router.get("/{project_id}/shopping-list", response_model=ShoppingListResponse)

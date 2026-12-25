@@ -1,4 +1,4 @@
-"""Ready-to-clone construction project templates (Obras-modelo)."""
+"""Ready-to-clone project templates (obras-modelo) and starting points for a single room."""
 
 from typing import Any
 
@@ -212,3 +212,144 @@ def list_templates() -> list[dict[str, Any]]:
 
 def get_template(slug: str) -> dict[str, Any] | None:
     return PROJECT_TEMPLATES.get(slug)
+
+
+# --- Room templates ---------------------------------------------------------------------
+# They only prefill the room form, so every value must be visible and editable there: partial tile
+# height, for instance, has no field. Painting does not subtract tiled walls, so rooms tiled up to
+# the ceiling paint the ceiling only.
+
+MODULE_LABELS = {
+    "masonry_config": "Alvenaria",
+    "plaster_config": "Revestimento de Base",
+    "tiling_config": "Pisos e Azulejos",
+    "painting_config": "Pintura",
+}
+
+
+def _base_coat() -> dict[str, Any]:
+    """Chapisco and reboco on the walls, contrapiso on the floor."""
+    return {
+        "enabled": True,
+        "chapisco": {"enabled": True, "thickness_mm": 5.0, "mix": "1:3", "faces": 1},
+        "reboco": {"enabled": True, "thickness_mm": 20.0, "mix": "1:6", "faces": 1},
+        "contrapiso": {"enabled": True, "thickness_mm": 40.0, "mix": "1:4", "faces": 1},
+        "loss_pct": 10.0,
+    }
+
+
+def _tiles(*, walls: bool) -> dict[str, Any]:
+    return {
+        "enabled": True,
+        "floor_enabled": True,
+        "wall_enabled": walls,
+        "wall_tile_height_m": None,
+        "laying_pattern": "RETO",
+        "loss_pct": 10.0,
+        "box_area_m2": 2.0,
+        "adhesive_type": "AC-II",
+        "adhesive_consumption_kg_m2": 5.0,
+        "grout_consumption_kg_m2": 0.5,
+    }
+
+
+def _paint(*, walls: bool) -> dict[str, Any]:
+    """Walls and ceiling of a dry room, or only the ceiling of a tiled one."""
+    return {
+        "enabled": True,
+        "include_walls": walls,
+        "include_ceiling": True,
+        "wall_faces": 1,
+        "coats": 2,
+        "include_sealer": True,
+        "sealer_yield_m2_per_l": 10.0,
+        "putty_type": "MASSA_CORRIDA" if walls else "MASSA_ACRILICA",
+        "putty_consumption_kg_m2": 1.0,
+        "paint_yield_m2_per_l": 10.0,
+        "loss_pct": 5.0,
+    }
+
+
+ROOM_TEMPLATES: dict[str, dict[str, Any]] = {
+    "banheiro-padrao": {
+        "name": "Banheiro padrão",
+        "description": "Porta de 0,70 × 2,10 m e janela de 0,60 × 0,60 m. Piso e azulejo até o teto.",
+        "room": {
+            "name": "Banheiro",
+            "width_m": 1.5,
+            "length_m": 2.5,
+            "ceiling_height_m": 2.6,
+            "openings_area_m2": 1.83,
+            "plaster_config": _base_coat(),
+            "tiling_config": _tiles(walls=True),
+            "painting_config": _paint(walls=False),
+        },
+    },
+    "quarto-3x3": {
+        "name": "Quarto 3×3",
+        "description": "Porta de 0,80 × 2,10 m e janela de 1,20 × 1,20 m. Piso e pintura completa.",
+        "room": {
+            "name": "Quarto",
+            "width_m": 3.0,
+            "length_m": 3.0,
+            "ceiling_height_m": 2.7,
+            "openings_area_m2": 3.12,
+            "tiling_config": _tiles(walls=False),
+            "painting_config": _paint(walls=True),
+        },
+    },
+    "cozinha": {
+        "name": "Cozinha",
+        "description": "Porta de 0,80 × 2,10 m e janela de 1,20 × 1,00 m. Piso e azulejo até o teto.",
+        "room": {
+            "name": "Cozinha",
+            "width_m": 2.5,
+            "length_m": 3.5,
+            "ceiling_height_m": 2.7,
+            "openings_area_m2": 2.88,
+            "plaster_config": _base_coat(),
+            "tiling_config": _tiles(walls=True),
+            "painting_config": _paint(walls=False),
+        },
+    },
+    "sala": {
+        "name": "Sala",
+        "description": (
+            "Porta e passagem de 0,90 × 2,10 m e janela de 2,00 × 1,20 m. Piso e pintura completa."
+        ),
+        "room": {
+            "name": "Sala",
+            "width_m": 4.0,
+            "length_m": 5.0,
+            "ceiling_height_m": 2.7,
+            "openings_area_m2": 6.18,
+            "tiling_config": _tiles(walls=False),
+            "painting_config": _paint(walls=True),
+        },
+    },
+    "area-de-servico": {
+        "name": "Área de serviço / Lavanderia",
+        "description": "Porta de 0,80 × 2,10 m e janela de 1,00 × 0,60 m. Piso e azulejo até o teto.",
+        "room": {
+            "name": "Área de serviço",
+            "width_m": 1.8,
+            "length_m": 2.2,
+            "ceiling_height_m": 2.7,
+            "openings_area_m2": 2.28,
+            "plaster_config": _base_coat(),
+            "tiling_config": _tiles(walls=True),
+            "painting_config": _paint(walls=False),
+        },
+    },
+}
+
+
+def list_room_templates() -> list[dict[str, Any]]:
+    return [
+        {
+            "slug": slug,
+            **tpl,
+            "modules": [label for field, label in MODULE_LABELS.items() if field in tpl["room"]],
+        }
+        for slug, tpl in ROOM_TEMPLATES.items()
+    ]

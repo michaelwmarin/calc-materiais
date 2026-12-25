@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Modal } from "@/components/Modal";
+import { api } from "@/lib/api";
 import type {
   AdhesiveType,
   BlockType,
@@ -13,6 +14,7 @@ import type {
   PuttyType,
   RoomItem,
   RoomPayload,
+  RoomTemplate,
   SurfaceType,
   TilingConfig,
 } from "@/types/domain";
@@ -84,30 +86,37 @@ export function RoomFormModal({
   const [tiling, setTiling] = useState<TilingConfig>(DEFAULT_TILING);
   const [painting, setPainting] = useState<PaintingConfig>(DEFAULT_PAINTING);
   const [submitting, setSubmitting] = useState(false);
+  const [templates, setTemplates] = useState<RoomTemplate[]>([]);
+  const [templateSlug, setTemplateSlug] = useState("");
+
+  const fillForm = useCallback((room: RoomPayload) => {
+    setName(room.name);
+    setSurfaceType(room.surface_type);
+    setWidthM(String(room.width_m));
+    setLengthM(String(room.length_m));
+    setHeightM(String(room.ceiling_height_m));
+    setOpeningsM2(String(room.openings_area_m2));
+    setMasonry(room.masonry_config ? { ...DEFAULT_MASONRY, ...room.masonry_config } : DEFAULT_MASONRY);
+    setPlaster(
+      room.plaster_config
+        ? {
+            ...DEFAULT_PLASTER,
+            ...room.plaster_config,
+            chapisco: { ...DEFAULT_PLASTER.chapisco, ...room.plaster_config.chapisco },
+            reboco: { ...DEFAULT_PLASTER.reboco, ...room.plaster_config.reboco },
+            contrapiso: { ...DEFAULT_PLASTER.contrapiso, ...room.plaster_config.contrapiso },
+          }
+        : DEFAULT_PLASTER,
+    );
+    setTiling(room.tiling_config ? { ...DEFAULT_TILING, ...room.tiling_config } : DEFAULT_TILING);
+    setPainting(room.painting_config ? { ...DEFAULT_PAINTING, ...room.painting_config } : { ...DEFAULT_PAINTING, enabled: false });
+  }, []);
 
   useEffect(() => {
     if (!open) return;
+    setTemplateSlug("");
     if (initialRoom) {
-      setName(initialRoom.name);
-      setSurfaceType(initialRoom.surface_type);
-      setWidthM(String(initialRoom.width_m));
-      setLengthM(String(initialRoom.length_m));
-      setHeightM(String(initialRoom.ceiling_height_m));
-      setOpeningsM2(String(initialRoom.openings_area_m2));
-      setMasonry(initialRoom.masonry_config ? { ...DEFAULT_MASONRY, ...initialRoom.masonry_config } : DEFAULT_MASONRY);
-      setPlaster(
-        initialRoom.plaster_config
-          ? {
-              ...DEFAULT_PLASTER,
-              ...initialRoom.plaster_config,
-              chapisco: { ...DEFAULT_PLASTER.chapisco, ...initialRoom.plaster_config.chapisco },
-              reboco: { ...DEFAULT_PLASTER.reboco, ...initialRoom.plaster_config.reboco },
-              contrapiso: { ...DEFAULT_PLASTER.contrapiso, ...initialRoom.plaster_config.contrapiso },
-            }
-          : DEFAULT_PLASTER,
-      );
-      setTiling(initialRoom.tiling_config ? { ...DEFAULT_TILING, ...initialRoom.tiling_config } : DEFAULT_TILING);
-      setPainting(initialRoom.painting_config ? { ...DEFAULT_PAINTING, ...initialRoom.painting_config } : { ...DEFAULT_PAINTING, enabled: false });
+      fillForm(initialRoom);
     } else {
       setName("");
       setSurfaceType("AMBIENTE");
@@ -120,7 +129,36 @@ export function RoomFormModal({
       setTiling(DEFAULT_TILING);
       setPainting(DEFAULT_PAINTING);
     }
-  }, [open, initialRoom]);
+  }, [open, initialRoom, fillForm]);
+
+  const choosingTemplate = open && !initialRoom;
+  useEffect(() => {
+    if (!choosingTemplate || templates.length > 0) return;
+    let active = true;
+    api
+      .listRoomTemplates()
+      .then((list) => {
+        if (active) setTemplates(list);
+      })
+      .catch(() => {
+        // Sem o catálogo, o seletor não aparece e o formulário segue funcionando
+      });
+    return () => {
+      active = false;
+    };
+  }, [choosingTemplate, templates.length]);
+
+  const template = templates.find((t) => t.slug === templateSlug);
+
+  function handleTemplateChange(slug: string) {
+    setTemplateSlug(slug);
+    const chosen = templates.find((t) => t.slug === slug);
+    if (!chosen) return;
+    // Mantém o nome que a pessoa digitou; troca só o vazio ou o do modelo anterior
+    const typedName = name.trim() !== "" && name !== template?.room.name;
+    fillForm(chosen.room);
+    if (typedName) setName(name);
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -154,6 +192,33 @@ export function RoomFormModal({
       maxWidthClass="max-w-3xl"
     >
       <form onSubmit={handleSubmit} className="space-y-6">
+        {!initialRoom && templates.length > 0 && (
+          <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-1.5">
+            <label htmlFor="room-template" className="block text-sm font-medium text-[#0F172A]">
+              Usar modelo
+            </label>
+            <select
+              id="room-template"
+              value={templateSlug}
+              onChange={(e) => handleTemplateChange(e.target.value)}
+              aria-describedby="room-template-help"
+              className="w-full rounded-md border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A]"
+            >
+              <option value="">Escolha para preencher o formulário</option>
+              {templates.map((t) => (
+                <option key={t.slug} value={t.slug}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            <p id="room-template-help" className="text-xs text-[#475569]">
+              {template
+                ? `${template.description} Revise as medidas e os materiais antes de salvar.`
+                : "O modelo substitui as medidas e os módulos abaixo. Nada é salvo até você confirmar."}
+            </p>
+          </div>
+        )}
+
         {/* Geometry */}
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

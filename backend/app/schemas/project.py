@@ -5,7 +5,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.schemas.fields import ProjectName
-from app.schemas.room import RoomOut
+from app.schemas.room import RoomCreate, RoomOut
 
 UsageType = Literal["RESIDENCIAL", "COMERCIAL", "REFORMA"]
 
@@ -56,3 +56,11 @@ class ProjectTemplateOut(BaseModel):
     description: str
     rooms_count: int
     modules: list[str]
+
+
+class RoomTemplateOut(BaseModel):
+    slug: str
+    name: str
+    description: str
+    modules: list[str]
+    room: RoomCreate  # ready to fill the form and to be sent back as a new room

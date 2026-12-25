@@ -209,6 +209,8 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 - **Pisos e azulejos:** caixas, argamassa colante AC-I, AC-II ou AC-III e rejunte, com paginação reta ou diagonal.
 - **Pintura:** selador, massa corrida ou acrílica e tinta em latas de 18 L e galões de 3,6 L, com desconto de vãos.
 - **Obras-modelo:** reforma de banheiro, pintura de apartamento de 2 quartos e construção de muro de 20 m.
+- **Modelos de cômodo:** banheiro, quarto, cozinha, sala e área de serviço, que preenchem o formulário para revisão.
+- **Duplicar obra:** copia a obra e os cômodos, deixando ART/RRT e alvará em branco.
 - **Lista de compras:** soma todos os cômodos da obra por categoria, com ajuste global da margem de perda.
 - **Memória de cálculo:** cada linha da lista mostra a fórmula, a perda e o subtotal de cada cômodo.
 - **Resumo para WhatsApp:** botão que copia a lista em texto curto, com as embalagens.
@@ -514,7 +516,7 @@ Antes de enviar mudanças, execute todas as verificações: testes do backend e 
 
 O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
 
-O backend tem 157 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
+O backend tem 168 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend

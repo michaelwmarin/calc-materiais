@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Buildings,
+  CheckCircle,
+  Copy,
   CopySimple,
   MapPin,
   Plus,
@@ -28,6 +30,8 @@ export default function ObrasPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [cloningSlug, setCloningSlug] = useState<string | null>(null);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [duplicated, setDuplicated] = useState<ProjectSummary | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -81,12 +85,30 @@ export default function ObrasPage() {
     }
   }
 
+  async function handleDuplicateProject(project: ProjectSummary) {
+    setError(null);
+    setDuplicated(null);
+    setDuplicatingId(project.id);
+    try {
+      const copy = await api.duplicateProject(project.id);
+      setProjects((prev) => [copy, ...prev]);
+      setDuplicated(copy);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao duplicar obra.");
+    } finally {
+      setDuplicatingId(null);
+      // A cópia e o aviso ficam no topo, fora da tela para quem rolou a lista
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
   async function handleDeleteProject(project: ProjectSummary) {
     if (!window.confirm(`Excluir a obra "${project.name}" e todos os seus cômodos?`)) return;
     setError(null);
     try {
       await api.deleteProject(project.id);
       setProjects((prev) => prev.filter((p) => p.id !== project.id));
+      setDuplicated((prev) => (prev?.id === project.id ? null : prev));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Erro ao excluir obra.");
     }
@@ -127,6 +149,27 @@ export default function ObrasPage() {
             {error}
           </div>
         )}
+
+        <div role="status">
+          {duplicated && (
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border border-[#99F6E4] bg-[#F0FDFA] px-4 py-3 text-sm text-[#115E59]">
+              <span className="flex min-w-0 items-start gap-2">
+                <CheckCircle size={18} weight="fill" className="mt-0.5 shrink-0 text-[#0F766E]" />
+                <span className="min-w-0 break-words">
+                  Obra duplicada: <strong>{duplicated.name}</strong>. ART/RRT e alvará ficaram em
+                  branco.
+                </span>
+              </span>
+              <Link
+                href={`/obras/${duplicated.id}`}
+                className="inline-flex items-center gap-1 font-semibold text-[#0F766E] hover:text-[#115E59] whitespace-nowrap"
+              >
+                Abrir cópia
+                <ArrowRight size={14} weight="bold" />
+              </Link>
+            </div>
+          )}
+        </div>
 
         {loading ? (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -214,7 +257,7 @@ export default function ObrasPage() {
                   )}
                 </div>
 
-                <div className="mt-5 pt-3.5 border-t border-[#E2E8F0] flex items-center justify-between">
+                <div className="mt-5 pt-3.5 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs text-[#64748B]">
                     <span className="font-semibold font-mono-metric text-[#0F172A]">
                       {project.room_count}
@@ -222,13 +265,25 @@ export default function ObrasPage() {
                     {project.room_count === 1 ? "cômodo" : "cômodos"} ·{" "}
                     {formatDate(project.updated_at)}
                   </div>
-                  <Link
-                    href={`/obras/${project.id}`}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#C2410C] hover:text-[#9A3412]"
-                  >
-                    Abrir
-                    <ArrowRight size={14} weight="bold" />
-                  </Link>
+                  <div className="flex items-center gap-4">
+                    <button
+                      type="button"
+                      disabled={duplicatingId !== null}
+                      onClick={() => void handleDuplicateProject(project)}
+                      aria-label={`Duplicar obra ${project.name}`}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#475569] hover:text-[#0F172A] disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                    >
+                      <Copy size={14} />
+                      {duplicatingId === project.id ? "Duplicando..." : "Duplicar"}
+                    </button>
+                    <Link
+                      href={`/obras/${project.id}`}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#C2410C] hover:text-[#9A3412]"
+                    >
+                      Abrir
+                      <ArrowRight size={14} weight="bold" />
+                    </Link>
+                  </div>
                 </div>
               </article>
             ))}

@@ -8,6 +8,7 @@ import type {
   PublicAuthConfig,
   RoomItem,
   RoomPayload,
+  RoomTemplate,
   ShoppingListResponse,
   SmtpSettings,
   TwoFactorSetupResponse,
@@ -156,6 +157,7 @@ export const api = {
 
   // Templates & Projects
   listTemplates: () => request<ProjectTemplate[]>("/api/templates"),
+  listRoomTemplates: () => request<RoomTemplate[]>("/api/templates/rooms"),
   cloneTemplate: (slug: string) =>
     request<ProjectDetail>(`/api/templates/${slug}/clone`, { method: "POST" }),
   listProjects: () => request<ProjectSummary[]>("/api/projects"),
@@ -170,6 +172,8 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
+  duplicateProject: (id: string) =>
+    request<ProjectDetail>(`/api/projects/${id}/duplicate`, { method: "POST" }),
   deleteProject: (id: string) =>
     request<void>(`/api/projects/${id}`, { method: "DELETE" }),
 

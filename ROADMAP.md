@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **Todos os itens estão planejados**; nenhum tem data definida. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 3 estão concluídos**; os itens 4 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -12,9 +12,9 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Todos os itens estão 
 
 ## Fase 1 — Ganhos rápidos e base
 
-1. **Resumo copiável para WhatsApp.** Texto curto e limpo, com material, embalagem e quantidade.
-2. **Memória de cálculo expansível.** Mostra a fórmula aplicada em cada linha da lista.
-3. **Templates de cômodos e duplicação de obra.** Modelos prontos, como "Banheiro padrão", "Quarto 3×3" e "Cozinha", e cópia de uma obra existente.
+1. ✅ **Resumo copiável para WhatsApp.** *Concluído, em produção (`0e03fa1`).* Texto curto e limpo, com material, embalagem e quantidade.
+2. ✅ **Memória de cálculo expansível.** *Concluído, em produção (`0e03fa1`).* Mostra a fórmula aplicada em cada linha da lista.
+3. ✅ **Templates de cômodos e duplicação de obra.** *Concluído, aguardando deploy.* Modelos prontos, como "Banheiro padrão", "Quarto 3×3" e "Cozinha", e cópia de uma obra existente.
 4. **Log de auditoria no painel do administrador.** Exibe ações relevantes, como login, tentativas bloqueadas, redefinição de senha e alterações de obra, com o IP completo.
 
 ## Fase 2 — Compras e entrega

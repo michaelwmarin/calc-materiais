@@ -9,8 +9,8 @@ from app.core.database import get_db
 from app.models.project import Project
 from app.models.room import Room
 from app.models.user import User
-from app.schemas.project import ProjectDetailOut, ProjectTemplateOut
-from app.services.templates import get_template, list_templates
+from app.schemas.project import ProjectDetailOut, ProjectTemplateOut, RoomTemplateOut
+from app.services.templates import get_template, list_room_templates, list_templates
 
 router = APIRouter(prefix="/api/templates", tags=["templates"])
 
@@ -20,6 +20,13 @@ def get_project_templates(
     _: User = Depends(get_current_user),
 ) -> list[ProjectTemplateOut]:
     return [ProjectTemplateOut.model_validate(tpl) for tpl in list_templates()]
+
+
+@router.get("/rooms", response_model=list[RoomTemplateOut])
+def get_room_templates(
+    _: User = Depends(get_current_user),
+) -> list[RoomTemplateOut]:
+    return [RoomTemplateOut.model_validate(tpl) for tpl in list_room_templates()]
 
 
 @router.post("/{slug}/clone", response_model=ProjectDetailOut, status_code=status.HTTP_201_CREATED)
