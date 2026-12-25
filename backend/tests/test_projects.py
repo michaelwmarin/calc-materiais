@@ -45,7 +45,10 @@ def project(client: TestClient, admin_headers: dict[str, str]) -> dict[str, Any]
         {
             "name": "Banheiro", "width_m": 1.6, "length_m": 2.4,
             "plaster_config": {"enabled": True, "contrapiso": {"enabled": True, "thickness_mm": 35}},
-            "tiling_config": {"enabled": True, "wall_enabled": True, "wall_tile_height_m": 1.5},
+            "tiling_config": {
+                "enabled": True, "wall_enabled": True, "wall_tile_height_m": 1.5, "box_area_m2": 2.2,
+                "wall_box_area_m2": 1.5, "floor_reserve_boxes": 1, "wall_reserve_boxes": 2,
+            },
         },
         {"name": "Muro", "surface_type": "MURO", "width_m": 0.14, "length_m": 12.0},
         {"name": "Área externa", "length_m": 5.0},
@@ -89,6 +92,24 @@ def test_duplicate_copies_rooms_and_clears_official_numbers(
     assert quantities(copy["id"]) == quantities(project["id"]) != []
     listed = client.get("/api/projects", headers=admin_headers).json()
     assert [p["name"] for p in listed] == ["Casa Exemplo (Cópia)", "Casa Exemplo"]
+
+
+def test_duplicate_keeps_tile_boxes_and_reserve(
+    client: TestClient, admin_headers: dict[str, str], project: dict[str, Any]
+) -> None:
+    copy = _duplicate(client, project["id"], admin_headers)
+    tiling = copy["rooms"][1]["tiling_config"]
+    assert (tiling["box_area_m2"], tiling["wall_box_area_m2"]) == (2.2, 1.5)
+    assert (tiling["floor_reserve_boxes"], tiling["wall_reserve_boxes"]) == (1, 2)
+
+
+def test_api_refuses_an_invalid_reserve(
+    client: TestClient, admin_headers: dict[str, str], project: dict[str, Any]
+) -> None:
+    url = f"/api/projects/{project['id']}/rooms/{project['rooms'][1]['id']}"
+    for reserve in (-1, 1.5):
+        body = {"tiling_config": {"enabled": True, "floor_reserve_boxes": reserve}}
+        assert client.put(url, headers=admin_headers, json=body).status_code == 422
 
 
 def test_changing_the_copy_keeps_the_original(

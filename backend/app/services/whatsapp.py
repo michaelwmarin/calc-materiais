@@ -10,8 +10,6 @@ _UNIT_TEXT = {
     "barricas 25 kg": ("barrica de 25 kg", "barricas de 25 kg"),
     "caixas": ("caixa", "caixas"),
 }
-# Units whose specification says something the store needs (tile box size, grout packs)
-_UNITS_WITH_SPECIFICATION = ("caixas", "kg")
 
 
 def _bold(text: str) -> str:
@@ -25,8 +23,8 @@ def _item_line(item: ShoppingListItem) -> str:
     if item.packaging_note:
         quantity = f"{item.packaging_note} (total: {quantity})"
     material = item.material
-    if item.unit in _UNITS_WITH_SPECIFICATION:
-        # The trailing parenthesis only repeats the estimated consumption
+    if item.unit == "caixas":
+        # The store needs the box size; the trailing parenthesis only repeats the estimated consumption
         essential = item.specification.split(" (")[0].replace(" • ", ", ")
         material += f", {essential[:1].lower()}{essential[1:]}"
     return f"- {material}: {quantity}"
@@ -39,5 +37,7 @@ def build_whatsapp_text(shopping_list: ShoppingListResponse) -> str | None:
     lines = ["*Lista de materiais*", f"Obra: {_bold(shopping_list.project_name)}"]
     for group in shopping_list.categories:
         lines += ["", _bold(group.category), *map(_item_line, group.items)]
+    if shopping_list.cement_note:
+        lines += ["", shopping_list.cement_note]
     lines += ["", "Quantidades já com a margem de perda."]
     return "\n".join(lines)

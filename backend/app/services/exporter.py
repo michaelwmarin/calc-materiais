@@ -294,6 +294,9 @@ def export_shopping_list_pdf(
             ])
         )
         story.append(item_table)
+        if shopping_list.cement_note:
+            story.append(Spacer(1, 6))
+            story.append(Paragraph(xml_escape(shopping_list.cement_note), cell_style))
 
     story.append(Spacer(1, 8))
     if project.notes:

@@ -21,7 +21,7 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **184 testes**, em SQLite na memória |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **207 testes**, em SQLite na memória |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
 
@@ -174,7 +174,10 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 ## 6. Funcionalidades Concluídas e Validadas
 
 * **Motor de cálculo**: `calculator.py` reúne funções puras, sem acesso ao banco. Calcula geometria com desconto de vãos, blocos e argamassa, chapisco, reboco e contrapiso, caixas, argamassa colante e rejunte, selador, massa e tinta. Perda padrão de 10% (15% na paginação diagonal e 5% na pintura).
-* **Arredondamento de embalagens**: `_ceil_clean()` arredonda para cima depois de eliminar o ruído de ponto flutuante (IEEE-754), que somaria uma unidade indevida. É usado em sacos, caixas, barricas, rejunte e galões.
+* **Arredondamento de embalagens**: `_ceil_clean()` arredonda para cima depois de eliminar o ruído de ponto flutuante (IEEE-754), que somaria uma unidade indevida. É usado em sacos, caixas, barricas, rejunte e galões, e na areia, para cima em 2 casas (`_ceil_2dp()`). Vão para o valor mais próximo as áreas das superfícies (2 casas, antes do cálculo) e os litros exibidos de tinta e selador (1 casa; as embalagens usam o volume exato).
+* **Precisão**: os resultados por cômodo guardam o valor sem arredondar, e a API os mostra com 2 a 4 casas (tipos `Rounded2` a `Rounded4` em `calculation.py`). Só o total da obra é arredondado.
+* **Piso e parede**: linhas separadas na lista. `box_area_m2` é a caixa do piso; `wall_box_area_m2`, quando ausente, herda esse valor, e `floor_reserve_boxes`/`wall_reserve_boxes` valem 0, o que mantém os cômodos antigos. A reserva é somada em caixas inteiras depois do arredondamento e aparece à parte na memória (`reserve`).
+* **Rejunte e cimento**: `format_grout_packs()` divide o rejunte em sacos de 5 kg e 1 kg. O cimento é arredondado por etapa, e `cement_note` informa o total da obra na tela, no WhatsApp e no PDF; o CSV não traz a nota.
 * **Embalagens de tinta e selador**: latas de 18 L e galões de 3,6 L para o restante; 4 galões ou mais viram mais uma lata. O texto, com plural correto e sem termos zerados, vem de `format_paint_containers()` e é o mesmo na API (`paint_packaging`), na tela, no PDF e no CSV.
 * **Lista de compras**: `aggregator.py` soma as quantidades da obra antes de converter em embalagens, com perda global opcional. Blocos seguem a mesma regra: `blocks_exact` é somado e só o total da obra é arredondado; `blocks_count` vale para o cômodo isolado. O total da lista pode ser menor que a soma das embalagens exibidas em cada cômodo.
 * **Memória de cálculo**: `memory.py` gera uma parcela por cômodo (área, consumo, perda, subtotal e fórmula), e a lista soma essas parcelas. Cada `ShoppingListItem` leva `stage` e `calculation`, opcionais, com o total antes de arredondar e o critério usado. Novos módulos devem usar a mesma estrutura.
@@ -194,7 +197,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Auditoria** (`audit.py` e `audit_store.py`): `audit()` escreve no log e põe o evento numa fila em memória; uma thread grava na tabela com sessão própria, então uma falha do banco não afeta a requisição. Eventos provocáveis de fora têm teto de 20 por hora por origem (IPv4, `/64` ou conta) e 1.000 por dia no total; o excesso vira resumos em 1, 10, 100 etc. eventos descartados. A contagem usa o Redis, com memória como alternativa. A limpeza roda ao iniciar e a cada 6 horas. Um evento novo precisa de regra em `EVENT_RULES`, se for frequente, e de rótulo em `AuditLogPanel.tsx`.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **184 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **207 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis

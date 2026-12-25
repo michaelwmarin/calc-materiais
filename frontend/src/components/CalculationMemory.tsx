@@ -3,7 +3,8 @@ import type { ItemCalculation } from "@/types/domain";
 
 /** Parcelas de cada cômodo, soma antes do arredondamento e critério usado no total da obra. */
 export function CalculationMemory({ calculation }: { calculation: ItemCalculation }) {
-  const { parcels, unit } = calculation;
+  const { parcels, unit, reserve } = calculation;
+  const reserved = parcels.filter((parcel) => (parcel.reserve_boxes ?? 0) > 0);
   return (
     <div className="rounded-md border border-[#E2E8F0] bg-white p-3 text-xs text-[#475569]">
       <ul className="divide-y divide-[#E2E8F0]">
@@ -32,6 +33,22 @@ export function CalculationMemory({ calculation }: { calculation: ItemCalculatio
         </span>
       </div>
       <div className="mt-1">{calculation.rounding}</div>
+      {reserve && (
+        <div className="mt-2 border-t border-[#CBD5E1] pt-2">
+          <div className="font-semibold text-[#0F172A]">Reserva técnica (à parte da perda)</div>
+          <ul>
+            {reserved.map((parcel) => (
+              <li key={parcel.room_id} className="flex items-baseline justify-between gap-x-4">
+                <span className="min-w-0 break-words">{parcel.room_name}</span>
+                <span className="font-mono-metric whitespace-nowrap">
+                  + {parcel.reserve_boxes} {parcel.reserve_boxes === 1 ? "caixa" : "caixas"}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-1 font-semibold text-[#0F172A]">{reserve}</div>
+        </div>
+      )}
     </div>
   );
 }

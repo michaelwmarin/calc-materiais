@@ -20,6 +20,27 @@ import { api, ApiError } from "@/lib/api";
 import { formatNumber, USAGE_LABELS } from "@/lib/format";
 import type { ProjectDetail, ProjectPayload, RoomItem, RoomPayload } from "@/types/domain";
 
+interface TileBoxesProps {
+  label: string;
+  area: number;
+  boxes: number;
+  reserve: number;
+  boxArea: number;
+}
+
+function TileBoxes({ label, area, boxes, reserve, boxArea }: TileBoxesProps) {
+  return (
+    <div className="font-mono-metric text-[#334155]">
+      {label}: <strong>{formatNumber(area)} m²</strong> c/ perda →{" "}
+      <strong>
+        {boxes} {boxes === 1 ? "caixa" : "caixas"}
+        {reserve > 0 && ` + ${reserve} de reserva`}
+      </strong>{" "}
+      ({formatNumber(boxArea)} m²/cx)
+    </div>
+  );
+}
+
 export default function ObraDetalhePage() {
   const params = useParams<{ id: string }>();
   const projectId = params.id;
@@ -146,9 +167,9 @@ export default function ObraDetalhePage() {
             {/* Technical Header Summary */}
             <section className="rounded-lg border border-[#E2E8F0] bg-white p-5 space-y-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">
+                    <h1 className="min-w-0 break-words text-2xl font-bold tracking-tight text-[#0F172A]">
                       {project.name}
                     </h1>
                     <span className="rounded-full bg-[#F0FDFA] px-2.5 py-0.5 text-xs font-semibold text-[#0F766E]">
@@ -366,11 +387,24 @@ export default function ObraDetalhePage() {
                                 Pisos e Azulejos ({tiling.laying_pattern === "DIAGONAL" ? "Diagonal" : "Reto"}{" "}
                                 · perda {formatNumber(tiling.loss_pct)}%)
                               </div>
-                              <div className="font-mono-metric text-[#334155]">
-                                Área c/ perda: <strong>{formatNumber(tiling.area_with_loss_m2)} m²</strong>{" "}
-                                → <strong>{tiling.boxes_count} caixas</strong> ({formatNumber(tiling.box_area_m2)}{" "}
-                                m²/cx)
-                              </div>
+                              {tiling.floor_boxes_count > 0 && (
+                                <TileBoxes
+                                  label="Piso"
+                                  area={tiling.floor_area_with_loss_m2}
+                                  boxes={tiling.floor_boxes_count}
+                                  reserve={tiling.floor_reserve_boxes}
+                                  boxArea={tiling.box_area_m2}
+                                />
+                              )}
+                              {tiling.wall_boxes_count > 0 && (
+                                <TileBoxes
+                                  label="Paredes"
+                                  area={tiling.wall_area_with_loss_m2}
+                                  boxes={tiling.wall_boxes_count}
+                                  reserve={tiling.wall_reserve_boxes}
+                                  boxArea={tiling.wall_box_area_m2}
+                                />
+                              )}
                               <div className="font-mono-metric text-[#334155]">
                                 Argamassa {tiling.adhesive_type}:{" "}
                                 <strong>{tiling.adhesive_bags_20kg} sacos 20 kg</strong> · Rejunte:{" "}

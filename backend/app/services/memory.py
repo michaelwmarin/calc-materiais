@@ -46,7 +46,12 @@ def _term(
 
 
 def _parcel(
-    room: Room, terms: list[CalculationTerm], loss_pct: float, subtotal: float, unit: str
+    room: Room,
+    terms: list[CalculationTerm],
+    loss_pct: float,
+    subtotal: float,
+    unit: str,
+    reserve_boxes: int,
 ) -> CalculationParcel:
     if len(terms) == 1:
         demand = terms[0].expression
@@ -62,6 +67,7 @@ def _parcel(
         subtotal=subtotal,
         unit=unit,
         formula=f"{demand} × {factor} = {_fmt_trimmed_pt(subtotal, 4)} {unit}",
+        reserve_boxes=reserve_boxes,
     )
 
 
@@ -69,10 +75,15 @@ def add_room_parcels(parcels: ParcelsByMaterial, room: Room, calc: RoomCalculati
     """Append what one room demands of each material, skipping materials it does not use."""
 
     def add(
-        key: Hashable, terms: list[CalculationTerm], loss_pct: float, subtotal: float, unit: str
+        key: Hashable,
+        terms: list[CalculationTerm],
+        loss_pct: float,
+        subtotal: float,
+        unit: str,
+        reserve_boxes: int = 0,
     ) -> None:
         if subtotal > 0:
-            parcels[key].append(_parcel(room, terms, loss_pct, subtotal, unit))
+            parcels[key].append(_parcel(room, terms, loss_pct, subtotal, unit, reserve_boxes))
 
     if masonry := calc.masonry:
         area = masonry.net_wall_area_m2
@@ -111,10 +122,24 @@ def add_room_parcels(parcels: ParcelsByMaterial, room: Room, calc: RoomCalculati
 
     if (tiling := calc.tiling) and tiling.net_area_m2 > 0:
         tiling_cfg = TilingConfig.model_validate(room.tiling_config or {})
-        area = tiling.net_area_exact_m2
+        area = tiling.net_area_m2
         loss = tiling.loss_pct
-        tiles_key = ("tiles", tiling.laying_pattern, tiling.box_area_m2)
-        add(tiles_key, [_term("Área revestida", area, 1.0, "m²", "")], loss, tiling.area_with_loss_m2, "m²")
+        add(
+            ("tiles", "FLOOR", tiling.laying_pattern, tiling.box_area_m2),
+            [_term("Piso", tiling.floor_area_m2, 1.0, "m²", "")],
+            loss,
+            tiling.floor_area_with_loss_m2,
+            "m²",
+            tiling.floor_reserve_boxes,
+        )
+        add(
+            ("tiles", "WALL", tiling.laying_pattern, tiling.wall_box_area_m2),
+            [_term("Paredes", tiling.wall_area_m2, 1.0, "m²", "")],
+            loss,
+            tiling.wall_area_with_loss_m2,
+            "m²",
+            tiling.wall_reserve_boxes,
+        )
         adhesive = [_term("Área revestida", area, tiling_cfg.adhesive_consumption_kg_m2, "kg")]
         add(("adhesive", tiling.adhesive_type), adhesive, loss, tiling.adhesive_kg, "kg")
         grout = [_term("Área revestida", area, tiling_cfg.grout_consumption_kg_m2, "kg")]
@@ -149,12 +174,15 @@ def total_demand(parcels: list[CalculationParcel]) -> float:
     return total
 
 
-def build_item_calculation(parcels: list[CalculationParcel], rounding: str) -> ItemCalculation:
+def build_item_calculation(
+    parcels: list[CalculationParcel], rounding: str, reserve: str | None = None
+) -> ItemCalculation:
     return ItemCalculation(
         net_quantity=round(sum(p.net_quantity for p in parcels), 6),
         unrounded_quantity=round(total_demand(parcels), 6),
         unit=parcels[0].unit,
         rounding=rounding,
+        reserve=reserve,
         parcels=parcels,
     )
 

@@ -1,6 +1,7 @@
 """Unit tests for the isolated construction material calculation engine."""
 
 import pytest
+from pydantic import ValidationError
 
 from app.schemas.calculation import (
     MasonryConfig,
@@ -16,6 +17,7 @@ from app.services.calculator import (
     calculate_room,
     calculate_room_geometry,
     calculate_tiling,
+    format_grout_packs,
     format_paint_containers,
     split_paint_containers,
 )
@@ -172,6 +174,27 @@ class TestTilingModule:
         assert res.grout_kg > 12.0
 
 
+    @pytest.mark.parametrize("reserve", [-1, 1.5, 101, "duas"])
+    def test_reserve_must_be_a_whole_number_of_boxes(self, reserve: object) -> None:
+        for field in ("floor_reserve_boxes", "wall_reserve_boxes"):
+            with pytest.raises(ValidationError):
+                TilingConfig.model_validate({"enabled": True, field: reserve})
+
+    @pytest.mark.parametrize(
+        ("kilos", "expected"),
+        [
+            (1, "1 saco de 1 kg"),
+            (4, "4 sacos de 1 kg"),
+            (5, "1 saco de 5 kg"),
+            (6, "1 saco de 5 kg + 1 de 1 kg"),
+            (10, "2 sacos de 5 kg"),
+            (12, "2 sacos de 5 kg + 2 de 1 kg"),
+        ],
+    )
+    def test_grout_packs(self, kilos: int, expected: str) -> None:
+        assert format_grout_packs(kilos) == expected
+
+
 class TestPaintingModule:
     @pytest.mark.parametrize(
         ("liters", "expected"),
@@ -234,7 +257,7 @@ class TestPaintingModule:
         assert res.paint_liters == 13.65
         assert (res.paint_cans_18l, res.paint_gallons_3_6l) == (1, 0)
         assert res.paint_packaging == "1 lata de 18 L"
-        assert res.sealer_liters == 6.83
+        assert res.sealer_liters == 6.825
         assert res.putty_kg == 68.25
         assert res.putty_pails_25kg == 3
 

@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) está concluída**; os itens 5 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e o item 5 estão concluídos**; os itens 6 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -15,15 +15,15 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 1. ✅ **Resumo copiável para WhatsApp.** *Concluído, em produção (`0e03fa1`).* Texto curto e limpo, com material, embalagem e quantidade.
 2. ✅ **Memória de cálculo expansível.** *Concluído, em produção (`0e03fa1`).* Mostra a fórmula aplicada em cada linha da lista.
 3. ✅ **Templates de cômodos e duplicação de obra.** *Concluído, em produção (`51e5ed9`).* Modelos prontos, como "Banheiro padrão", "Quarto 3×3" e "Cozinha", e cópia de uma obra existente.
-4. ✅ **Log de auditoria no painel do administrador.** *Concluído, aguardando deploy e a migração `0003` nesta VM.* Exibe ações relevantes, como login, tentativas bloqueadas, redefinição de senha e alterações de obra, com o IP completo e retenção de 90 dias.
+4. ✅ **Log de auditoria no painel do administrador.** *Concluído, em produção (`6fd1e45`).* Exibe ações relevantes, como login, tentativas bloqueadas, redefinição de senha e alterações de obra, com o IP completo e retenção de 90 dias.
 
 ## Fase 2 — Compras e entrega
 
-5. **Otimização de embalagens em todos os módulos.** Estende a lógica usada na tinta:
-   - piso e azulejo em caixas fechadas, com m² por caixa e reserva técnica;
-   - cimento, argamassa e rejunte em sacos de 20 kg ou 50 kg;
-   - barras e perfis lineares.
-6. **Lista de compras por etapa.** Alvenaria → revestimento → impermeabilização → piso → pintura, e as demais etapas futuras.
+5. ✅ **Otimização de embalagens em todos os módulos.** *Concluído, aguardando deploy nesta VM.* Estende a lógica usada na tinta:
+   - piso e parede em linhas separadas, em caixas fechadas, com m² por caixa e reserva técnica próprios;
+   - cimento em sacos de 50 kg, argamassa colante em sacos de 20 kg e rejunte em embalagens de 5 kg e 1 kg;
+   - nota com o total de cimento da obra inteira, para quem compra todas as etapas de uma vez.
+6. **Lista de compras por etapa.** Alvenaria → revestimento → impermeabilização → piso → pintura, e as demais etapas futuras. A impermeabilização chega com o item 11.
 7. **Modo "loja de materiais" (Orçado × Comprado).** Tela enxuta para celular, com checklist, quantidade e preço pagos e o desvio em relação ao cálculo.
 8. **Personalização do PDF (white-label).** Logo e dados do responsável ou escritório no cabeçalho.
 
@@ -31,10 +31,10 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 
 ### 3A — Baseados em cômodos (`rooms`)
 
-9. **Rodapés, soleiras e peitoris.** Perímetro com desconto de vãos e margem de corte para esquadria.
+9. **Rodapés, soleiras e peitoris.** Perímetro com desconto de vãos e margem de corte para esquadria. Inclui a compra em barras de comprimento fechado.
 10. **Contrapiso e regularização.** Cimento, areia e água por área e espessura média. **Já existe em parte:** o contrapiso é uma camada de "Revestimento de Base". Evoluir essa mesma camada, sem criar um módulo paralelo, que contaria o material em dobro.
 11. **Impermeabilização de áreas molhadas.** Banheiro, cozinha, lavanderia e área externa: piso e rodapé elevado (em cm), demãos de argamassa polimérica ou manta asfáltica, primer e tela de reforço.
-12. **Forro e drywall.** Teto e perímetro: placas, guias, montantes, tabicas, tirantes, parafusos, massa e fita.
+12. **Forro e drywall.** Teto e perímetro: placas, guias, montantes, tabicas, tirantes, parafusos, massa e fita. Inclui a compra de perfis em barras de comprimento fechado.
 
 ### 3B — Elementos fora de `rooms`
 

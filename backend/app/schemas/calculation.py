@@ -1,7 +1,13 @@
 """Calculation configuration and result schemas for all 4 construction modules."""
 
-from typing import Literal
-from pydantic import BaseModel, Field
+from typing import Annotated, Literal
+from pydantic import BaseModel, Field, PlainSerializer
+
+# Demands keep their full precision here, so that the shopping list adds up unrounded values; the API
+# shows them with two to four decimals
+Rounded2 = Annotated[float, PlainSerializer(lambda v: round(v, 2), return_type=float)]
+Rounded3 = Annotated[float, PlainSerializer(lambda v: round(v, 3), return_type=float)]
+Rounded4 = Annotated[float, PlainSerializer(lambda v: round(v, 4), return_type=float)]
 
 BlockType = Literal[
     "CERAMICO_9x19x19",
@@ -52,7 +58,11 @@ class TilingConfig(BaseModel):
     wall_tile_height_m: float | None = Field(default=None, gt=0.0, le=20.0)
     laying_pattern: LayingPattern = "RETO"
     loss_pct: float | None = Field(default=None, ge=0.0, le=50.0)
-    box_area_m2: float = Field(default=2.0, gt=0.1, le=20.0)
+    box_area_m2: float = Field(default=2.0, gt=0.1, le=20.0)  # floor, and walls when theirs is unset
+    wall_box_area_m2: float | None = Field(default=None, gt=0.1, le=20.0)
+    # Whole boxes kept for future repairs, on top of the loss
+    floor_reserve_boxes: int = Field(default=0, ge=0, le=100)
+    wall_reserve_boxes: int = Field(default=0, ge=0, le=100)
     adhesive_type: AdhesiveType = "AC-II"
     adhesive_consumption_kg_m2: float = Field(default=5.0, gt=0.5, le=20.0)
     grout_consumption_kg_m2: float = Field(default=0.5, gt=0.05, le=5.0)
@@ -89,11 +99,11 @@ class MasonryResult(BaseModel):
     net_wall_area_m2: float
     blocks_count: int  # rounded up for this room alone
     blocks_exact: float  # unrounded demand, summed across the whole project
-    mortar_volume_m3: float
-    cement_kg: float
+    mortar_volume_m3: Rounded4
+    cement_kg: Rounded2
     cement_bags_50kg: int
-    sand_m3: float
-    lime_kg: float
+    sand_m3: Rounded3
+    lime_kg: Rounded2
     lime_bags_20kg: int
 
 
@@ -102,20 +112,20 @@ class PlasterLayerResult(BaseModel):
     area_m2: float
     thickness_mm: float
     mix: MortarMix
-    volume_m3: float
-    cement_kg: float
-    sand_m3: float
-    lime_kg: float
+    volume_m3: Rounded4
+    cement_kg: Rounded2
+    sand_m3: Rounded4
+    lime_kg: Rounded2
 
 
 class PlasterResult(BaseModel):
     loss_pct: float
     layers: list[PlasterLayerResult]
-    total_volume_m3: float
-    cement_kg: float
+    total_volume_m3: Rounded4
+    cement_kg: Rounded2
     cement_bags_50kg: int
-    sand_m3: float
-    lime_kg: float
+    sand_m3: Rounded3
+    lime_kg: Rounded2
     lime_bags_20kg: int
 
 
@@ -123,29 +133,35 @@ class TilingResult(BaseModel):
     laying_pattern: LayingPattern
     loss_pct: float
     floor_area_m2: float
-    wall_area_m2: float
-    net_area_m2: float
-    net_area_exact_m2: float = Field(exclude=True)  # internal: partial walls may need more decimals
-    area_with_loss_m2: float
-    box_area_m2: float
-    boxes_count: int
+    wall_area_m2: Rounded2
+    net_area_m2: Rounded2
+    area_with_loss_m2: Rounded2
+    floor_area_with_loss_m2: Rounded2
+    wall_area_with_loss_m2: Rounded2
+    box_area_m2: float  # floor
+    wall_box_area_m2: float
+    boxes_count: int  # floor + walls, without the reserve
+    floor_boxes_count: int
+    wall_boxes_count: int
+    floor_reserve_boxes: int
+    wall_reserve_boxes: int
     adhesive_type: AdhesiveType
-    adhesive_kg: float
+    adhesive_kg: Rounded2
     adhesive_bags_20kg: int
-    grout_kg: float
+    grout_kg: Rounded2
 
 
 class PaintingResult(BaseModel):
     loss_pct: float
     paintable_area_m2: float
     coats: int
-    sealer_liters: float
+    sealer_liters: Rounded2
     sealer_cans_18l: int
     sealer_gallons_3_6l: int
     putty_type: PuttyType
-    putty_kg: float
+    putty_kg: Rounded2
     putty_pails_25kg: int
-    paint_liters: float
+    paint_liters: Rounded2
     paint_cans_18l: int
     paint_gallons_3_6l: int
     paint_packaging: str  # PT-BR text ready for display, e.g. "7 latas de 18 L"
@@ -181,6 +197,7 @@ class CalculationParcel(BaseModel):
     subtotal: float  # with loss, before the final rounding
     unit: str
     formula: str
+    reserve_boxes: int = 0  # whole boxes of tiles on top of the subtotal
 
 
 class ItemCalculation(BaseModel):
@@ -188,6 +205,7 @@ class ItemCalculation(BaseModel):
     unrounded_quantity: float  # whole project, with loss: the sum of the parcels' subtotals
     unit: str  # unit of the demand (kg, m²...), which may differ from the purchase unit
     rounding: str
+    reserve: str | None = None  # calculated boxes + reserve = total; None without a reserve
     parcels: list[CalculationParcel]
 
 
@@ -216,4 +234,5 @@ class ShoppingListResponse(BaseModel):
     total_wall_area_m2: float
     categories: list[ShoppingListCategoryGroup]
     items: list[ShoppingListItem]
+    cement_note: str | None = None  # whole-project total, when more than one stage uses cement
     whatsapp_text: str | None = None  # ready to paste; None when the list is empty

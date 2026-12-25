@@ -226,7 +226,7 @@ export default function ObrasPage() {
             {projects.map((project) => (
               <article
                 key={project.id}
-                className="flex flex-col justify-between rounded-lg border border-[#E2E8F0] bg-white p-5 hover:border-[#CBD5E1] transition-colors"
+                className="flex min-w-0 flex-col justify-between rounded-lg border border-[#E2E8F0] bg-white p-5 hover:border-[#CBD5E1] transition-colors"
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
@@ -246,7 +246,7 @@ export default function ObrasPage() {
                   <div>
                     <Link
                       href={`/obras/${project.id}`}
-                      className="text-base font-bold text-[#0F172A] hover:text-[#C2410C] transition-colors"
+                      className="block break-words text-base font-bold text-[#0F172A] hover:text-[#C2410C] transition-colors"
                     >
                       {project.name}
                     </Link>

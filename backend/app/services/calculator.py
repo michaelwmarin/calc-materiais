@@ -36,6 +36,7 @@ ADHESIVE_BAG_KG = 20.0
 PUTTY_PAIL_KG = 25.0
 PAINT_CAN_LITERS = 18.0
 PAINT_GALLON_LITERS = 3.6
+GROUT_LARGE_KG = 5  # grout is sold in 5 kg and 1 kg packs
 GALLONS_PER_CAN_SWAP = 4  # from 4 gallons on, one 18 L can is bought instead
 
 
@@ -92,6 +93,16 @@ def _ceil_clean(value: float) -> int:
     return math.ceil(round(value, 9))
 
 
+def _ceil_2dp(value: float) -> float:
+    """Round up to two decimals, for materials sold in bulk (0.6831 -> 0.69)."""
+    return _ceil_clean(value * 100) / 100
+
+
+def _exact(value: float) -> float:
+    """Drop only the floating-point noise: rounding for real is left to the project total."""
+    return round(value, 6)
+
+
 def split_paint_containers(liters: float) -> tuple[int, int]:
     """Break a liquid volume into 18 L cans and 3.6 L gallons (4+ gallons become one can)."""
     if liters <= 0:
@@ -118,6 +129,17 @@ def format_paint_containers(cans_18l: int, gallons_3_6l: int) -> str:
             f"{_fmt_int_pt(gallons_3_6l)} {'galão' if gallons_3_6l == 1 else 'galões'} de 3,6 L"
         )
     return " + ".join(parts)
+
+
+def format_grout_packs(kilos: int) -> str:
+    """Split whole kilos into 5 kg and 1 kg packs, e.g. `2 sacos de 5 kg + 2 de 1 kg`."""
+    large, small = divmod(kilos, GROUT_LARGE_KG)
+    packs = [(large, GROUT_LARGE_KG), (small, 1)]
+    parts = [(count, size) for count, size in packs if count > 0]
+    return " + ".join(
+        f"{_fmt_int_pt(count)}{'' if i else ' saco' if count == 1 else ' sacos'} de {size} kg"
+        for i, (count, size) in enumerate(parts)
+    )
 
 
 def calculate_room_geometry(
@@ -180,12 +202,12 @@ def calculate_masonry(
         loss_pct=round(loss_pct, 2),
         net_wall_area_m2=round(area, 2),
         blocks_count=_ceil_clean(blocks),
-        blocks_exact=round(blocks, 6),
-        mortar_volume_m3=round(mortar_volume, 4),
-        cement_kg=round(cement_kg, 2),
+        blocks_exact=_exact(blocks),
+        mortar_volume_m3=_exact(mortar_volume),
+        cement_kg=_exact(cement_kg),
         cement_bags_50kg=_ceil_clean(cement_kg / CEMENT_BAG_KG),
-        sand_m3=round(sand_m3, 3),
-        lime_kg=round(lime_kg, 2),
+        sand_m3=_exact(sand_m3),
+        lime_kg=_exact(lime_kg),
         lime_bags_20kg=_ceil_clean(lime_kg / LIME_BAG_KG),
     )
 
@@ -203,10 +225,10 @@ def _compute_plaster_layer(
         area_m2=round(area_m2, 2),
         thickness_mm=layer.thickness_mm,
         mix=layer.mix,
-        volume_m3=round(volume_m3, 4),
-        cement_kg=round(volume_m3 * mix.cement_kg_per_m3, 2),
-        sand_m3=round(volume_m3 * mix.sand_m3_per_m3, 4),
-        lime_kg=round(volume_m3 * mix.lime_kg_per_m3, 2),
+        volume_m3=_exact(volume_m3),
+        cement_kg=_exact(volume_m3 * mix.cement_kg_per_m3),
+        sand_m3=_exact(volume_m3 * mix.sand_m3_per_m3),
+        lime_kg=_exact(volume_m3 * mix.lime_kg_per_m3),
     )
 
 
@@ -241,11 +263,11 @@ def calculate_plaster(
     return PlasterResult(
         loss_pct=round(loss_pct, 2),
         layers=layers,
-        total_volume_m3=round(total_volume, 4),
-        cement_kg=round(total_cement, 2),
+        total_volume_m3=_exact(total_volume),
+        cement_kg=_exact(total_cement),
         cement_bags_50kg=_ceil_clean(total_cement / CEMENT_BAG_KG),
-        sand_m3=round(total_sand, 3),
-        lime_kg=round(total_lime, 2),
+        sand_m3=_exact(total_sand),
+        lime_kg=_exact(total_lime),
         lime_bags_20kg=_ceil_clean(total_lime / LIME_BAG_KG),
     )
 
@@ -279,7 +301,10 @@ def calculate_tiling(
 
     net_area = floor_area + wall_area
     area_with_loss = net_area * loss_factor
-    boxes = _ceil_clean(area_with_loss / config.box_area_m2)
+    # Floor and wall tiles are different products, each in its own boxes
+    wall_box_area = config.wall_box_area_m2 or config.box_area_m2
+    floor_boxes = _ceil_clean(floor_area * loss_factor / config.box_area_m2)
+    wall_boxes = _ceil_clean(wall_area * loss_factor / wall_box_area)
 
     adhesive_kg = area_with_loss * config.adhesive_consumption_kg_m2
     adhesive_bags = _ceil_clean(adhesive_kg / ADHESIVE_BAG_KG)
@@ -289,16 +314,22 @@ def calculate_tiling(
         laying_pattern=config.laying_pattern,
         loss_pct=round(loss_pct, 2),
         floor_area_m2=round(floor_area, 2),
-        wall_area_m2=round(wall_area, 2),
-        net_area_m2=round(net_area, 2),
-        net_area_exact_m2=round(net_area, 6),
-        area_with_loss_m2=round(area_with_loss, 2),
+        wall_area_m2=_exact(wall_area),
+        net_area_m2=_exact(net_area),
+        area_with_loss_m2=_exact(area_with_loss),
+        floor_area_with_loss_m2=_exact(floor_area * loss_factor),
+        wall_area_with_loss_m2=_exact(wall_area * loss_factor),
         box_area_m2=config.box_area_m2,
-        boxes_count=boxes,
+        wall_box_area_m2=wall_box_area,
+        boxes_count=floor_boxes + wall_boxes,
+        floor_boxes_count=floor_boxes,
+        wall_boxes_count=wall_boxes,
+        floor_reserve_boxes=config.floor_reserve_boxes if floor_boxes else 0,
+        wall_reserve_boxes=config.wall_reserve_boxes if wall_boxes else 0,
         adhesive_type=config.adhesive_type,
-        adhesive_kg=round(adhesive_kg, 2),
+        adhesive_kg=_exact(adhesive_kg),
         adhesive_bags_20kg=adhesive_bags,
-        grout_kg=round(grout_kg, 2),
+        grout_kg=_exact(grout_kg),
     )
 
 
@@ -340,13 +371,13 @@ def calculate_painting(
         loss_pct=round(loss_pct, 2),
         paintable_area_m2=round(paintable_area, 2),
         coats=config.coats,
-        sealer_liters=round(sealer_liters, 2),
+        sealer_liters=_exact(sealer_liters),
         sealer_cans_18l=sealer_cans,
         sealer_gallons_3_6l=sealer_gallons,
         putty_type=config.putty_type,
-        putty_kg=round(putty_kg, 2),
+        putty_kg=_exact(putty_kg),
         putty_pails_25kg=putty_pails,
-        paint_liters=round(paint_liters, 2),
+        paint_liters=_exact(paint_liters),
         paint_cans_18l=paint_cans,
         paint_gallons_3_6l=paint_gallons,
         paint_packaging=format_paint_containers(paint_cans, paint_gallons),

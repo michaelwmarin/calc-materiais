@@ -17,8 +17,10 @@ from app.services.calculator import (
     CEMENT_BAG_KG,
     LIME_BAG_KG,
     PUTTY_PAIL_KG,
+    _ceil_2dp,
     _ceil_clean,
     calculate_room,
+    format_grout_packs,
     format_paint_containers,
     split_paint_containers,
 )
@@ -45,6 +47,33 @@ STAGE_BY_CATEGORY: dict[str, ConstructionStage] = {
     "Pisos e Azulejos": "PISOS_AZULEJOS",
     "Pintura": "PINTURA",
 }
+
+
+TILE_MATERIALS = {
+    "FLOOR": "Revestimento de piso (cerâmica / porcelanato)",
+    "WALL": "Revestimento de parede (cerâmica / porcelanato)",
+}
+
+
+def _count_boxes(count: int) -> str:
+    return f"{_fmt_int_pt(count)} {'caixa' if count == 1 else 'caixas'}"
+
+
+def _build_cement_note(parcels: ParcelsByMaterial) -> str | None:
+    """Total for buying the cement of every stage at once: each stage rounds its own bags up."""
+    demands = [total_demand(parcels[key]) for key in ("masonry_cement", "plaster_cement") if parcels.get(key)]
+    if len(demands) < 2:
+        return None
+    by_stage = sum(_ceil_clean(kg / CEMENT_BAG_KG) for kg in demands)
+    together = _ceil_clean(sum(demands) / CEMENT_BAG_KG)
+    need = f"{_fmt_int_pt(together)} {'saco' if together == 1 else 'sacos'} de {CEMENT_BAG_KG:.0f} kg"
+    note = f"Cimento da obra inteira (alvenaria + revestimento de base): {need}"
+    if together < by_stage:
+        return (
+            f"{note} se a compra for feita de uma só vez, {by_stage - together} a menos"
+            f" que a soma das etapas ({_fmt_int_pt(by_stage)})."
+        )
+    return f"{note}, comprando por etapa ou de uma só vez."
 
 
 def _variants(parcels: ParcelsByMaterial, prefix: str) -> list[tuple]:
@@ -105,15 +134,19 @@ def build_shopping_list(
 
     def add_sand(category: str, key: Hashable, material: str) -> None:
         if rows := parcels.get(key):
+            demand = total_demand(rows)
+            volume = _ceil_2dp(demand)
             items.append(
                 ShoppingListItem(
                     category=category,
                     material=material,
                     specification="Volume estimado com perdas",
-                    quantity=round(total_demand(rows), 2),
+                    quantity=volume,
                     unit="m³",
                     calculation=build_item_calculation(
-                        rows, "Vendida a granel: total da obra arredondado para 2 casas decimais"
+                        rows,
+                        f"Vendida a granel: {_fmt_trimmed_pt(demand, 4)} → {_fmt_num_pt(volume, 2)} m³,"
+                        " arredondado para cima em 2 casas no total da obra",
                     ),
                 )
             )
@@ -122,7 +155,7 @@ def build_shopping_list(
         if rows := parcels.get(key):
             liters = total_demand(rows)
             packaging = format_paint_containers(*split_paint_containers(liters)) or None
-            rounding = "Total da obra arredondado para 1 casa decimal"
+            rounding = "Total da obra exibido com 1 casa decimal"
             if packaging:
                 rounding += f"; o volume exato define a compra: {packaging}"
             items.append(
@@ -167,22 +200,30 @@ def build_shopping_list(
 
     # Category 3: Pisos e Azulejos
     for key in _variants(parcels, "tiles"):
-        _, pattern, box_area = key
+        _, surface, pattern, box_area = key
         area = total_demand(parcels[key])
         boxes = _ceil_clean(area / box_area)
+        reserve = sum(p.reserve_boxes for p in parcels[key])
+        reserve_spec, reserve_text = "", None
+        if reserve:
+            reserve_spec = f" • inclui {_count_boxes(reserve)} de reserva"
+            reserve_text = (
+                f"{_count_boxes(boxes)} pelo cálculo, já com a perda + {_fmt_int_pt(reserve)} de reserva"
+                f" técnica = {_count_boxes(boxes + reserve)}"
+            )
         pattern_label = "Paginação diagonal" if pattern == "DIAGONAL" else "Paginação reta"
         items.append(
             ShoppingListItem(
                 category="Pisos e Azulejos",
-                material="Revestimento cerâmico / porcelanato",
+                material=TILE_MATERIALS[surface],
                 specification=(
-                    f"{pattern_label} • caixa de {_fmt_num_pt(box_area, 2)} m² "
+                    f"{pattern_label} • caixa de {_fmt_num_pt(box_area, 2)} m²{reserve_spec} "
                     f"({_fmt_num_pt(area, 2)} m² c/ perda)"
                 ),
-                quantity=float(boxes),
+                quantity=float(boxes + reserve),
                 unit="caixas",
                 calculation=build_item_calculation(
-                    parcels[key], describe_packages(area, "m²", box_area, boxes, "caixas")
+                    parcels[key], describe_packages(area, "m²", box_area, boxes, "caixas"), reserve_text
                 ),
             )
         )
@@ -191,17 +232,19 @@ def build_shopping_list(
     if rows := parcels.get("grout"):
         grout_kg = total_demand(rows)
         kilos = _ceil_clean(grout_kg)
+        packs = format_grout_packs(kilos)
         items.append(
             ShoppingListItem(
                 category="Pisos e Azulejos",
                 material="Rejunte cimentício / acrílico",
-                specification="Embalagem de 1 kg ou 5 kg",
+                specification=f"Sacos de 5 kg e 1 kg (consumo estimado: {_fmt_num_pt(grout_kg, 1)} kg)",
                 quantity=float(kilos),
                 unit="kg",
+                packaging_note=packs,
                 calculation=build_item_calculation(
                     rows,
                     f"{_fmt_trimmed_pt(grout_kg, 4)} → {_fmt_int_pt(kilos)} kg,"
-                    " arredondado para cima no total da obra",
+                    f" arredondado para cima no total da obra: {packs}",
                 ),
             )
         )
@@ -235,6 +278,7 @@ def build_shopping_list(
         total_wall_area_m2=round(total_wall, 2),
         categories=categories,
         items=items,
+        cement_note=_build_cement_note(parcels),
     )
     response.whatsapp_text = build_whatsapp_text(response)
     return response

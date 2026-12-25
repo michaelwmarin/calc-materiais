@@ -206,7 +206,7 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 
 - **Alvenaria:** blocos cerâmicos, blocos de concreto ou tijolo maciço, com cimento, areia e cal da argamassa de assentamento.
 - **Revestimento de base:** chapisco, reboco ou emboço e contrapiso, com espessura, traço e número de faces configuráveis.
-- **Pisos e azulejos:** caixas, argamassa colante AC-I, AC-II ou AC-III e rejunte, com paginação reta ou diagonal.
+- **Pisos e azulejos:** caixas de piso e de parede em linhas separadas, cada uma com m² por caixa e reserva técnica, argamassa colante AC-I, AC-II ou AC-III e rejunte, com paginação reta ou diagonal.
 - **Pintura:** selador, massa corrida ou acrílica e tinta em latas de 18 L e galões de 3,6 L, com desconto de vãos.
 - **Obras-modelo:** reforma de banheiro, pintura de apartamento de 2 quartos e construção de muro de 20 m.
 - **Modelos de cômodo:** banheiro, quarto, cozinha, sala e área de serviço, que preenchem o formulário para revisão.
@@ -231,11 +231,13 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 | Referência de consumo | TCPO/SINAPI |
 | Perda padrão | 10% em alvenaria, revestimento de base e paginação reta; 15% na diagonal; 5% em pintura |
 | Perda global | Substitui a de todos os módulos: até 35% na tela e até 50% pela API |
-| Embalagens | Cimento 50 kg, cal e argamassa colante 20 kg, massa 25 kg, tinta 18 L e 3,6 L |
+| Embalagens | Cimento 50 kg, cal e argamassa colante 20 kg, massa 25 kg, rejunte 5 kg e 1 kg, tinta 18 L e 3,6 L |
+| Reserva técnica | Caixas inteiras de piso e de parede, por cômodo, somadas depois da perda. Padrão: nenhuma |
 | Tinta e selador | Latas de 18 L e galões de 3,6 L para o restante; 4 galões viram mais uma lata |
-| Arredondamento | Sempre para cima, sobre o total da obra, sem somar unidades por imprecisão numérica |
+| Arredondado para cima | Blocos, sacos, barricas, caixas, latas, galões e rejunte, em unidades inteiras, e areia, em 2 casas. Vale para o total da obra, sem somar unidades por imprecisão numérica |
+| Arredondado para o valor mais próximo | Áreas das superfícies, em 2 casas, antes do cálculo; litros de tinta e selador, em 1 casa, só na exibição: as latas e os galões usam o volume exato |
 
-Como a lista soma a obra inteira antes de arredondar, ela pode indicar menos embalagens que a soma dos cômodos vistos um a um.
+Como a lista soma a obra inteira antes de arredondar, ela pode indicar menos embalagens que a soma dos cômodos vistos um a um. O cimento é arredondado em cada etapa, e uma nota informa o total para comprar tudo de uma vez.
 
 ## Arquitetura
 
@@ -520,7 +522,7 @@ Antes de enviar mudanças, execute todas as verificações: testes do backend e 
 
 O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
 
-O backend tem 184 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
+O backend tem 207 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend

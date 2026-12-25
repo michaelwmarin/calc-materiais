@@ -81,6 +81,9 @@ export interface TilingConfig {
   laying_pattern: LayingPattern;
   loss_pct: number | null;
   box_area_m2: number;
+  wall_box_area_m2?: number | null;
+  floor_reserve_boxes?: number;
+  wall_reserve_boxes?: number;
   adhesive_type: AdhesiveType;
   adhesive_consumption_kg_m2: number;
   grout_consumption_kg_m2: number;
@@ -154,8 +157,15 @@ export interface TilingResult {
   wall_area_m2: number;
   net_area_m2: number;
   area_with_loss_m2: number;
+  floor_area_with_loss_m2: number;
+  wall_area_with_loss_m2: number;
   box_area_m2: number;
+  wall_box_area_m2: number;
   boxes_count: number;
+  floor_boxes_count: number;
+  wall_boxes_count: number;
+  floor_reserve_boxes: number;
+  wall_reserve_boxes: number;
   adhesive_type: AdhesiveType;
   adhesive_kg: number;
   adhesive_bags_20kg: number;
@@ -272,6 +282,7 @@ export interface CalculationParcel {
   subtotal: number;
   unit: string;
   formula: string;
+  reserve_boxes?: number;
 }
 
 export interface ItemCalculation {
@@ -279,6 +290,7 @@ export interface ItemCalculation {
   unrounded_quantity: number;
   unit: string;
   rounding: string;
+  reserve?: string | null;
   parcels: CalculationParcel[];
 }
 
@@ -307,6 +319,7 @@ export interface ShoppingListResponse {
   total_wall_area_m2: number;
   categories: ShoppingListCategoryGroup[];
   items: ShoppingListItem[];
+  cement_note?: string | null;
   whatsapp_text?: string | null;
 }
 

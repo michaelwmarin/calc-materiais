@@ -217,6 +217,13 @@ export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelPr
             ))}
           </div>
 
+          {data.cement_note && (
+            <div className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] p-4 flex items-start gap-3 text-sm text-[#115E59]">
+              <Info size={18} className="text-[#0F766E] shrink-0 mt-0.5" />
+              <p>{data.cement_note}</p>
+            </div>
+          )}
+
           <div className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] p-4 flex items-start gap-3 text-xs text-[#475569]">
             <Info size={18} className="text-[#0F766E] shrink-0 mt-0.5" />
             <p>

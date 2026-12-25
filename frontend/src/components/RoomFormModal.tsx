@@ -49,6 +49,9 @@ const DEFAULT_TILING: TilingConfig = {
   laying_pattern: "RETO",
   loss_pct: 10,
   box_area_m2: 2.0,
+  wall_box_area_m2: 2.0,
+  floor_reserve_boxes: 0,
+  wall_reserve_boxes: 0,
   adhesive_type: "AC-II",
   adhesive_consumption_kg_m2: 5.0,
   grout_consumption_kg_m2: 0.5,
@@ -67,6 +70,72 @@ const DEFAULT_PAINTING: PaintingConfig = {
   paint_yield_m2_per_l: 10,
   loss_pct: 5,
 };
+
+const MAX_RESERVE_BOXES = 100;
+
+function isValidReserve(value: number | undefined): value is number {
+  return Number.isInteger(value) && value! >= 0 && value! <= MAX_RESERVE_BOXES;
+}
+
+interface TileBoxFieldsProps {
+  id: string;
+  legend: string;
+  boxArea: number;
+  reserve: number;
+  onBoxArea: (value: number) => void;
+  onReserve: (value: number) => void;
+}
+
+function TileBoxFields({ id, legend, boxArea, reserve, onBoxArea, onReserve }: TileBoxFieldsProps) {
+  const invalid = !isValidReserve(reserve);
+  return (
+    <fieldset className="min-w-0 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] px-3 pb-3 pt-1">
+      <legend className="px-1 text-xs font-semibold text-[#0F172A]">{legend}</legend>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1">
+          <label htmlFor={`${id}-box-area`} className="block text-xs font-medium text-[#475569]">
+            m² por caixa
+          </label>
+          <input
+            id={`${id}-box-area`}
+            type="number"
+            min={0.2}
+            max={20}
+            step="0.01"
+            value={boxArea}
+            onChange={(e) => onBoxArea(Number(e.target.value) || 2)}
+            className="w-full rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-sm font-mono-metric"
+          />
+        </div>
+        <div className="space-y-1">
+          <label htmlFor={`${id}-reserve`} className="block text-xs font-medium text-[#475569]">
+            Reserva (caixas)
+          </label>
+          <input
+            id={`${id}-reserve`}
+            type="number"
+            min={0}
+            max={MAX_RESERVE_BOXES}
+            step={1}
+            value={reserve}
+            onChange={(e) => onReserve(Number(e.target.value))}
+            aria-invalid={invalid}
+            aria-describedby={`${id}-reserve-hint`}
+            className="w-full rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-sm font-mono-metric aria-invalid:border-[#B91C1C]"
+          />
+        </div>
+      </div>
+      <p
+        id={`${id}-reserve-hint`}
+        className={`mt-1.5 text-[11px] ${invalid ? "font-medium text-[#B91C1C]" : "text-[#64748B]"}`}
+      >
+        {invalid
+          ? `A reserva deve ser um número inteiro de 0 a ${MAX_RESERVE_BOXES}.`
+          : "A reserva soma caixas inteiras deste cômodo, além da perda."}
+      </p>
+    </fieldset>
+  );
+}
 
 export function RoomFormModal({
   open,
@@ -108,7 +177,16 @@ export function RoomFormModal({
           }
         : DEFAULT_PLASTER,
     );
-    setTiling(room.tiling_config ? { ...DEFAULT_TILING, ...room.tiling_config } : DEFAULT_TILING);
+    setTiling(
+      room.tiling_config
+        ? {
+            ...DEFAULT_TILING,
+            ...room.tiling_config,
+            // Cômodos antigos usavam a mesma caixa no piso e na parede
+            wall_box_area_m2: room.tiling_config.wall_box_area_m2 ?? room.tiling_config.box_area_m2,
+          }
+        : DEFAULT_TILING,
+    );
     setPainting(room.painting_config ? { ...DEFAULT_PAINTING, ...room.painting_config } : { ...DEFAULT_PAINTING, enabled: false });
   }, []);
 
@@ -174,7 +252,12 @@ export function RoomFormModal({
         openings_area_m2: Math.max(0, Number(openingsM2) || 0),
         masonry_config: masonry.enabled ? masonry : { ...masonry, enabled: false },
         plaster_config: plaster.enabled ? plaster : { ...plaster, enabled: false },
-        tiling_config: tiling.enabled ? tiling : { ...tiling, enabled: false },
+        tiling_config: {
+          ...tiling,
+          // Um valor inválido só chega aqui com o campo oculto, fora do alcance de quem edita
+          floor_reserve_boxes: isValidReserve(tiling.floor_reserve_boxes) ? tiling.floor_reserve_boxes : 0,
+          wall_reserve_boxes: isValidReserve(tiling.wall_reserve_boxes) ? tiling.wall_reserve_boxes : 0,
+        },
         painting_config: painting.enabled ? painting : { ...painting, enabled: false },
       });
     } finally {
@@ -526,6 +609,28 @@ export function RoomFormModal({
                   Aplicar nas paredes (azulejo)
                 </label>
               </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {tiling.floor_enabled && (
+                  <TileBoxFields
+                    id="floor"
+                    legend="Caixas do piso"
+                    boxArea={tiling.box_area_m2}
+                    reserve={tiling.floor_reserve_boxes ?? 0}
+                    onBoxArea={(value) => setTiling((p) => ({ ...p, box_area_m2: value }))}
+                    onReserve={(value) => setTiling((p) => ({ ...p, floor_reserve_boxes: value }))}
+                  />
+                )}
+                {tiling.wall_enabled && (
+                  <TileBoxFields
+                    id="wall"
+                    legend="Caixas da parede"
+                    boxArea={tiling.wall_box_area_m2 ?? tiling.box_area_m2}
+                    reserve={tiling.wall_reserve_boxes ?? 0}
+                    onBoxArea={(value) => setTiling((p) => ({ ...p, wall_box_area_m2: value }))}
+                    onReserve={(value) => setTiling((p) => ({ ...p, wall_reserve_boxes: value }))}
+                  />
+                )}
+              </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 <div className="space-y-1">
                   <label className="block text-xs font-medium text-[#475569]">Paginação</label>
@@ -555,20 +660,6 @@ export function RoomFormModal({
                     value={tiling.loss_pct ?? (tiling.laying_pattern === "DIAGONAL" ? 15 : 10)}
                     onChange={(e) =>
                       setTiling((p) => ({ ...p, loss_pct: Number(e.target.value) || 0 }))
-                    }
-                    className="w-full rounded-md border border-[#CBD5E1] px-2.5 py-1.5 text-sm font-mono-metric"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-[#475569]">m² por caixa</label>
-                  <input
-                    type="number"
-                    min={0.2}
-                    max={20}
-                    step="0.05"
-                    value={tiling.box_area_m2}
-                    onChange={(e) =>
-                      setTiling((p) => ({ ...p, box_area_m2: Number(e.target.value) || 2 }))
                     }
                     className="w-full rounded-md border border-[#CBD5E1] px-2.5 py-1.5 text-sm font-mono-metric"
                   />
