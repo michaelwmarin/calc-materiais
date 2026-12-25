@@ -37,6 +37,7 @@ services:
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-production}
       BASE_PATH: ${BASE_PATH:-}
+      ENABLE_API_DOCS: ${ENABLE_API_DOCS:-false}
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-https://localhost}
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-calcmateriais}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-calcmateriais}
       REDIS_HOST: redis

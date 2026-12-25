@@ -1,8 +1,13 @@
 """Application configuration loaded from environment variables."""
 
 from functools import lru_cache
-from pydantic import Field
+from urllib.parse import urlsplit
+
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+MIN_SECRET_KEY_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -16,6 +21,8 @@ class Settings(BaseSettings):
     app_version: str = "1.0.0"
     environment: str = Field(default="production", alias="ENVIRONMENT")
     base_path: str = Field(default="", alias="BASE_PATH")
+    # Interactive API docs; always available outside production
+    enable_api_docs: bool = Field(default=False, alias="ENABLE_API_DOCS")
 
     database_url: str = Field(
         default="sqlite:///./calcmateriais.db",
@@ -34,7 +41,7 @@ class Settings(BaseSettings):
     reset_token_expire_minutes: int = 60
 
     cookie_name: str = "calcmateriais_session"
-    cookie_secure: bool = Field(default=False, alias="COOKIE_SECURE")
+    cookie_secure: bool = Field(default=True, alias="COOKIE_SECURE")
 
     cors_origins: str = Field(
         default="http://localhost:3000,https://localhost",
@@ -51,6 +58,33 @@ class Settings(BaseSettings):
     smtp_password: str = Field(default="", alias="SMTP_PASSWORD")
     smtp_from: str = Field(default="noreply@calcmateriais.com", alias="SMTP_FROM")
     smtp_use_tls: bool = Field(default=True, alias="SMTP_USE_TLS")
+
+    @model_validator(mode="after")
+    def _reject_unsafe_settings(self) -> "Settings":
+        if "*" in self.cors_origin_list:
+            raise ValueError("CORS_ORIGINS não aceita '*': informe cada origem autorizada.")
+        if self.is_production and (
+            len(self.secret_key) < MIN_SECRET_KEY_LENGTH or "change-me" in self.secret_key
+        ):
+            raise ValueError(
+                "SECRET_KEY ausente, curta ou de exemplo. Gere uma com: openssl rand -hex 32"
+            )
+        return self
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment.strip().lower() == "production"
+
+    @property
+    def api_docs_enabled(self) -> bool:
+        return self.enable_api_docs or not self.is_production
+
+    @property
+    def trusted_origins(self) -> set[str]:
+        """Origins allowed to send state-changing requests, besides the API's own host."""
+        public = urlsplit(self.public_app_url)
+        origins = {origin.lower().rstrip("/") for origin in self.cors_origin_list}
+        return origins | {f"{public.scheme}://{public.netloc}".lower()}
 
     @property
     def normalized_base_path(self) -> str:

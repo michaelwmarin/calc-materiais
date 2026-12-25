@@ -4,13 +4,14 @@ from datetime import datetime
 from typing import Literal
 from pydantic import BaseModel, Field
 
+from app.schemas.fields import ProjectName
 from app.schemas.room import RoomOut
 
 UsageType = Literal["RESIDENCIAL", "COMERCIAL", "REFORMA"]
 
 
 class ProjectCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=180)
+    name: ProjectName
     usage_type: UsageType = "RESIDENCIAL"
     notes: str | None = Field(default=None, max_length=4000)
     technical_responsible: str | None = Field(default=None, max_length=180)
@@ -20,8 +21,9 @@ class ProjectCreate(BaseModel):
 
 
 class ProjectUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=180)
-    usage_type: UsageType | None = None
+    # Optional, but an explicit null is invalid: these columns are required
+    name: ProjectName = Field(default=None)
+    usage_type: UsageType = Field(default=None)
     notes: str | None = Field(default=None, max_length=4000)
     technical_responsible: str | None = Field(default=None, max_length=180)
     art_rrt_number: str | None = Field(default=None, max_length=80)

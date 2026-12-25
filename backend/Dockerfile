@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.12-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -10,6 +10,15 @@ RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser
 
 COPY requirements.txt ./
 RUN pip install --upgrade pip && pip install -r requirements.txt
+
+# Test dependencies only; the published image is the last stage
+FROM base AS test
+COPY requirements-dev.txt ./
+RUN pip install -r requirements-dev.txt
+USER appuser
+CMD ["python", "-m", "pytest", "-v", "-p", "no:cacheprovider"]
+
+FROM base AS runtime
 
 COPY alembic.ini ./
 COPY alembic ./alembic

@@ -18,10 +18,10 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Backend | Python `3.12` (`python:3.12-slim`), FastAPI, SQLAlchemy 2.0 síncrono, Pydantic 2 | ReportLab (PDF A4 retrato), PyJWT (sessão), `cryptography` (segredos salvos), `bcrypt` (senhas), `pyotp` e `qrcode` (TOTP e QR Code) e Alembic (migrations) |
 | Frontend | Node `22` (`node:22-alpine`), Next.js 15 (`output: standalone`), React 19, TypeScript, Tailwind CSS 4 | Tema claro (fundo `#F6F7F8`, cards brancos, terracota `#C2410C`), ícones `@phosphor-icons/react`, sem emojis, favicon em `src/app/icon.svg` |
 | Banco | PostgreSQL 16 (serviço `postgres`) | Credenciais gerenciadas por ambiente e não registradas neste documento |
-| Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração |
+| Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` na imagem do backend, com `backend/` montado | Suíte backend com **100 testes**, em SQLite na memória |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **127 testes**, em SQLite na memória |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR. Não executa testes |
 
 ### Modos de Operação
@@ -159,7 +159,7 @@ Atrás do Hub, os endereços externos recebem também o prefixo `/materiais`.
 | `GET /api/projects/{id}/shopping-list` | Dono ou admin | Lista consolidada; aceita `loss_override_pct` (0 a 50) |
 | `GET /api/projects/{id}/export/csv` · `GET /api/projects/{id}/export/pdf` | Dono ou admin | Exportação da lista; aceita `loss_override_pct` |
 
-A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `Authorization: Bearer`. A documentação interativa fica em `/api/docs`.
+A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `Authorization: Bearer`. A documentação interativa, em `/api/docs`, só abre com `ENABLE_API_DOCS=true`.
 
 ## 6. Funcionalidades Concluídas e Validadas
 
@@ -178,7 +178,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Painel do administrador (`/configuracoes`)**: abas Usuários e SMTP / E-mail. O item de menu só aparece para administradores, a página não chama a API para os demais e o backend valida todas as rotas. O administrador não desativa, rebaixa nem exclui a própria conta.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **100 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **127 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis

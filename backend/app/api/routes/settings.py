@@ -1,9 +1,10 @@
 """Admin SMTP configuration routes."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_admin
+from app.core.audit import audit
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.setting import SmtpSettingsIn, SmtpSettingsOut, SmtpTestRequest
@@ -31,10 +32,12 @@ def get_smtp_settings(
 @router.put("/smtp", response_model=SmtpSettingsOut)
 def update_smtp_settings(
     payload: SmtpSettingsIn,
-    _: User = Depends(require_admin),
+    request: Request,
+    admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> SmtpSettingsOut:
     cfg = save_smtp_config(db, payload.model_dump())
+    audit("smtp_updated", request, admin=admin.id)
     return SmtpSettingsOut(
         host=cfg["host"],
         port=cfg["port"],

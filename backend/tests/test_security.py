@@ -1,5 +1,6 @@
 """Secrets at rest and session invalidation after password changes."""
 
+import ssl
 from typing import Any
 
 import pyotp
@@ -41,8 +42,9 @@ class FakeSMTP:
     def __exit__(self, *_: Any) -> None:
         pass
 
-    def starttls(self) -> None:
-        pass
+    def starttls(self, *, context: ssl.SSLContext) -> None:
+        assert context.verify_mode == ssl.CERT_REQUIRED
+        assert context.check_hostname
 
     def login(self, username: str, password: str) -> None:
         self.logins.append((username, password))

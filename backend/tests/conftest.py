@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
+os.environ.setdefault("COOKIE_SECURE", "false")
 os.environ.setdefault("REDIS_URL", "memory://")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-at-least-32-bytes-long-123456")
 

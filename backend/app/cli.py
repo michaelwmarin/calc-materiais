@@ -52,7 +52,7 @@ def reset_password(email: str, password: str | None) -> int:
         if user is None:
             print(f"[ERRO] Usuário não encontrado: {normalized}", file=sys.stderr)
             return 1
-        set_user_password(user, new_pwd)
+        set_user_password(db, user, new_pwd)
         user.is_active = True
         db.add(user)
         db.commit()

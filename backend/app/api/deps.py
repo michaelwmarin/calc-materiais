@@ -1,9 +1,11 @@
 """FastAPI authentication and authorization dependencies."""
 
+import logging
 from typing import Optional
-from fastapi import Cookie, Depends, Header, HTTPException, status
+from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
+from app.core.audit import audit
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.redis import get_session_store
@@ -69,8 +71,9 @@ def is_token_current(payload: dict, user: User) -> bool:
     return payload.get("tv") == user.token_version
 
 
-def require_admin(current_user: User = Depends(get_current_user)) -> User:
+def require_admin(request: Request, current_user: User = Depends(get_current_user)) -> User:
     if current_user.role != "admin":
+        audit("admin_denied", request, level=logging.WARNING, user=current_user.id)
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Acesso restrito a administradores.",

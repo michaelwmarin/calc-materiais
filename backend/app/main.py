@@ -4,27 +4,32 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import auth, health, projects, rooms, settings as settings_routes, templates, users
+from app.core.audit import configure_logging
 from app.core.config import get_settings
+from app.core.middleware import install_security_middleware
 
 
 def create_app() -> FastAPI:
     cfg = get_settings()
+    configure_logging()
+    docs = cfg.api_docs_enabled
     app = FastAPI(
         title="CalcMateriais API",
         version=cfg.app_version,
         description="API de cálculo de materiais de construção — Suíte CalcObra (MIT).",
         root_path=cfg.normalized_base_path,
-        docs_url="/api/docs",
-        redoc_url="/api/redoc",
-        openapi_url="/api/openapi.json",
+        docs_url="/api/docs" if docs else None,
+        redoc_url="/api/redoc" if docs else None,
+        openapi_url="/api/openapi.json" if docs else None,
     )
 
+    install_security_middleware(app, cfg)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.cors_origin_list,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type"],
     )
 
     app.include_router(health.router)

@@ -104,11 +104,12 @@ EOF
 
 | Variável | Uso |
 | --- | --- |
-| `SECRET_KEY` | Assina os tokens de sessão e protege os segredos salvos (SMTP e 2FA). Use no mínimo 32 caracteres aleatórios |
+| `SECRET_KEY` | Assina os tokens de sessão e protege os segredos salvos (SMTP e 2FA). Use no mínimo 32 caracteres aleatórios: em produção, o backend não inicia com uma chave curta ou de exemplo |
 | `DATABASE_URL` | Conexão com o PostgreSQL |
 | `REDIS_URL` | Conexão com o Redis |
 | `PUBLIC_APP_URL` | Endereço público usado nos links de redefinição de senha |
 | `COOKIE_SECURE` | Restringe o cookie de sessão a HTTPS. Mantenha `true` em produção |
+| `ENABLE_API_DOCS` | Abre a documentação interativa em `/api/docs`. Mantenha `false` em produção |
 
 As demais variáveis, como SMTP e duração da sessão, estão no [.env.example](.env.example) e são opcionais.
 
@@ -151,7 +152,7 @@ HOSTNAME=127.0.0.1 PORT=3000 node .next/standalone/server.js
 ```caddyfile
 calc.exemplo.com.br {
 	request_body {
-		max_size 10MB
+		max_size 1MB
 	}
 	handle /api/* {
 		reverse_proxy 127.0.0.1:8000
@@ -162,7 +163,7 @@ calc.exemplo.com.br {
 }
 ```
 
-O prefixo `/api` faz parte das rotas do backend e não deve ser removido pelo proxy. O exemplo não inclui os cabeçalhos de segurança nem os limites de requisições. Para tê-los, recomendados em qualquer instalação aberta à internet, use Nginx com base na configuração gerada por [infra/nginx/entrypoint.sh](infra/nginx/entrypoint.sh), trocando `backend:8000` e `frontend:3000` por `127.0.0.1:8000` e `127.0.0.1:3000` e ajustando os caminhos dos certificados.
+O prefixo `/api` faz parte das rotas do backend e não deve ser removido pelo proxy. O exemplo não inclui os cabeçalhos de segurança nem os limites por IP do proxy; os limites de tentativas de login, 2FA e recuperação de senha são aplicados pelo próprio backend. Para tê-los todos, recomendados em qualquer instalação aberta à internet, use Nginx com base na configuração gerada por [infra/nginx/entrypoint.sh](infra/nginx/entrypoint.sh), trocando `backend:8000` e `frontend:3000` por `127.0.0.1:8000` e `127.0.0.1:3000` e ajustando os caminhos dos certificados.
 
 Em produção, execute o backend e o frontend como serviços, por exemplo com systemd, e com um usuário sem privilégios. O `scripts/reset_password.sh` depende do Docker. Sem ele, defina uma nova senha executando em `backend/`, com o ambiente virtual ativado:
 
@@ -267,7 +268,8 @@ O `setup.sh` já deixa o `.env` pronto. Para configurar manualmente, copie o [.e
 | `HTTP_PORT` e `HTTPS_PORT` | `80` e `443` | Portas publicadas pelo Nginx |
 | `ALLOW_PUBLIC_REGISTRATION` | `false` | Libera o cadastro em `/cadastro` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `480` | Duração da sessão, em minutos |
-| `CORS_ORIGINS` | `https://localhost` | Outros sites autorizados a chamar a API |
+| `CORS_ORIGINS` | `https://localhost` | Outros sites autorizados a chamar a API. Não aceita `*` |
+| `ENABLE_API_DOCS` | `false` | Abre a documentação interativa da API |
 | `SMTP_*` | vazio | Servidor de e-mail. O painel tem prioridade |
 
 Depois de alterar o `.env`, execute `docker compose up -d backend`. O `BASE_PATH` é a exceção e está explicado em [Atrás do proxy do Hub](#atrás-do-proxy-do-hub).
@@ -330,7 +332,7 @@ Use este modo para servir o CalcMateriais em `/materiais`, no mesmo domínio de 
        proxy_pass $cm_backend;
    }
    location /materiais/api/ {
-       client_max_body_size 10m;
+       client_max_body_size 1m;
        rewrite ^/materiais(/api/.*)$ $1 break;
        proxy_pass $cm_backend;
    }
@@ -467,7 +469,12 @@ A restauração **substitui os dados atuais do banco** e não pede confirmação
 - Senhas com bcrypt, 2FA opcional e cookie de sessão `HttpOnly`, `Secure` e `SameSite=Lax`.
 - O logout invalida o token no servidor.
 - Tokens de redefinição de senha de uso único, dos quais o banco guarda apenas o hash.
-- Limite de requisições por IP no login e no cadastro, aplicado pelo proxy.
+- Limite de requisições por IP nas rotas de autenticação e na API, aplicado pelo proxy.
+- Limite de tentativas no backend, com ou sem proxy: login (5 falhas em 15 minutos por IP e conta), código 2FA, confirmação de senha, cadastro e recuperação de senha.
+- Cada código 2FA vale para um único login, e trocar a senha cancela os links de redefinição pendentes.
+- Requisições de escrita vindas de outros sites são recusadas pela verificação de `Origin`.
+- Eventos de segurança, como falhas de login, bloqueios e ações administrativas, registrados no log do backend sem e-mails nem senhas: `docker compose logs backend | grep calcmateriais.audit`. Não há alerta automático.
+- Conexões SMTP com STARTTLS validam o certificado do servidor de e-mail.
 - Rotas administrativas verificadas no backend, e obras acessíveis apenas ao dono e a administradores.
 
 Nunca versione `.env`, chaves privadas, certificados ou backups. Se encontrar uma vulnerabilidade, não abra uma issue pública: avise o mantenedor em particular.
@@ -476,14 +483,14 @@ Nunca versione `.env`, chaves privadas, certificados ou backups. Se encontrar um
 
 ### Testes
 
-O backend tem 100 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executá-los em Docker, a partir da raiz do repositório:
+O backend tem 127 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executá-los em Docker, a partir da raiz do repositório:
 
 ```bash
-docker compose build backend
-docker run --rm -v "$(pwd)/backend:/app:ro" calc-materiais-backend python -m pytest -v -p no:cacheprovider
+docker build --target test -t calc-materiais-backend-test backend
+docker run --rm -v "$(pwd)/backend:/app:ro" calc-materiais-backend-test python -m pytest -v -p no:cacheprovider
 ```
 
-Refaça a imagem sempre que `backend/requirements.txt` mudar.
+Refaça a imagem sempre que `backend/requirements.txt` ou `backend/requirements-dev.txt` mudar.
 
 Para executar os testes sem Docker, com Python 3.12:
 
@@ -491,7 +498,7 @@ Para executar os testes sem Docker, com Python 3.12:
 cd backend
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 pytest -v
 ```
 
@@ -517,7 +524,7 @@ npm run build
 
 ### API
 
-A API fica em `/api/`, e a documentação interativa do FastAPI, em `/api/docs`. Atrás do proxy do Hub, os endereços recebem o prefixo: `/materiais/api/` e `/materiais/api/docs`.
+A API fica em `/api/`. A documentação interativa do FastAPI, em `/api/docs`, só abre com `ENABLE_API_DOCS=true`. Atrás do proxy do Hub, os endereços recebem o prefixo: `/materiais/api/` e `/materiais/api/docs`.
 
 ## Contribuição
 

@@ -29,6 +29,15 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
         return False
 
 
+# Compared when the account does not exist, so that both cases take the same time
+_DUMMY_HASH = hash_password(secrets.token_urlsafe(16))
+
+
+def verify_password_or_dummy(plain_password: str, hashed_password: str | None) -> bool:
+    matches = verify_password(plain_password, hashed_password or _DUMMY_HASH)
+    return matches and hashed_password is not None
+
+
 def generate_strong_password(length: int = 16) -> str:
     alphabet = string.ascii_letters + string.digits + "!@#$%^&*-_"
     while True:

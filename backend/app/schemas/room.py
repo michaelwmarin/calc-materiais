@@ -11,10 +11,11 @@ from app.schemas.calculation import (
     SurfaceType,
     TilingConfig,
 )
+from app.schemas.fields import RoomName
 
 
 class RoomCreate(BaseModel):
-    name: str = Field(min_length=1, max_length=140)
+    name: RoomName
     surface_type: SurfaceType = "AMBIENTE"
     width_m: float = Field(default=0.0, ge=0.0, le=500.0)
     length_m: float = Field(gt=0.0, le=500.0)
@@ -27,12 +28,13 @@ class RoomCreate(BaseModel):
 
 
 class RoomUpdate(BaseModel):
-    name: str | None = Field(default=None, min_length=1, max_length=140)
-    surface_type: SurfaceType | None = None
-    width_m: float | None = Field(default=None, ge=0.0, le=500.0)
-    length_m: float | None = Field(default=None, gt=0.0, le=500.0)
-    ceiling_height_m: float | None = Field(default=None, gt=0.0, le=30.0)
-    openings_area_m2: float | None = Field(default=None, ge=0.0, le=1000.0)
+    # Optional, but an explicit null is invalid: these columns are required
+    name: RoomName = Field(default=None)
+    surface_type: SurfaceType = Field(default=None)
+    width_m: float = Field(default=None, ge=0.0, le=500.0)
+    length_m: float = Field(default=None, gt=0.0, le=500.0)
+    ceiling_height_m: float = Field(default=None, gt=0.0, le=30.0)
+    openings_area_m2: float = Field(default=None, ge=0.0, le=1000.0)
     masonry_config: MasonryConfig | None = None
     plaster_config: PlasterConfig | None = None
     tiling_config: TilingConfig | None = None

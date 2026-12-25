@@ -30,22 +30,27 @@ USAGE_LABELS = {
 }
 
 
+def _csv_text(value: str) -> str:
+    """Keep user text from being run as a formula by Excel, LibreOffice or Google Sheets."""
+    return f"'{value}" if value.lstrip()[:1] in ("=", "+", "-", "@") or value[:1] in ("\t", "\r") else value
+
+
 def export_shopping_list_csv(project: Project, shopping_list: ShoppingListResponse) -> bytes:
     """Export consolidated shopping list as UTF-8 BOM CSV with semicolon separator."""
     output = io.StringIO()
     writer = csv.writer(output, delimiter=";")
 
     writer.writerow(["CalcMateriais — Lista de Compras (Suíte CalcObra)"])
-    writer.writerow(["Obra", project.name])
+    writer.writerow(["Obra", _csv_text(project.name)])
     writer.writerow(["Tipo / Uso", USAGE_LABELS.get(project.usage_type, project.usage_type)])
     if project.technical_responsible:
-        writer.writerow(["Responsável Técnico", project.technical_responsible])
+        writer.writerow(["Responsável Técnico", _csv_text(project.technical_responsible)])
     if project.art_rrt_number:
-        writer.writerow(["ART / RRT", project.art_rrt_number])
+        writer.writerow(["ART / RRT", _csv_text(project.art_rrt_number)])
     if project.permit_number:
-        writer.writerow(["Alvará", project.permit_number])
+        writer.writerow(["Alvará", _csv_text(project.permit_number)])
     if project.address:
-        writer.writerow(["Endereço / Município", project.address])
+        writer.writerow(["Endereço / Município", _csv_text(project.address)])
     if shopping_list.loss_override_pct is not None:
         writer.writerow(["Perda global aplicada (%)", f"{_fmt_num_pt(shopping_list.loss_override_pct, 1)}%"])
     writer.writerow([])

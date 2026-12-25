@@ -1,10 +1,11 @@
 """Admin user management routes."""
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_admin, start_session
+from app.core.audit import audit
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.user import AdminResetPasswordRequest, UserCreate, UserOut, UserUpdate
@@ -25,7 +26,8 @@ def list_users(
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def create_user(
     payload: UserCreate,
-    _: User = Depends(require_admin),
+    request: Request,
+    admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> UserOut:
     try:
@@ -42,6 +44,7 @@ def create_user(
             status_code=status.HTTP_409_CONFLICT,
             detail="Já existe um usuário com este e-mail.",
         ) from exc
+    audit("user_created", request, admin=admin.id, user=user.id, role=user.role)
     return UserOut.model_validate(user)
 
 
@@ -49,6 +52,7 @@ def create_user(
 def update_user(
     user_id: str,
     payload: UserUpdate,
+    request: Request,
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> UserOut:
@@ -78,6 +82,9 @@ def update_user(
     db.add(user)
     db.commit()
     db.refresh(user)
+    audit(
+        "user_updated", request, admin=admin.id, user=user.id, role=user.role, active=user.is_active
+    )
     return UserOut.model_validate(user)
 
 
@@ -85,6 +92,7 @@ def update_user(
 def admin_reset_password(
     user_id: str,
     payload: AdminResetPasswordRequest,
+    request: Request,
     response: Response,
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
@@ -92,9 +100,10 @@ def admin_reset_password(
     user = db.get(User, user_id)
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuário não encontrado.")
-    set_user_password(user, payload.new_password)
+    set_user_password(db, user, payload.new_password)
     db.add(user)
     db.commit()
+    audit("password_reset_by_admin", request, admin=admin.id, user=user.id)
     if user.id == admin.id:
         # Keep the admin signed in here; every other session of the account is over
         db.refresh(user)
@@ -105,6 +114,7 @@ def admin_reset_password(
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_user(
     user_id: str,
+    request: Request,
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> None:
@@ -127,3 +137,4 @@ def delete_user(
             )
     db.delete(user)
     db.commit()
+    audit("user_deleted", request, admin=admin.id, user=user_id)

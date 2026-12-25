@@ -2,6 +2,7 @@
 
 from email.message import EmailMessage
 import smtplib
+import ssl
 from typing import Any
 from sqlalchemy.orm import Session
 
@@ -79,7 +80,8 @@ def send_email(db: Session, to_email: str, subject: str, body: str) -> None:
 
     with smtplib.SMTP(cfg["host"], int(cfg["port"]), timeout=10) as server:
         if cfg.get("use_tls", True):
-            server.starttls()
+            # Without a context, smtplib accepts any certificate
+            server.starttls(context=ssl.create_default_context())
         if cfg.get("username"):
             server.login(cfg["username"], password)
         server.send_message(msg)
