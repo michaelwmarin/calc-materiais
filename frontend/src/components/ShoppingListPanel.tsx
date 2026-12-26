@@ -3,14 +3,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { FileCsv, FilePdf, Info, SlidersHorizontal } from "@phosphor-icons/react";
 import { CopyWhatsAppButton } from "@/components/CopyWhatsAppButton";
-import { ShoppingListRow } from "@/components/ShoppingListRow";
+import { ShoppingListCard, ShoppingListRow } from "@/components/ShoppingListRow";
+import { StageFilter } from "@/components/StageFilter";
 import { api, ApiError } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
-import type { ShoppingListResponse } from "@/types/domain";
+import type { ConstructionStage, ShoppingListCategoryGroup, ShoppingListResponse } from "@/types/domain";
 
 interface ShoppingListPanelProps {
   projectId: string;
   refreshKey: number;
+}
+
+function itemKey(group: ShoppingListCategoryGroup, index: number): string {
+  return `${group.category}-${group.items[index].material}-${index}`;
 }
 
 export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelProps) {
@@ -21,6 +26,7 @@ export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelPr
   const [globalLossPct, setGlobalLossPct] = useState(10);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [showManualCopy, setShowManualCopy] = useState(false);
+  const [stage, setStage] = useState<ConstructionStage | null>(null);
 
   const toggleMemory = (key: string) => {
     setExpanded((prev) => {
@@ -51,10 +57,19 @@ export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelPr
     void fetchList();
   }, [fetchList, refreshKey]);
 
+  // Uma etapa que saiu da obra (cômodo excluído, módulo desligado) volta para "Todas"
+  const stages = data?.stages ?? [];
+  const stageSummary = stages.find((s) => s.stage === stage) ?? null;
+  const activeStage = stageSummary?.stage ?? null;
+  const groups = (data?.categories ?? []).filter(
+    (group) => !activeStage || group.items[0]?.stage === activeStage,
+  );
+  const cementText = stageSummary ? stageSummary.cement_hint : data?.cement_note;
+
   // Só copia a lista que está na tela: nada durante o recálculo ou depois de um erro
-  const whatsappText = loading || error ? null : (data?.whatsapp_text ?? null);
-  const csvUrl = api.getExportUrl(projectId, "csv", effectiveOverride);
-  const pdfUrl = api.getExportUrl(projectId, "pdf", effectiveOverride);
+  const whatsappText = loading || error ? null : ((stageSummary ?? data)?.whatsapp_text ?? null);
+  const csvUrl = api.getExportUrl(projectId, "csv", effectiveOverride, activeStage);
+  const pdfUrl = api.getExportUrl(projectId, "pdf", effectiveOverride, activeStage);
 
   return (
     <div className="space-y-5">
@@ -111,6 +126,8 @@ export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelPr
           </a>
         </div>
       </div>
+
+      {stages.length > 1 && <StageFilter stages={stages} value={activeStage} onChange={setStage} />}
 
       {showManualCopy && whatsappText && (
         <div className="rounded-md border border-[#CBD5E1] bg-white p-4 space-y-2">
@@ -178,7 +195,7 @@ export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelPr
           </div>
 
           <div className="space-y-4">
-            {data.categories.map((group) => (
+            {groups.map((group) => (
               <div
                 key={group.category}
                 className="overflow-hidden rounded-lg border border-[#E2E8F0] bg-white"
@@ -189,38 +206,50 @@ export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelPr
                     {group.items.length} {group.items.length === 1 ? "item" : "itens"}
                   </span>
                 </div>
-                <div className="@container overflow-x-auto">
-                  <table className="min-w-full divide-y divide-[#E2E8F0] text-sm">
-                    <thead className="text-left text-xs font-semibold uppercase tracking-wider text-[#64748B]">
-                      <tr>
-                        <th className="px-4 py-2.5">Material</th>
-                        <th className="px-4 py-2.5">Especificação / Embalagem</th>
-                        <th className="px-4 py-2.5 text-right">Quantidade</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#E2E8F0]">
-                      {group.items.map((item, idx) => {
-                        const key = `${group.category}-${item.material}-${idx}`;
-                        return (
-                          <ShoppingListRow
-                            key={key}
-                            item={item}
-                            isOpen={expanded.has(key)}
-                            onToggle={() => toggleMemory(key)}
-                          />
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                <ul className="space-y-3 bg-[#F8FAFC] p-3 md:hidden">
+                  {group.items.map((item, idx) => {
+                    const key = itemKey(group, idx);
+                    return (
+                      <ShoppingListCard
+                        key={key}
+                        item={item}
+                        isOpen={expanded.has(key)}
+                        onToggle={() => toggleMemory(key)}
+                        stageLabel={activeStage ? undefined : group.category}
+                      />
+                    );
+                  })}
+                </ul>
+                <table className="hidden w-full divide-y divide-[#E2E8F0] text-sm md:table">
+                  <thead className="text-left text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                    <tr>
+                      <th className="px-4 py-2.5">Material</th>
+                      <th className="px-4 py-2.5">Especificação / Embalagem</th>
+                      <th className="px-4 py-2.5 text-right">Quantidade</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E8F0]">
+                    {group.items.map((item, idx) => {
+                      const key = itemKey(group, idx);
+                      return (
+                        <ShoppingListRow
+                          key={key}
+                          item={item}
+                          isOpen={expanded.has(key)}
+                          onToggle={() => toggleMemory(key)}
+                        />
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             ))}
           </div>
 
-          {data.cement_note && (
+          {cementText && (
             <div className="rounded-lg border border-[#99F6E4] bg-[#F0FDFA] p-4 flex items-start gap-3 text-sm text-[#115E59]">
               <Info size={18} className="text-[#0F766E] shrink-0 mt-0.5" />
-              <p>{data.cement_note}</p>
+              <p>{cementText}</p>
             </div>
           )}
 

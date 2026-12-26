@@ -225,6 +225,15 @@ class ShoppingListCategoryGroup(BaseModel):
     items: list[ShoppingListItem]
 
 
+class ShoppingListStage(BaseModel):
+    """A stage present in the project, with what the screen needs to show it alone."""
+
+    stage: ConstructionStage
+    item_count: int
+    cement_hint: str | None = None  # the other stages that also use cement
+    whatsapp_text: str | None = None
+
+
 class ShoppingListResponse(BaseModel):
     project_id: str
     project_name: str
@@ -234,5 +243,7 @@ class ShoppingListResponse(BaseModel):
     total_wall_area_m2: float
     categories: list[ShoppingListCategoryGroup]
     items: list[ShoppingListItem]
+    stage: ConstructionStage | None = None  # filter applied to categories, items and texts
+    stages: list[ShoppingListStage] = []  # every stage of the project, whatever the filter
     cement_note: str | None = None  # whole-project total, when more than one stage uses cement
     whatsapp_text: str | None = None  # ready to paste; None when the list is empty

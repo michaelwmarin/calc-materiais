@@ -11,6 +11,7 @@ from app.schemas.calculation import (
     ShoppingListCategoryGroup,
     ShoppingListItem,
     ShoppingListResponse,
+    ShoppingListStage,
 )
 from app.services.calculator import (
     ADHESIVE_BAG_KG,
@@ -47,7 +48,11 @@ STAGE_BY_CATEGORY: dict[str, ConstructionStage] = {
     "Pisos e Azulejos": "PISOS_AZULEJOS",
     "Pintura": "PINTURA",
 }
-
+STAGE_LABELS: dict[ConstructionStage, str] = {stage: cat for cat, stage in STAGE_BY_CATEGORY.items()}
+CEMENT_KEYS: dict[ConstructionStage, str] = {
+    "ALVENARIA": "masonry_cement",
+    "REVESTIMENTO_BASE": "plaster_cement",
+}
 
 TILE_MATERIALS = {
     "FLOOR": "Revestimento de piso (cerâmica / porcelanato)",
@@ -59,15 +64,35 @@ def _count_boxes(count: int) -> str:
     return f"{_fmt_int_pt(count)} {'caixa' if count == 1 else 'caixas'}"
 
 
+def _count_cement_bags(bags: int) -> str:
+    return f"{_fmt_int_pt(bags)} {'saco' if bags == 1 else 'sacos'} de {CEMENT_BAG_KG:.0f} kg"
+
+
+def _build_cement_hint(parcels: ParcelsByMaterial, stage: ConstructionStage) -> str | None:
+    """Reminder, in a stage that uses cement, of what the other one still needs."""
+    if stage not in CEMENT_KEYS or not parcels.get(CEMENT_KEYS[stage]):
+        return None
+    others = [
+        f"{STAGE_LABELS[other]} ({_count_cement_bags(_ceil_clean(total_demand(rows) / CEMENT_BAG_KG))})"
+        for other, key in CEMENT_KEYS.items()
+        if other != stage and (rows := parcels.get(key))
+    ]
+    if not others:
+        return None
+    return (
+        f"Esta etapa não inclui o cimento de {' e '.join(others)}."
+        " Em “Todas” está o total para comprar de uma só vez."
+    )
+
+
 def _build_cement_note(parcels: ParcelsByMaterial) -> str | None:
     """Total for buying the cement of every stage at once: each stage rounds its own bags up."""
-    demands = [total_demand(parcels[key]) for key in ("masonry_cement", "plaster_cement") if parcels.get(key)]
+    demands = [total_demand(parcels[key]) for key in CEMENT_KEYS.values() if parcels.get(key)]
     if len(demands) < 2:
         return None
     by_stage = sum(_ceil_clean(kg / CEMENT_BAG_KG) for kg in demands)
     together = _ceil_clean(sum(demands) / CEMENT_BAG_KG)
-    need = f"{_fmt_int_pt(together)} {'saco' if together == 1 else 'sacos'} de {CEMENT_BAG_KG:.0f} kg"
-    note = f"Cimento da obra inteira (alvenaria + revestimento de base): {need}"
+    note = f"Cimento da obra inteira (alvenaria + revestimento de base): {_count_cement_bags(together)}"
     if together < by_stage:
         return (
             f"{note} se a compra for feita de uma só vez, {by_stage - together} a menos"
@@ -81,12 +106,30 @@ def _variants(parcels: ParcelsByMaterial, prefix: str) -> list[tuple]:
     return sorted(k for k in parcels if isinstance(k, tuple) and k[0] == prefix)
 
 
+def _only_stage(shopping_list: ShoppingListResponse, stage: ConstructionStage) -> ShoppingListResponse:
+    """The same list with a single stage; the whole-project cement note does not apply to it."""
+    view = shopping_list.model_copy(
+        update={
+            "stage": stage,
+            "categories": [g for g in shopping_list.categories if STAGE_BY_CATEGORY[g.category] == stage],
+            "items": [i for i in shopping_list.items if i.stage == stage],
+            "cement_note": None,
+        }
+    )
+    view.whatsapp_text = build_whatsapp_text(view)
+    return view
+
+
 def build_shopping_list(
     project: Project,
     rooms: Iterable[Room],
     loss_override_pct: float | None = None,
+    stage: ConstructionStage | None = None,
 ) -> ShoppingListResponse:
-    """Sum material demands across all rooms of a project and compute optimal packaging."""
+    """Sum material demands across all rooms of a project and compute optimal packaging.
+
+    `stage` keeps only the materials of one construction stage; quantities do not change.
+    """
     room_list = list(rooms)
     total_floor = 0.0
     total_wall = 0.0
@@ -281,4 +324,14 @@ def build_shopping_list(
         cement_note=_build_cement_note(parcels),
     )
     response.whatsapp_text = build_whatsapp_text(response)
-    return response
+    for group in categories:
+        group_stage = STAGE_BY_CATEGORY[group.category]
+        response.stages.append(
+            ShoppingListStage(
+                stage=group_stage,
+                item_count=len(group.items),
+                cement_hint=_build_cement_hint(parcels, group_stage),
+                whatsapp_text=_only_stage(response, group_stage).whatsapp_text,
+            )
+        )
+    return _only_stage(response, stage) if stage else response

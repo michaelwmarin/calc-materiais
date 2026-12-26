@@ -9,11 +9,12 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import CondPageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.models.project import Project
 from app.models.room import Room
 from app.schemas.calculation import ShoppingListResponse
+from app.services.aggregator import STAGE_LABELS
 from app.services.formatting import _fmt_datetime_brt, _fmt_num_pt, _fmt_qty_pt
 
 NORMATIVE_FOOTER_TEXT = (
@@ -53,6 +54,8 @@ def export_shopping_list_csv(project: Project, shopping_list: ShoppingListRespon
         writer.writerow(["Endereço / Município", _csv_text(project.address)])
     if shopping_list.loss_override_pct is not None:
         writer.writerow(["Perda global aplicada (%)", f"{_fmt_num_pt(shopping_list.loss_override_pct, 1)}%"])
+    if shopping_list.stage:
+        writer.writerow(["Etapa", STAGE_LABELS[shopping_list.stage]])
     writer.writerow([])
 
     writer.writerow(["Categoria", "Material", "Especificação", "Quantidade", "Unidade", "Embalagem sugerida"])
@@ -102,7 +105,8 @@ def export_shopping_list_pdf(
     rooms: list[Room],
     shopping_list: ShoppingListResponse,
 ) -> bytes:
-    """Render a technical A4 PDF report with technical header, room summary, shopping list, and ABNT footer."""
+    """Render a technical A4 PDF report with technical header, room summary, one table per stage, and ABNT footer."""
+    stage_label = STAGE_LABELS[shopping_list.stage] if shopping_list.stage else None
     buf = io.BytesIO()
     doc = SimpleDocTemplate(
         buf,
@@ -111,7 +115,7 @@ def export_shopping_list_pdf(
         rightMargin=18 * mm,
         topMargin=18 * mm,
         bottomMargin=30 * mm,
-        title=f"CalcMateriais - {project.name}",
+        title=f"CalcMateriais - {project.name}" + (f" - {stage_label}" if stage_label else ""),
     )
 
     styles = getSampleStyleSheet()
@@ -140,6 +144,15 @@ def export_shopping_list_pdf(
         spaceBefore=10,
         spaceAfter=6,
     )
+    stage_style = ParagraphStyle(
+        "StageTitle",
+        parent=styles["Heading3"],
+        fontName="Helvetica-Bold",
+        fontSize=9.5,
+        textColor=colors.HexColor("#0F172A"),
+        spaceBefore=8,
+        spaceAfter=4,
+    )
     cell_style = ParagraphStyle(
         "TableCell",
         parent=styles["Normal"],
@@ -162,7 +175,9 @@ def export_shopping_list_pdf(
     story.append(Paragraph("CalcMateriais — Relatório de Quantitativo e Lista de Compras", title_style))
     story.append(
         Paragraph(
-            f"Módulo da suíte CalcObra • Emitido em {now_str}",
+            "Módulo da suíte CalcObra • "
+            + (f"Somente a etapa {stage_label} • " if stage_label else "")
+            + f"Emitido em {now_str}",
             subtitle_style,
         )
     )
@@ -200,6 +215,9 @@ def export_shopping_list_pdf(
             Paragraph("<b>Perda global aplicada:</b>", cell_style),
             Paragraph(f"{_fmt_num_pt(shopping_list.loss_override_pct, 1)}%", cell_style),
         ])
+
+    if stage_label:
+        tech_rows.append([Paragraph("<b>Etapa:</b>", cell_style), Paragraph(stage_label, cell_style)])
 
     tech_table = Table(tech_rows, colWidths=[45 * mm, 129 * mm])
     tech_table.setStyle(
@@ -251,26 +269,33 @@ def export_shopping_list_pdf(
     )
     story.append(room_table)
 
-    # Consolidated Shopping List
-    story.append(Paragraph("2. Lista de Compras Consolidada", section_style))
+    # Shopping list: one titled table per stage, in construction order
+    story.append(CondPageBreak(50 * mm))
+    story.append(Paragraph("2. Lista de Compras por Etapa", section_style))
     if not shopping_list.items:
-        story.append(Paragraph("Nenhum módulo de cálculo habilitado nesta obra.", cell_style))
-    else:
+        empty = (
+            f"Nenhum material da etapa {stage_label} nesta obra."
+            if stage_label
+            else "Nenhum módulo de cálculo habilitado nesta obra."
+        )
+        story.append(Paragraph(empty, cell_style))
+    for number, group in enumerate(shopping_list.categories, start=1):
+        # Never leaves a stage title alone at the bottom of a page
+        story.append(CondPageBreak(35 * mm))
+        story.append(Paragraph(f"2.{number} {xml_escape(group.category)}", stage_style))
         item_rows = [
             [
-                Paragraph("Categoria", header_cell_style),
                 Paragraph("Material", header_cell_style),
                 Paragraph("Especificação / Embalagem", header_cell_style),
                 Paragraph("Qtd.", header_cell_style),
                 Paragraph("Unid.", header_cell_style),
             ]
         ]
-        for item in shopping_list.items:
+        for item in group.items:
             spec_text = xml_escape(item.specification)
             if item.packaging_note:
                 spec_text = f"{spec_text} — <b>{xml_escape(item.packaging_note)}</b>"
             item_rows.append([
-                Paragraph(xml_escape(item.category), cell_style),
                 Paragraph(f"<b>{xml_escape(item.material)}</b>", cell_style),
                 Paragraph(spec_text, cell_style),
                 Paragraph(_fmt_qty_pt(item.quantity), cell_style),
@@ -278,7 +303,7 @@ def export_shopping_list_pdf(
             ])
         item_table = Table(
             item_rows,
-            colWidths=[30 * mm, 44 * mm, 64 * mm, 16 * mm, 20 * mm],
+            colWidths=[58 * mm, 76 * mm, 17 * mm, 23 * mm],
             repeatRows=1,
         )
         item_table.setStyle(
@@ -294,9 +319,9 @@ def export_shopping_list_pdf(
             ])
         )
         story.append(item_table)
-        if shopping_list.cement_note:
-            story.append(Spacer(1, 6))
-            story.append(Paragraph(xml_escape(shopping_list.cement_note), cell_style))
+    if shopping_list.cement_note:
+        story.append(Spacer(1, 6))
+        story.append(Paragraph(xml_escape(shopping_list.cement_note), cell_style))
 
     story.append(Spacer(1, 8))
     if project.notes:

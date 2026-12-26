@@ -310,6 +310,13 @@ export interface ShoppingListCategoryGroup {
   items: ShoppingListItem[];
 }
 
+export interface ShoppingListStage {
+  stage: ConstructionStage;
+  item_count: number;
+  cement_hint: string | null;
+  whatsapp_text: string | null;
+}
+
 export interface ShoppingListResponse {
   project_id: string;
   project_name: string;
@@ -319,6 +326,7 @@ export interface ShoppingListResponse {
   total_wall_area_m2: number;
   categories: ShoppingListCategoryGroup[];
   items: ShoppingListItem[];
+  stages: ShoppingListStage[];
   cement_note?: string | null;
   whatsapp_text?: string | null;
 }

@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e o item 5 estão concluídos**; os itens 6 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 e 6 estão concluídos**; os itens 7 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -19,11 +19,11 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 
 ## Fase 2 — Compras e entrega
 
-5. ✅ **Otimização de embalagens em todos os módulos.** *Concluído, aguardando deploy nesta VM.* Estende a lógica usada na tinta:
+5. ✅ **Otimização de embalagens em todos os módulos.** *Concluído, em produção (`954c850`).* Estende a lógica usada na tinta:
    - piso e parede em linhas separadas, em caixas fechadas, com m² por caixa e reserva técnica próprios;
    - cimento em sacos de 50 kg, argamassa colante em sacos de 20 kg e rejunte em embalagens de 5 kg e 1 kg;
    - nota com o total de cimento da obra inteira, para quem compra todas as etapas de uma vez.
-6. **Lista de compras por etapa.** Alvenaria → revestimento → impermeabilização → piso → pintura, e as demais etapas futuras. A impermeabilização chega com o item 11.
+6. ✅ **Lista de compras por etapa.** *Concluído, aguardando deploy nesta VM.* Filtro na tela, no WhatsApp, no PDF e no CSV, com o PDF em seções e a lista em cartões no celular. Alvenaria → revestimento → impermeabilização → piso → pintura, e as demais etapas futuras. A impermeabilização chega com o item 11.
 7. **Modo "loja de materiais" (Orçado × Comprado).** Tela enxuta para celular, com checklist, quantidade e preço pagos e o desvio em relação ao cálculo.
 8. **Personalização do PDF (white-label).** Logo e dados do responsável ou escritório no cabeçalho.
 

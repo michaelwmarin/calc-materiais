@@ -14,6 +14,7 @@ from app.models.project import Project
 from app.models.room import Room
 from app.models.user import User
 from app.schemas.calculation import (
+    ConstructionStage,
     MasonryConfig,
     PaintingConfig,
     PlasterConfig,
@@ -28,7 +29,7 @@ from app.schemas.project import (
     ProjectUpdate,
 )
 from app.schemas.room import RoomOut
-from app.services.aggregator import build_shopping_list
+from app.services.aggregator import STAGE_LABELS, build_shopping_list
 from app.services.calculator import calculate_room
 from app.services.exporter import export_shopping_list_csv, export_shopping_list_pdf
 
@@ -295,11 +296,24 @@ def duplicate_project(
 def get_shopping_list(
     project_id: str,
     loss_override_pct: float | None = Query(default=None, ge=0.0, le=50.0),
+    stage: ConstructionStage | None = Query(default=None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ShoppingListResponse:
     project = get_owned_project(db, project_id, current_user)
-    return build_shopping_list(project, project.rooms, loss_override_pct=loss_override_pct)
+    return build_shopping_list(project, project.rooms, loss_override_pct, stage)
+
+
+def _audit_export(
+    event: str, request: Request, user: User, project: Project, stage: ConstructionStage | None
+) -> None:
+    details = {"stage": stage} if stage else {}
+    audit(event, request, user=user.id, project=project.id, label=project.name, **details)
+
+
+def _export_filename(project: Project, stage: ConstructionStage | None, extension: str) -> str:
+    suffix = f"-{_slugify_filename(STAGE_LABELS[stage])}" if stage else ""
+    return f"calcmateriais-{_slugify_filename(project.name)}{suffix}.{extension}"
 
 
 @router.get("/{project_id}/export/csv")
@@ -307,14 +321,15 @@ def download_shopping_list_csv(
     project_id: str,
     request: Request,
     loss_override_pct: float | None = Query(default=None, ge=0.0, le=50.0),
+    stage: ConstructionStage | None = Query(default=None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:
     project = get_owned_project(db, project_id, current_user)
-    shopping_list = build_shopping_list(project, project.rooms, loss_override_pct=loss_override_pct)
+    shopping_list = build_shopping_list(project, project.rooms, loss_override_pct, stage)
     content = export_shopping_list_csv(project, shopping_list)
-    audit("export_csv", request, user=current_user.id, project=project.id, label=project.name)
-    filename = f"calcmateriais-{_slugify_filename(project.name)}.csv"
+    _audit_export("export_csv", request, current_user, project, stage)
+    filename = _export_filename(project, stage, "csv")
     return Response(
         content=content,
         media_type="text/csv; charset=utf-8",
@@ -327,14 +342,15 @@ def download_shopping_list_pdf(
     project_id: str,
     request: Request,
     loss_override_pct: float | None = Query(default=None, ge=0.0, le=50.0),
+    stage: ConstructionStage | None = Query(default=None),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> Response:
     project = get_owned_project(db, project_id, current_user)
-    shopping_list = build_shopping_list(project, project.rooms, loss_override_pct=loss_override_pct)
+    shopping_list = build_shopping_list(project, project.rooms, loss_override_pct, stage)
     content = export_shopping_list_pdf(project, list(project.rooms), shopping_list)
-    audit("export_pdf", request, user=current_user.id, project=project.id, label=project.name)
-    filename = f"calcmateriais-{_slugify_filename(project.name)}.pdf"
+    _audit_export("export_pdf", request, current_user, project, stage)
+    filename = _export_filename(project, stage, "pdf")
     return Response(
         content=content,
         media_type="application/pdf",

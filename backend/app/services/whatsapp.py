@@ -36,7 +36,9 @@ def build_whatsapp_text(shopping_list: ShoppingListResponse) -> str | None:
         return None
     lines = ["*Lista de materiais*", f"Obra: {_bold(shopping_list.project_name)}"]
     for group in shopping_list.categories:
-        lines += ["", _bold(group.category), *map(_item_line, group.items)]
+        # With a single stage, the title goes in the header instead of above the only group
+        lines += [f"Etapa: {_bold(group.category)}", ""] if shopping_list.stage else ["", _bold(group.category)]
+        lines += map(_item_line, group.items)
     if shopping_list.cement_note:
         lines += ["", shopping_list.cement_note]
     lines += ["", "Quantidades já com a margem de perda."]

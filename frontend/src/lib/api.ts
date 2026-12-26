@@ -3,6 +3,7 @@ import type {
   AuditLogFilters,
   AuditLogPage,
   AuthResponse,
+  ConstructionStage,
   ProjectDetail,
   ProjectPayload,
   ProjectSummary,
@@ -216,11 +217,18 @@ export const api = {
         : "";
     return request<ShoppingListResponse>(`/api/projects/${projectId}/shopping-list${query}`);
   },
-  getExportUrl: (projectId: string, format: "csv" | "pdf", lossOverridePct?: number | null) => {
-    const query =
-      lossOverridePct !== null && lossOverridePct !== undefined
-        ? `?loss_override_pct=${encodeURIComponent(lossOverridePct)}`
-        : "";
-    return withBasePath(`/api/projects/${projectId}/export/${format}${query}`);
+  getExportUrl: (
+    projectId: string,
+    format: "csv" | "pdf",
+    lossOverridePct?: number | null,
+    stage?: ConstructionStage | null,
+  ) => {
+    const params = new URLSearchParams();
+    if (lossOverridePct !== null && lossOverridePct !== undefined) {
+      params.set("loss_override_pct", String(lossOverridePct));
+    }
+    if (stage) params.set("stage", stage);
+    const query = params.toString();
+    return withBasePath(`/api/projects/${projectId}/export/${format}${query && `?${query}`}`);
   },
 };

@@ -3,8 +3,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowsClockwise, CaretLeft, CaretRight, MagnifyingGlass } from "@phosphor-icons/react";
 import { api, ApiError } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
-import type { AuditEvent, AuditLogFilters, AuditLogPage, AuditStatus } from "@/types/domain";
+import { formatDateTime, STAGE_LABELS } from "@/lib/format";
+import type {
+  AuditEvent,
+  AuditLogFilters,
+  AuditLogPage,
+  AuditStatus,
+  ConstructionStage,
+} from "@/types/domain";
 
 const EVENT_LABELS: Record<string, string> = {
   login_succeeded: "Login",
@@ -54,6 +60,7 @@ const DETAIL_LABELS: Record<string, string> = {
   active: "ativo",
   rooms: "cômodos",
   source_project: "obra de origem",
+  stage: "etapa",
   template: "modelo",
   two_factor: "com 2FA",
 };
@@ -66,7 +73,8 @@ function describeDetails({ details }: AuditEvent): string {
   if (!details) return "";
   const { suppressed, suppressed_scope: scope, ...rest } = details;
   const parts = Object.entries(rest).map(([key, value]) => {
-    const text = typeof value === "boolean" ? (value ? "sim" : "não") : String(value);
+    let text = typeof value === "boolean" ? (value ? "sim" : "não") : String(value);
+    if (key === "stage") text = STAGE_LABELS[value as ConstructionStage] ?? text;
     return `${DETAIL_LABELS[key] ?? key}: ${text}`;
   });
   if (suppressed !== undefined) {

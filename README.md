@@ -211,10 +211,10 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 - **Obras-modelo:** reforma de banheiro, pintura de apartamento de 2 quartos e construção de muro de 20 m.
 - **Modelos de cômodo:** banheiro, quarto, cozinha, sala e área de serviço, que preenchem o formulário para revisão.
 - **Duplicar obra:** copia a obra e os cômodos, deixando ART/RRT e alvará em branco.
-- **Lista de compras:** soma todos os cômodos da obra por categoria, com ajuste global da margem de perda.
+- **Lista de compras:** soma todos os cômodos da obra, por etapa, com ajuste global da margem de perda. Pode mostrar só uma etapa e, no celular, aparece em cartões.
 - **Memória de cálculo:** cada linha da lista mostra a fórmula, a perda e o subtotal de cada cômodo.
-- **Resumo para WhatsApp:** botão que copia a lista em texto curto, com as embalagens.
-- **Relatórios:** PDF com responsável técnico, ART/RRT, alvará e endereço, e CSV pronto para o Excel em português.
+- **Resumo para WhatsApp:** botão que copia a lista em texto curto, com as embalagens, da obra inteira ou só da etapa escolhida.
+- **Relatórios:** PDF em seções por etapa, com responsável técnico, ART/RRT, alvará e endereço, e CSV pronto para o Excel em português. Os dois respeitam a etapa escolhida na tela.
 
 **Contas e administração**
 
@@ -522,7 +522,7 @@ Antes de enviar mudanças, execute todas as verificações: testes do backend e 
 
 O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
 
-O backend tem 207 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
+O backend tem 224 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend
