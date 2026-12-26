@@ -4,6 +4,22 @@ from typing import Any
 
 from app.services.stages import MODULE_LABELS
 
+# --- Openings of the templates ----------------------------------------------------------
+# The list takes the place of `openings_area_m2` and adds up to the same area. It turns no module on.
+
+
+def _door(width_m: float, label: str = "") -> dict[str, Any]:
+    return {"kind": "porta", "width_m": width_m, "height_m": 2.1, "quantity": 1, "label": label}
+
+
+def _window(width_m: float, height_m: float) -> dict[str, Any]:
+    return {"kind": "janela", "width_m": width_m, "height_m": height_m, "quantity": 1, "label": ""}
+
+
+def _openings(*openings: dict[str, Any]) -> dict[str, Any]:
+    return {"openings": list(openings), "openings_source": "LISTA"}
+
+
 PROJECT_TEMPLATES: dict[str, dict[str, Any]] = {
     "reforma-banheiro": {
         "slug": "reforma-banheiro",
@@ -20,6 +36,7 @@ PROJECT_TEMPLATES: dict[str, dict[str, Any]] = {
                 "length_m": 2.6,
                 "ceiling_height_m": 2.6,
                 "openings_area_m2": 2.1,
+                "extras_config": _openings(_door(0.8), _window(0.7, 0.6)),
                 "masonry_config": {"enabled": False},
                 "plaster_config": {
                     "enabled": True,
@@ -71,6 +88,7 @@ PROJECT_TEMPLATES: dict[str, dict[str, Any]] = {
                 "length_m": 5.2,
                 "ceiling_height_m": 2.7,
                 "openings_area_m2": 6.5,
+                "extras_config": _openings(_door(0.8), _door(0.8), _window(1.7, 1.0), _window(1.2, 1.2)),
                 "painting_config": {
                     "enabled": True,
                     "include_walls": True,
@@ -92,6 +110,7 @@ PROJECT_TEMPLATES: dict[str, dict[str, Any]] = {
                 "length_m": 3.8,
                 "ceiling_height_m": 2.7,
                 "openings_area_m2": 3.8,
+                "extras_config": _openings(_door(0.8), _window(1.4, 0.8), _window(1.0, 1.0)),
                 "painting_config": {
                     "enabled": True,
                     "include_walls": True,
@@ -113,6 +132,7 @@ PROJECT_TEMPLATES: dict[str, dict[str, Any]] = {
                 "length_m": 3.2,
                 "ceiling_height_m": 2.7,
                 "openings_area_m2": 3.2,
+                "extras_config": _openings(_door(0.8), _window(1.9, 0.8)),
                 "painting_config": {
                     "enabled": True,
                     "include_walls": True,
@@ -133,6 +153,7 @@ PROJECT_TEMPLATES: dict[str, dict[str, Any]] = {
                 "width_m": 1.1,
                 "length_m": 3.5,
                 "ceiling_height_m": 2.7,
+                # No list: no usual set of doors adds up to this area
                 "openings_area_m2": 4.8,
                 "painting_config": {
                     "enabled": True,
@@ -275,6 +296,7 @@ ROOM_TEMPLATES: dict[str, dict[str, Any]] = {
             "length_m": 2.5,
             "ceiling_height_m": 2.6,
             "openings_area_m2": 1.83,
+            "extras_config": _openings(_door(0.7), _window(0.6, 0.6)),
             "plaster_config": _base_coat(),
             "tiling_config": _tiles(walls=True),
             "painting_config": _paint(walls=False),
@@ -289,6 +311,7 @@ ROOM_TEMPLATES: dict[str, dict[str, Any]] = {
             "length_m": 3.0,
             "ceiling_height_m": 2.7,
             "openings_area_m2": 3.12,
+            "extras_config": _openings(_door(0.8), _window(1.2, 1.2)),
             "tiling_config": _tiles(walls=False),
             "painting_config": _paint(walls=True),
         },
@@ -302,6 +325,7 @@ ROOM_TEMPLATES: dict[str, dict[str, Any]] = {
             "length_m": 3.5,
             "ceiling_height_m": 2.7,
             "openings_area_m2": 2.88,
+            "extras_config": _openings(_door(0.8), _window(1.2, 1.0)),
             "plaster_config": _base_coat(),
             "tiling_config": _tiles(walls=True),
             "painting_config": _paint(walls=False),
@@ -318,6 +342,7 @@ ROOM_TEMPLATES: dict[str, dict[str, Any]] = {
             "length_m": 5.0,
             "ceiling_height_m": 2.7,
             "openings_area_m2": 6.18,
+            "extras_config": _openings(_door(0.9), _door(0.9, "Passagem"), _window(2.0, 1.2)),
             "tiling_config": _tiles(walls=False),
             "painting_config": _paint(walls=True),
         },
@@ -331,6 +356,7 @@ ROOM_TEMPLATES: dict[str, dict[str, Any]] = {
             "length_m": 2.2,
             "ceiling_height_m": 2.7,
             "openings_area_m2": 2.28,
+            "extras_config": _openings(_door(0.8), _window(1.0, 0.6)),
             "plaster_config": _base_coat(),
             "tiling_config": _tiles(walls=True),
             "painting_config": _paint(walls=False),

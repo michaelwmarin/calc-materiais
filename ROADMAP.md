@@ -49,7 +49,7 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 
 ### 3B — Elementos fora de `rooms`
 
-13. ✅ **Telhado e cobertura.** *Concluído no Lote 13, aguardando deploy nesta VM; sem migração.* Área real pela inclinação (%), com beiral e 1, 2 ou 4 águas, ou área inclinada direta. Telhas cerâmicas, de fibrocimento ou metálicas e termoacústicas, com cumeeira, parafusos, ripas, caibros, terças, calhas e rufos opcionais. Usa a tabela `project_elements`, e a etapa "Telhado e Cobertura" fica entre Alvenaria e Revestimento de Base. **Rollback:** vale o mesmo cuidado do item 11, descrito no `README.md`.
+13. ✅ **Telhado e cobertura.** *Concluído, em produção (`b0bd9db`), sem migração.* Área real pela inclinação (%), com beiral e 1, 2 ou 4 águas, ou área inclinada direta. Telhas cerâmicas, de fibrocimento ou metálicas e termoacústicas, com cumeeira, parafusos, ripas, caibros, terças, calhas e rufos opcionais. Usa a tabela `project_elements`, e a etapa "Telhado e Cobertura" fica entre Alvenaria e Revestimento de Base. **Rollback:** vale o mesmo cuidado do item 11, descrito no `README.md`.
 14. ✅ **Concreto básico.** *Concluído, em produção (`0ab0ac1`, `0007_project_elements`).* Sapatas, blocos, pilares, vigas (baldrame, vergas e contravergas), lajes, radier, lastro e calçadas, ou o volume direto, com quantidade de peças. O concreto é virado em obra (traços `1:2:3`, `1:2,5:3,5` e `1:3:4`, ou consumos próprios) ou usinado, em passos de 0,5 m³. Não calcula aço, armadura nem formas. A etapa "Concreto e Estrutura" fica antes de Alvenaria. **Rollback:** vale o mesmo cuidado do item 11, descrito no `README.md`.
 
 **Preparação no banco (Lote 12):** a migração `0007` cria a tabela `project_elements`, com o tipo do elemento e uma configuração em JSON. Os itens 13 (telhado) e 14 (concreto) a usam, cada um com o seu tipo.
@@ -68,6 +68,21 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 15. **Prévia esquemática 2D (SVG) por ambiente.** Planta simples, paredes, área bruta, vãos descontados e paginação reta × diagonal.
 16. **Comparativo de cenários.** Lado a lado: por exemplo, bloco cerâmico × bloco de concreto × drywall, ou tinta econômica × premium.
 17. **Histórico de revisões (snapshots).** Salva versões ao editar medidas e compara, por exemplo, a revisão 1 com a 2.
+
+**Ordem de execução:**
+
+| Lote | Conteúdo | Migração | Situação |
+| --- | --- | --- | --- |
+| 14 | Ajustes antes da prévia 2D, sem item novo (abaixo) | Não | Concluído, aguardando deploy |
+| 15 | Item 15: prévia 2D em SVG, na tela | Não | Planejado |
+| 16 | Item 16: comparativo de cenários, sem salvar | Não | Planejado |
+| 17 | Item 17: histórico de revisões | `0008` | Planejado |
+
+**No Lote 14:**
+
+- **Falha ao salvar um cômodo:** o formulário fechava e perdia o que foi digitado. Agora continua aberto, com todos os campos e a mensagem do erro, e não envia duas vezes com um clique duplo.
+- **Portas e janelas nos modelos prontos:** os cômodos e as obras-modelo já trazem a lista de vãos, com a mesma área descontada de antes. Ficam sem lista o muro, que não tem vãos, e o corredor da pintura de apartamento, cuja área não fecha com medidas usuais de porta.
+- **Prefixo de URL:** um middleware próprio substitui o `root_path` do FastAPI, que passou a emitir aviso de depreciação. As rotas respondem como antes, com o prefixo removido ou mantido pelo proxy. O `--root-path` do Uvicorn não serve: responde 404 quando o proxy mantém o prefixo.
 
 ## Fase 5 — Modo aberto
 

@@ -93,35 +93,32 @@ export default function ObraDetalhePage() {
     }
   }
 
+  /** A falha vai para o formulário do cômodo, que continua aberto. */
   async function handleSaveRoom(payload: RoomPayload) {
     setError(null);
-    try {
-      if (editingRoom) {
-        const updated = await api.updateRoom(projectId, editingRoom.id, payload);
-        setProject((prev) =>
-          prev
-            ? {
-                ...prev,
-                rooms: prev.rooms.map((r) => (r.id === updated.id ? updated : r)),
-              }
-            : prev,
-        );
-      } else {
-        const created = await api.createRoom(projectId, payload);
-        setProject((prev) =>
-          prev
-            ? {
-                ...prev,
-                room_count: prev.rooms.length + 1,
-                rooms: [...prev.rooms, created],
-              }
-            : prev,
-        );
-      }
-      setShoppingRefreshKey((k) => k + 1);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Erro ao salvar cômodo.");
+    if (editingRoom) {
+      const updated = await api.updateRoom(projectId, editingRoom.id, payload);
+      setProject((prev) =>
+        prev
+          ? {
+              ...prev,
+              rooms: prev.rooms.map((r) => (r.id === updated.id ? updated : r)),
+            }
+          : prev,
+      );
+    } else {
+      const created = await api.createRoom(projectId, payload);
+      setProject((prev) =>
+        prev
+          ? {
+              ...prev,
+              room_count: prev.rooms.length + 1,
+              rooms: [...prev.rooms, created],
+            }
+          : prev,
+      );
     }
+    setShoppingRefreshKey((k) => k + 1);
   }
 
   function handleDeleteRoom(room: RoomItem) {

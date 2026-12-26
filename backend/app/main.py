@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.api.routes import audit_logs, auth, branding, elements, health, projects, purchases, rooms, templates, users
 from app.api.routes import settings as settings_routes
@@ -14,6 +15,22 @@ from app.core.audit_store import audit_store
 from app.core.config import get_settings
 from app.core.middleware import install_security_middleware
 from app.core.redis import StoreUnavailableError
+
+
+class BasePathMiddleware:
+    """Tells the application its URL prefix, whether the proxy removes it from the path or keeps it.
+
+    Not the --root-path of Uvicorn: it adds the prefix to every path, and one that already has it becomes a 404.
+    """
+
+    def __init__(self, app: ASGIApp, base_path: str) -> None:
+        self.app = app
+        self.base_path = base_path
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] in ("http", "websocket"):
+            scope = {**scope, "root_path": self.base_path}
+        await self.app(scope, receive, send)
 
 
 def _store_unavailable(_: Request, __: Exception) -> JSONResponse:
@@ -37,7 +54,6 @@ def create_app() -> FastAPI:
         title="CalcMateriais API",
         version=cfg.app_version,
         description="API de cálculo de materiais de construção — Suíte CalcObra (MIT).",
-        root_path=cfg.normalized_base_path,
         docs_url="/api/docs" if docs else None,
         redoc_url="/api/redoc" if docs else None,
         lifespan=_lifespan,
@@ -52,6 +68,9 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
+    # The last one added is the first to run: the others already see the prefix
+    if cfg.normalized_base_path:
+        app.add_middleware(BasePathMiddleware, base_path=cfg.normalized_base_path)
 
     app.add_exception_handler(StoreUnavailableError, _store_unavailable)
 

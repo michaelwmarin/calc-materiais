@@ -21,7 +21,7 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **610 testes**, em SQLite na memória |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **642 testes**, em SQLite na memória |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
 
@@ -120,7 +120,7 @@ calc-materiais/
 │   │       ├── accounts.py              # Criação de contas pelo painel e pelo cadastro público
 │   │       ├── templates.py             # 3 obras-modelo e 5 modelos de cômodo
 │   │       └── email.py                 # Configuração e envio SMTP
-│   └── tests/                           # 21 arquivos de teste pytest
+│   └── tests/                           # 23 arquivos de teste pytest
 ├── frontend/src/
 │   ├── app/
 │   │   ├── page.tsx                     # Redireciona para /obras
@@ -226,7 +226,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Telhado** (`schemas/roof.py` e `services/roof.py`, com `element_type` `TELHADO`): um `system` por elemento (obrigatório; define os padrões de inclinação, perda e espaçamento das terças). A área é a projeção com beiral nos 4 lados × `sqrt(1 + (slope_pct / 100)²)`, ou `area_m2` já inclinada, até 20.000 m². `ridge_length_m` nulo usa a cumeeira sugerida; `wood_loss_pct` e `trim_loss_pct` nulos usam `loss_pct`, e a perda global substitui as três. As chapas são contadas pela área útil, sem a sobreposição, e somadas em chapas.
 * **Materiais do telhado**: `roof_demands()` gera as demandas e `roof_product()` diz como cada chave é comprada (unidade, barra ou medida); a lista e o cartão usam os dois. O `item_key` leva sistema, tamanho da chapa, modelo e largura útil da metálica, peça e comprimento da barra; coeficientes e perda, não. `ROOF_NOTE` segue o mesmo caminho do aviso estrutural, em `roof_note`.
 * **Tipo novo de elemento**: um código em `ElementType`, a configuração e o par de esquemas em `schemas/element.py`, o cálculo em `services/elements.py`, um formulário em `element-form/`, uma seção em `ElementsPanel.tsx` e a etapa. Não precisa de migração.
-* **Rollback e etapas novas**: `purchase_items.stage` é validado contra `ConstructionStage`. Uma versão que não conhece a etapa gravada responde 500 em `GET /purchases` daquela obra; o restante funciona. Isso vale para `RODAPES_SOLEIRAS` antes de `b026cc0`, para `IMPERMEABILIZACAO` antes de `45062ef`, para `FORRO_DRYWALL` antes de `9df4ee1`, para `CONCRETO` antes de `0ab0ac1` e para `TELHADO` antes do Lote 13. Com telhado salvo, `0ab0ac1` o ignora (404 ao editar ou excluir), mantém a linha, inclusive ao duplicar, e a remove com a obra. O procedimento está no `README.md`.
+* **Rollback e etapas novas**: `purchase_items.stage` é validado contra `ConstructionStage`. Uma versão que não conhece a etapa gravada responde 500 em `GET /purchases` daquela obra; o restante funciona. Isso vale para `RODAPES_SOLEIRAS` antes de `b026cc0`, para `IMPERMEABILIZACAO` antes de `45062ef`, para `FORRO_DRYWALL` antes de `9df4ee1`, para `CONCRETO` antes de `0ab0ac1` e para `TELHADO` antes de `b0bd9db`. Com telhado salvo, `0ab0ac1` o ignora (404 ao editar ou excluir), mantém a linha, inclusive ao duplicar, e a remove com a obra. O procedimento está no `README.md`.
 * **Módulo novo por cômodo**: vira um campo opcional de `ExtrasConfig` (`calculation.py`), sem migração. Com o campo ausente, os resultados devem ser os mesmos de antes.
 * **Rejunte e cimento**: `format_grout_packs()` divide o rejunte em sacos de 5 kg e 1 kg. O cimento é arredondado por etapa, e `cement_note` informa o total da obra na tela, no WhatsApp e no PDF; o CSV não traz a nota.
 * **Embalagens de tinta e selador**: latas de 18 L e galões de 3,6 L para o restante; 4 galões ou mais viram mais uma lata. O texto, com plural correto e sem termos zerados, vem de `format_paint_containers()` e é o mesmo na API (`paint_packaging`), na tela, no PDF e no CSV.
@@ -255,7 +255,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Auditoria** (`audit.py` e `audit_store.py`): `audit()` escreve no log e põe o evento numa fila em memória; uma thread grava na tabela com sessão própria, então uma falha do banco não afeta a requisição. Eventos provocáveis de fora têm teto de 20 por hora por origem (IPv4, `/64` ou conta) e 1.000 por dia no total; o excesso vira resumos em 1, 10, 100 etc. eventos descartados. A contagem usa o Redis, com memória como alternativa. A limpeza roda ao iniciar e a cada 6 horas. Um evento novo precisa de regra em `EVENT_RULES`, se for frequente, e de rótulo em `AuditLogPanel.tsx`.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **610 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **642 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis
@@ -290,6 +290,9 @@ docker compose exec nginx nginx -t
 
 ## 8. Roadmap / Pendências
 
+- **Em produção:** `b0bd9db` (Fase 3 concluída), banco em `0007_project_elements`, 12 tabelas no backup e 610 testes. **Lote 14** concluído e aguardando deploy, sem migração: o `RoomFormModal.tsx` mantém a janela e os dados quando o salvamento falha, e os modelos prontos trazem a lista de vãos.
+- **Fase 4, na ordem:** Lote 15 (prévia 2D em SVG, na tela), Lote 16 (comparativo de cenários, sem salvar) e Lote 17 (histórico de revisões, com a migração `0008`). Detalhes no `ROADMAP.md`.
+- **`BASE_PATH` no backend:** no Lote 14, o `BasePathMiddleware`, em `main.py`, substitui o `root_path` do `FastAPI(...)`, que emitia aviso de depreciação. Não trocar pelo `--root-path` do Uvicorn: ele acrescenta o prefixo ao caminho, e `/materiais/api/...` passa a responder 404 quando o proxy o mantém. O `test_base_path.py` cobre os dois casos.
 - Confirmar o e-mail no cadastro público antes de liberar a conta.
 - Permitir que o administrador remova o 2FA de um usuário pelo painel; hoje é preciso alterar o banco (ver `README.md`).
 - Criar scripts de backup e restauração, com retenção e verificação de integridade.

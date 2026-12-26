@@ -215,7 +215,7 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 - **Concreto básico, fora dos cômodos:** sapatas, blocos, pilares, vigas, lajes, radier e lastro pelas medidas, ou o volume direto. O concreto pode ser virado em obra, com traço editável, ou usinado. Não calcula aço, armadura nem formas. **É só uma estimativa de materiais e não substitui o projeto estrutural.**
 - **Telhado e cobertura, fora dos cômodos:** área pela projeção com beiral, inclinação e 1, 2 ou 4 águas, ou área inclinada direta. Telha cerâmica, de fibrocimento ondulada ou metálica (simples ou termoacústica), com cumeeira, parafusos, ripas, caibros, terças, calhas e rufos opcionais. Os consumos são referências editáveis. **Não inclui tesouras, apoios, pilares, vigas nem cálculo de flecha e vento, e não substitui o projeto estrutural ou de carpintaria.**
 - **Obras-modelo:** reforma de banheiro, pintura de apartamento de 2 quartos e construção de muro de 20 m.
-- **Modelos de cômodo:** banheiro, quarto, cozinha, sala e área de serviço, que preenchem o formulário para revisão.
+- **Modelos de cômodo:** banheiro, quarto, cozinha, sala e área de serviço, que preenchem o formulário para revisão, já com as portas e janelas.
 - **Duplicar obra:** copia a obra, os cômodos e os elementos fora deles, deixando ART/RRT e alvará em branco.
 - **Lista de compras:** soma todos os cômodos e elementos da obra, por etapa, com ajuste global da margem de perda. Pode mostrar só uma etapa e, no celular, aparece em cartões.
 - **Memória de cálculo:** cada linha da lista mostra a fórmula, a perda e o subtotal de cada cômodo ou elemento.
@@ -547,7 +547,7 @@ Antes de enviar mudanças, execute todas as verificações: testes e lint (`ruff
 
 O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
 
-O backend tem 610 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
+O backend tem 642 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type SetStateAction } from "react";
 import { Modal } from "@/components/Modal";
 import {
   cleanExtras,
@@ -32,7 +32,7 @@ import { PlasterFields } from "@/components/room-form/PlasterFields";
 import { TemplatePicker } from "@/components/room-form/TemplatePicker";
 import { TilingFields } from "@/components/room-form/TilingFields";
 import { WaterproofingFields } from "@/components/room-form/WaterproofingFields";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import type {
   MasonryConfig,
   PaintingConfig,
@@ -47,6 +47,7 @@ interface RoomFormModalProps {
   open: boolean;
   initialRoom?: RoomItem | null;
   onClose: () => void;
+  /** Uma falha ao salvar fica no formulário, aberto e com o que foi digitado. */
   onSubmit: (payload: RoomPayload) => Promise<void>;
 }
 
@@ -58,6 +59,9 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
   const [painting, setPainting] = useState<PaintingConfig>(DEFAULT_PAINTING);
   const [extras, setExtras] = useState<FormExtras>(DEFAULT_EXTRAS);
   const [submitting, setSubmitting] = useState(false);
+  // Vale na hora: o estado só muda no próximo render, e um clique duplo enviaria duas vezes
+  const sending = useRef(false);
+  const [error, setError] = useState<string | null>(null);
   const [templates, setTemplates] = useState<RoomTemplate[]>([]);
   const [template, setTemplate] = useState<RoomTemplate>();
 
@@ -72,6 +76,7 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
 
   useEffect(() => {
     if (!open) return;
+    setError(null);
     setTemplate(undefined);
     if (initialRoom) {
       fillForm(initialRoom);
@@ -129,8 +134,10 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     const { name, surfaceType, widthM, lengthM, heightM, openingsM2 } = geometry;
-    if (!name.trim()) return;
+    if (sending.current || !name.trim()) return;
+    sending.current = true;
     setSubmitting(true);
+    setError(null);
     try {
       await onSubmit({
         name: name.trim(),
@@ -145,10 +152,18 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
         painting_config: painting,
         extras_config: cleanExtras(extras),
       });
-    } finally {
-      setSubmitting(false);
       onClose();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Erro ao salvar cômodo. Tente de novo.");
+    } finally {
+      sending.current = false;
+      setSubmitting(false);
     }
+  }
+
+  /** Fechar durante o envio esconderia uma falha, junto com o que foi digitado. */
+  function handleClose() {
+    if (!sending.current) onClose();
   }
 
   return (
@@ -156,7 +171,7 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
       open={open}
       title={initialRoom ? `Editar ${initialRoom.name}` : "Novo cômodo ou superfície"}
       subtitle="Informe as dimensões e ative os módulos de cálculo desejados."
-      onClose={onClose}
+      onClose={handleClose}
       maxWidthClass="max-w-3xl"
     >
       <form onSubmit={handleSubmit} className="space-y-6">
@@ -192,11 +207,20 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
           surfaceType={geometry.surfaceType}
         />
 
+        {error && (
+          <p
+            role="alert"
+            className="rounded-md border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]"
+          >
+            {error}
+          </p>
+        )}
         <div className="flex justify-end gap-2 pt-2">
           <button
             type="button"
-            onClick={onClose}
-            className="rounded-md border border-[#CBD5E1] px-4 py-2 text-sm font-medium text-[#475569] hover:bg-[#F1F5F9] cursor-pointer"
+            onClick={handleClose}
+            disabled={submitting}
+            className="rounded-md border border-[#CBD5E1] px-4 py-2 text-sm font-medium text-[#475569] hover:bg-[#F1F5F9] disabled:opacity-60 cursor-pointer"
           >
             Cancelar
           </button>
