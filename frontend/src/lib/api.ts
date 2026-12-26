@@ -5,6 +5,8 @@ import type {
   AuthResponse,
   Branding,
   BrandingPayload,
+  ComparisonPayload,
+  ComparisonResponse,
   ConstructionStage,
   ElementItem,
   ElementPayload,
@@ -237,6 +239,13 @@ export const api = {
   deleteRoom: (projectId: string, roomId: string) =>
     request<void>(`/api/projects/${projectId}/rooms/${roomId}`, {
       method: "DELETE",
+    }),
+
+  /** Só calcula: nada é salvo. */
+  compareScenarios: (projectId: string, payload: ComparisonPayload) =>
+    request<ComparisonResponse>(`/api/projects/${projectId}/compare`, {
+      method: "POST",
+      body: JSON.stringify(payload),
     }),
 
   // Elementos fora dos cômodos

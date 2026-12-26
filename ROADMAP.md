@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11 e 13 a 15 estão concluídos** (o 15 aguarda deploy), e o item 12 está concluído em parte (forro). Com isso, o escopo principal da Fase 3 está fechado; os itens 16 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11 e 13 a 16 estão concluídos** (o 16 aguarda deploy), e o item 12 está concluído em parte (forro). Com isso, o escopo principal da Fase 3 está fechado; os itens 17 e 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -65,8 +65,8 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 
 ## Fase 4 — Visualização e versões
 
-15. **Prévia esquemática 2D (SVG) por ambiente.** Planta simples, paredes, área bruta, vãos descontados e paginação reta × diagonal. *(concluído, aguardando deploy)*
-16. **Comparativo de cenários.** Lado a lado: por exemplo, bloco cerâmico × bloco de concreto × drywall, ou tinta econômica × premium.
+15. **Prévia esquemática 2D (SVG) por ambiente.** Planta simples, paredes, área bruta, vãos descontados e paginação reta × diagonal. *(concluído, em produção: `7f233ff`)*
+16. **Comparativo de cenários.** Lado a lado: por exemplo, bloco cerâmico × bloco de concreto, ou tinta econômica × premium. A parede de drywall entra na comparação quando tiver cálculo (item 12). *(concluído, aguardando deploy)*
 17. **Histórico de revisões (snapshots).** Salva versões ao editar medidas e compara, por exemplo, a revisão 1 com a 2.
 
 **Ordem de execução:**
@@ -74,8 +74,8 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 | Lote | Conteúdo | Migração | Situação |
 | --- | --- | --- | --- |
 | 14 | Ajustes antes da prévia 2D, sem item novo (abaixo) | Não | Em produção (`cd990b2`, `FastAPIDeprecationWarning` zerado) |
-| 15 | Item 15: prévia 2D em SVG, na tela (abaixo) | Não | Concluído, aguardando deploy |
-| 16 | Item 16: comparativo de cenários, sem salvar | Não | Planejado |
+| 15 | Item 15: prévia 2D em SVG, na tela (abaixo) | Não | Em produção (`7f233ff`) |
+| 16 | Item 16: comparativo de cenários, sem salvar (abaixo) | Não | Concluído, aguardando deploy |
 | 17 | Item 17: histórico de revisões | `0008` | Planejado |
 
 **No Lote 14:**
@@ -92,6 +92,15 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 - **Limites:** a prévia não entra no PDF, e a paginação do piso é só uma textura, sem o tamanho real da peça.
 
 > A prévia é um desenho esquemático, sem escala. **Ela não substitui o projeto arquitetônico.**
+
+**No Lote 16:**
+
+- **Onde fica:** em uma página própria, aberta por "Comparar cenários", no cabeçalho da obra, ou por "Comparar", no cartão do cômodo. As quatro abas da obra continuam iguais.
+- **O que compara:** dois cenários de um mesmo cômodo, com medidas que podem ser ajustadas ali. Há atalhos para blocos, pintura e paginação do piso, e um modo personalizado com todos os módulos do cômodo. Os valores dos atalhos são referências editáveis.
+- **Preços:** opcionais, digitados na hora e somados só no navegador. O total considera apenas os itens com preço nos dois cenários e informa quantos são.
+- **Nada é salvo:** nem cenários nem preços vão para o banco, e o Modo loja não muda.
+- **Preparação para os próximos itens:** o cálculo de um cômodo sem banco serve ao item 18, e a tabela lado a lado, ao item 17.
+- **Limite:** paredes de drywall seguem pendentes e não entram na comparação.
 
 ## Fase 5 — Modo aberto
 

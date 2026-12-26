@@ -9,6 +9,7 @@ import {
   Cube,
   PencilSimple,
   Plus,
+  Scales,
   ShoppingCartSimple,
   Storefront,
   Trash,
@@ -215,6 +216,15 @@ export default function ObraDetalhePage() {
                     <PencilSimple size={16} />
                     Dados e Cabeçalho
                   </button>
+                  {project.rooms.length > 0 && (
+                    <Link
+                      href={`/obras/${projectId}/comparar`}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 text-sm font-medium text-[#0F172A] hover:bg-[#F1F5F9] whitespace-nowrap"
+                    >
+                      <Scales size={16} />
+                      Comparar cenários
+                    </Link>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -348,6 +358,14 @@ export default function ObraDetalhePage() {
                               <PencilSimple size={14} />
                               Editar
                             </button>
+                            <Link
+                              href={`/obras/${projectId}/comparar?comodo=${room.id}`}
+                              className="inline-flex items-center gap-1 rounded-md border border-[#CBD5E1] px-2.5 py-1 text-xs font-medium text-[#0F172A] hover:bg-[#F1F5F9]"
+                              aria-label={`Comparar cenários de ${room.name}`}
+                            >
+                              <Scales size={14} />
+                              Comparar
+                            </Link>
                             <button
                               type="button"
                               onClick={() => handleDeleteRoom(room)}

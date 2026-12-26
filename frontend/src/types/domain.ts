@@ -809,3 +809,55 @@ export interface PurchaseEntryPayload {
   supplier: string | null;
   note: string | null;
 }
+
+/** Dois cenários de um cômodo, calculados sem salvar nada. */
+export interface ComparisonPayload {
+  a: RoomPayload;
+  b: RoomPayload;
+  loss_override_pct: number | null;
+}
+
+/** O que recebe preço na loja: sacos, caixas ou, na tinta, latas e galões. */
+export interface PurchaseUnit {
+  unit: string;
+  quantity: number;
+}
+
+export interface ComparedItem {
+  item_key: string;
+  material: string;
+  specification: string;
+  quantity: number;
+  unit: string;
+  quantity_text: string;
+  packaging_note: string | null;
+  packages: PurchaseUnit[];
+  formula: string;
+  rounding: string;
+}
+
+export interface ComparisonRow {
+  key: string;
+  stage: ConstructionStage;
+  /** Um só preço vale para os dois lados. */
+  same_product: boolean;
+  a: ComparedItem | null;
+  b: ComparedItem | null;
+  difference: number | null;
+  difference_pct: number | null;
+}
+
+export interface ScenarioSummary {
+  floor_area_m2: number;
+  wall_area_m2: number;
+  item_count: number;
+  cement_note: string | null;
+}
+
+export interface ComparisonResponse {
+  a: ScenarioSummary;
+  b: ScenarioSummary;
+  loss_override_pct: number | null;
+  stages: { stage: ConstructionStage; label: string; items_a: number; items_b: number; changed: number }[];
+  rows: ComparisonRow[];
+}

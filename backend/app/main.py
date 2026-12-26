@@ -8,7 +8,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from app.api.routes import audit_logs, auth, branding, elements, health, projects, purchases, rooms, templates, users
+from app.api.routes import (
+    audit_logs,
+    auth,
+    branding,
+    comparisons,
+    elements,
+    health,
+    projects,
+    purchases,
+    rooms,
+    templates,
+    users,
+)
 from app.api.routes import settings as settings_routes
 from app.core.audit import configure_logging
 from app.core.audit_store import audit_store
@@ -85,6 +97,7 @@ def create_app() -> FastAPI:
     app.include_router(rooms.router)
     app.include_router(elements.router)
     app.include_router(purchases.router)
+    app.include_router(comparisons.router)
     return app
 
 
