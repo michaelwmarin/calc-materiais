@@ -8,7 +8,10 @@ import unicodedata
 from app.models.project import Project
 from app.models.room import Room
 from app.schemas.calculation import (
+    BoardSize,
+    BoardType,
     ConstructionStage,
+    PerimeterProfile,
     ShoppingListCategoryGroup,
     ShoppingListItem,
     ShoppingListResponse,
@@ -24,6 +27,7 @@ from app.services.calculator import (
     paint_containers_volume,
     split_paint_containers,
 )
+from app.services.drywall import BOARD_AREAS_M2
 from app.services.formatting import _fmt_int_pt, _fmt_measure_pt, _fmt_num_pt, _fmt_trimmed_pt
 from app.services.memory import (
     ParcelsByMaterial,
@@ -43,6 +47,13 @@ TILE_MATERIALS = {
     "FLOOR": "Revestimento de piso (cerâmica / porcelanato)",
     "WALL": "Revestimento de parede (cerâmica / porcelanato)",
 }
+
+BOARD_LABELS: dict[BoardType, str] = {
+    "ST": "ST (standard)", "RU": "RU (resistente à umidade)", "RF": "RF (resistente ao fogo)",
+}
+BOARD_SIZE_TEXTS: dict[BoardSize, str] = {"120x180": "1,20 × 1,80 m", "120x240": "1,20 × 2,40 m"}
+PERIMETER_LABELS: dict[PerimeterProfile, str] = {"TABICA": "Tabica", "CANTONEIRA": "Cantoneira"}
+DEMAND_LABELS = {"m²": "área estimada", "m": "comprimento estimado"}
 
 
 def _item_key(stage: ConstructionStage, key: Hashable) -> str:
@@ -64,6 +75,10 @@ def _key_part(part: object) -> str:
 
 def _count_boxes(count: int) -> str:
     return f"{_fmt_int_pt(count)} {'caixa' if count == 1 else 'caixas'}"
+
+
+def _describe_units(demand: float, count: int) -> str:
+    return f"{_fmt_trimmed_pt(demand, 4)} → {_fmt_int_pt(count)} un, arredondado para cima no total da obra"
 
 
 def _count_cement_bags(bags: int) -> str:
@@ -193,14 +208,23 @@ def build_shopping_list(
             )
 
     def add_packages(
-        stage: ConstructionStage, key: Hashable, material: str, package: str, size: float, unit: str
+        stage: ConstructionStage,
+        key: Hashable,
+        material: str,
+        package: str,
+        size: float,
+        unit: str,
+        size_text: str | None = None,
     ) -> None:
-        """Material bought in closed packages of any size: `package` in the singular, such as `rolo`."""
+        """Material bought in closed packages of any size: `package` in the singular, such as `rolo`.
+
+        `size_text` replaces the size when it is read otherwise, as the two sides of a board.
+        """
         if rows := parcels.get(key):
             demand = total_demand(rows)
             count = _ceil_clean(demand / size)
-            size_text = f"{_fmt_trimmed_pt(size, 2)} {unit}"
-            estimate = "área estimada" if unit == "m²" else "consumo estimado"
+            size_text = size_text or f"{_fmt_trimmed_pt(size, 2)} {unit}"
+            estimate = DEMAND_LABELS.get(unit, "consumo estimado")
             items.append(
                 ShoppingListItem(
                     item_key=_item_key(stage, key),
@@ -215,6 +239,24 @@ def build_shopping_list(
                     calculation=build_item_calculation(
                         rows, describe_packages(demand, unit, size, count, unit_text(package, count))
                     ),
+                )
+            )
+
+    def add_units(stage: ConstructionStage, key: Hashable, material: str, specification: str) -> None:
+        """Material counted one by one."""
+        if rows := parcels.get(key):
+            demand = total_demand(rows)
+            count = _ceil_clean(demand)
+            items.append(
+                ShoppingListItem(
+                    item_key=_item_key(stage, key),
+                    category=STAGE_LABELS[stage],
+                    stage=stage,
+                    material=material,
+                    specification=specification,
+                    quantity=float(count),
+                    unit="un",
+                    calculation=build_item_calculation(rows, _describe_units(demand, count)),
                 )
             )
 
@@ -255,11 +297,7 @@ def build_shopping_list(
                 specification="Assentamento com margem de quebra",
                 quantity=float(count),
                 unit="un",
-                calculation=build_item_calculation(
-                    parcels[key],
-                    f"{_fmt_trimmed_pt(blocks, 4)} → {_fmt_int_pt(count)} un,"
-                    " arredondado para cima no total da obra",
-                ),
+                calculation=build_item_calculation(parcels[key], _describe_units(blocks, count)),
             )
         )
     add_bags("ALVENARIA", "masonry_cement", "Cimento Portland (assentamento)", CEMENT_BAG_KG)
@@ -338,6 +376,27 @@ def build_shopping_list(
             )
         )
 
+    # Forro e Drywall
+    for key in _variants(parcels, "drywall_board"):
+        _, board, size = key
+        material = f"Chapa de drywall {BOARD_LABELS[board]}"
+        add_packages(
+            "FORRO_DRYWALL", key, material, "chapa", BOARD_AREAS_M2[size], "m²", BOARD_SIZE_TEXTS[size]
+        )
+    for key in _variants(parcels, "drywall_perimeter"):
+        material = f"{PERIMETER_LABELS[key[1]]} para forro de drywall"
+        add_packages("FORRO_DRYWALL", key, material, "barra", key[2], "m", f"{_fmt_measure_pt(key[2])} m")
+    for key in _variants(parcels, "drywall_f530"):
+        add_packages(
+            "FORRO_DRYWALL", key, "Canaleta F530", "barra", key[1], "m", f"{_fmt_measure_pt(key[1])} m"
+        )
+    add_units("FORRO_DRYWALL", "drywall_hanger", "Tirante com regulador F530", "Conjuntos, já com a perda")
+    add_units("FORRO_DRYWALL", "drywall_screw", "Parafuso GN25 (chapa no perfil)", "Unidades, já com a perda")
+    for key in _variants(parcels, "drywall_tape"):
+        add_packages("FORRO_DRYWALL", key, "Fita para juntas de drywall", "rolo", key[1], "m")
+    for key in _variants(parcels, "drywall_compound"):
+        add_packages("FORRO_DRYWALL", key, "Massa para juntas de drywall", "balde", key[1], "kg")
+
     # Rodapés, Soleiras e Peitoris
     def add_linear(key: tuple, material: str) -> None:
         """Material sold by the meter."""
@@ -392,24 +451,7 @@ def build_shopping_list(
             if key[1] == "METRO":
                 add_linear(key, f"{name} de {depth} de largura")
                 continue
-            demand = total_demand(parcels[key])
-            count = _ceil_clean(demand)
-            items.append(
-                ShoppingListItem(
-                    item_key=_item_key("RODAPES_SOLEIRAS", key),
-                    category=STAGE_LABELS["RODAPES_SOLEIRAS"],
-                    stage="RODAPES_SOLEIRAS",
-                    material=f"{name} de {_fmt_measure_pt(key[3])} m × {depth}",
-                    specification=detail,
-                    quantity=float(count),
-                    unit="un",
-                    calculation=build_item_calculation(
-                        parcels[key],
-                        f"{_fmt_trimmed_pt(demand, 4)} → {_fmt_int_pt(count)} un,"
-                        " arredondado para cima no total da obra",
-                    ),
-                )
-            )
+            add_units("RODAPES_SOLEIRAS", key, f"{name} de {_fmt_measure_pt(key[3])} m × {depth}", detail)
 
     # Pintura
     add_paint("sealer", "Selador / Fundo preparador")

@@ -212,6 +212,7 @@ def _shopping_quantities(monkeypatch: pytest.MonkeyPatch, noise) -> dict[str, fl
         ),
         finishes=None,
         waterproofing=None,
+        drywall_ceiling=None,
     )
     monkeypatch.setattr(aggregator, "calculate_stored_room", lambda *_: calc)
     room = Room(id="r", project_id="p", name="R", surface_type="AMBIENTE")

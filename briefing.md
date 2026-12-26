@@ -1,12 +1,12 @@
 # CalcMateriais — Briefing Técnico e Operacional
 
-> Atualizado em: 2026-12-23
+> Atualizado em: 2026-12-26
 >
 > Licença: MIT
 
 ## 1. Visão Geral
 
-**CalcMateriais** é uma plataforma web para estimar materiais de construção em seis etapas (alvenaria, revestimento de base, impermeabilização, pisos e azulejos, rodapés com soleiras e peitoris, e pintura), com consumos de referência **TCPO/SINAPI**, margens de perda ajustáveis, lista de compras consolidada por embalagem e exportação em PDF e CSV com referência às normas **ABNT NBR 15575** e **ABNT NBR 16280**. Administradores contam com um painel para gerenciar contas e configurar o SMTP. É um módulo da suíte **CalcObra** e opera sozinho (standalone) ou atrás do proxy reverso do Hub, em `/materiais`.
+**CalcMateriais** é uma plataforma web para estimar materiais de construção em sete etapas (alvenaria, revestimento de base, impermeabilização, pisos e azulejos, forro de drywall, rodapés com soleiras e peitoris, e pintura), com consumos de referência **TCPO/SINAPI**, margens de perda ajustáveis, lista de compras consolidada por embalagem e exportação em PDF e CSV com referência às normas **ABNT NBR 15575** e **ABNT NBR 16280**. Administradores contam com um painel para gerenciar contas e configurar o SMTP. É um módulo da suíte **CalcObra** e opera sozinho (standalone) ou atrás do proxy reverso do Hub, em `/materiais`.
 
 O repositório está configurado com licença MIT. Identificadores de exemplo e configurações distribuídas são sanitizados. O briefing não registra segredos, credenciais, domínios internos ou dados pessoais.
 
@@ -21,7 +21,7 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **438 testes**, em SQLite na memória |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **484 testes**, em SQLite na memória |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
 
@@ -99,6 +99,7 @@ calc-materiais/
 │   │       ├── calculator.py            # Motor de cálculo e embalagens de tinta
 │   │       ├── finishes.py              # Lista de vãos, rodapés, soleiras e peitoris
 │   │       ├── waterproofing.py         # Impermeabilização: áreas, sistemas e proteção mecânica
+│   │       ├── drywall.py               # Forro de drywall: chapas, estrutura, contorno e juntas
 │   │       ├── mortar.py                # Traços e camadas de argamassa, comuns aos módulos
 │   │       ├── rounding.py              # _ceil_clean() e demais arredondamentos
 │   │       ├── aggregator.py            # Lista de compras consolidada por categoria
@@ -114,7 +115,7 @@ calc-materiais/
 │   │       ├── accounts.py              # Criação de contas pelo painel e pelo cadastro público
 │   │       ├── templates.py             # 3 obras-modelo e 5 modelos de cômodo
 │   │       └── email.py                 # Configuração e envio SMTP
-│   └── tests/                           # 18 arquivos de teste pytest
+│   └── tests/                           # 19 arquivos de teste pytest
 ├── frontend/src/
 │   ├── app/
 │   │   ├── page.tsx                     # Redireciona para /obras
@@ -139,6 +140,7 @@ calc-materiais/
 │   │   ├── room-form/                   # Partes do formulário: medidas, vãos, modelos, um arquivo por módulo e padrões
 │   │   ├── FinishesSummary.tsx          # Rodapés, soleiras e peitoris no cartão do cômodo
 │   │   ├── WaterproofingSummary.tsx     # Impermeabilização no cartão do cômodo
+│   │   ├── DrywallCeilingSummary.tsx    # Forro de drywall no cartão do cômodo
 │   │   └── ProjectFormModal.tsx, Modal.tsx
 │   ├── lib/api.ts                       # Wrapper fetch e endereços de exportação
 │   ├── lib/basePath.ts                  # withBasePath() para o prefixo de URL
@@ -188,7 +190,7 @@ Atrás do Hub, os endereços externos recebem também o prefixo `/materiais`.
 | `GET/PUT/DELETE /api/projects/{id}` | Dono ou admin | Gestão da obra. `403` para obra de outro usuário |
 | `GET/POST /api/projects/{id}/rooms` · `PUT/DELETE /api/projects/{id}/rooms/{room_id}` | Dono ou admin | Gestão de cômodos, com o cálculo na resposta |
 | `POST /api/projects/{id}/duplicate` | Dono ou admin | Copia a obra e os cômodos para quem pediu, sem ART/RRT e alvará |
-| `GET /api/projects/{id}/shopping-list` | Dono ou admin | Lista consolidada; aceita `loss_override_pct` (0 a 50) e `stage` (`ALVENARIA`, `REVESTIMENTO_BASE`, `PISOS_AZULEJOS` ou `PINTURA`; outro valor responde `422`) |
+| `GET /api/projects/{id}/shopping-list` | Dono ou admin | Lista consolidada; aceita `loss_override_pct` (0 a 50) e `stage` (um código de `ConstructionStage`, como `ALVENARIA` ou `FORRO_DRYWALL`; outro valor responde `422`) |
 | `GET/PUT /api/account/branding` · `GET/PUT/DELETE /api/account/branding/logo` | Conta conectada | Identidade no PDF da própria conta. A logo vai como bytes crus no corpo, em `image/png` ou `image/jpeg`; `413` acima de 1 MB (1.000.000 de bytes), `415` para outro tipo e `422` para conteúdo inválido |
 | `GET /api/projects/{id}/purchases` · `POST .../purchases/start` · `POST .../purchases/refresh` | Dono ou admin | Resumo Orçado × Comprado, início das compras e atualização do orçado. `409` ao iniciar duas vezes ou alterar antes de iniciar |
 | `PATCH .../purchases/items/{item_key}` · `POST .../purchases/entries` · `PUT/DELETE .../purchases/entries/{id}` | Dono ou admin | Preço previsto e conclusão manual; compras parciais (`buy_remaining` compra o que falta). Toda alteração devolve o resumo |
@@ -207,7 +209,8 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Rodapés, soleiras e peitoris** (`finishes.py`): o rodapé é o perímetro menos as portas da lista ou, sem elas, menos `doors_width_m`; muro não tem rodapé. As barras são `_ceil_clean()` do total da obra em metros, já com perda, dividido pelo comprimento da barra. Soleiras usam as portas da lista ou, sem elas, a quantidade manual; peitoris usam só as janelas. Altura, comprimento da barra e medidas da peça entram no `item_key`.
 * **Impermeabilização** (`waterproofing.py`, em `extras_config.waterproofing`, nulo com o módulo desligado): um sistema por cômodo, e cada um guarda os próprios números. A área é piso + subida nas paredes (perímetro sem as portas, pela mesma `doors_to_skip()` do rodapé) + área extra; muro não calcula. Na manta, `overlap_pct` é separado de `loss_pct`: a perda global troca só a segunda. O primer usa a mesma área, sem a sobreposição, e a regra de latas e galões da tinta, com `package_quantity`.
 * **Proteção mecânica**: só sobre o piso, com cimento e areia próprios na etapa de Impermeabilização, separados do contrapiso. A tela avisa quando os dois estão ligados. A nota do cimento cita só as etapas que o usam, a partir de `cement_key` em `stages.py`.
-* **Rollback e etapas novas**: `purchase_items.stage` é validado contra `ConstructionStage`. Uma versão que não conhece a etapa gravada responde 500 em `GET /purchases` daquela obra; o restante funciona. Isso vale para `RODAPES_SOLEIRAS` antes de `b026cc0` e para `IMPERMEABILIZACAO` antes do Lote 10. O procedimento está no `README.md`.
+* **Forro de drywall** (`drywall.py`, em `extras_config.drywall_ceiling`, nulo com o módulo desligado): usa a área do teto e o perímetro inteiro, sem descontar vãos; muro não calcula. Uma só `loss_pct` (padrão de 10%) vale para todos os itens, e a perda global a substitui. `finishing` liga fita e massa. Tipo e tamanho da chapa, perfil do contorno, comprimento das barras, rolo e balde entram no `item_key`; coeficientes e perda, não. Tirantes e parafusos são comprados por unidade. Paredes, união F530, fixação na laje, parafuso metal-metal e isolamento não são calculados.
+* **Rollback e etapas novas**: `purchase_items.stage` é validado contra `ConstructionStage`. Uma versão que não conhece a etapa gravada responde 500 em `GET /purchases` daquela obra; o restante funciona. Isso vale para `RODAPES_SOLEIRAS` antes de `b026cc0` para `IMPERMEABILIZACAO` antes de `45062ef` e para `FORRO_DRYWALL` antes do Lote 11. O procedimento está no `README.md`.
 * **Módulo novo por cômodo**: vira um campo opcional de `ExtrasConfig` (`calculation.py`), sem migração. Com o campo ausente, os resultados devem ser os mesmos de antes.
 * **Rejunte e cimento**: `format_grout_packs()` divide o rejunte em sacos de 5 kg e 1 kg. O cimento é arredondado por etapa, e `cement_note` informa o total da obra na tela, no WhatsApp e no PDF; o CSV não traz a nota.
 * **Embalagens de tinta e selador**: latas de 18 L e galões de 3,6 L para o restante; 4 galões ou mais viram mais uma lata. O texto, com plural correto e sem termos zerados, vem de `format_paint_containers()` e é o mesmo na API (`paint_packaging`), na tela, no PDF e no CSV.
@@ -236,7 +239,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Auditoria** (`audit.py` e `audit_store.py`): `audit()` escreve no log e põe o evento numa fila em memória; uma thread grava na tabela com sessão própria, então uma falha do banco não afeta a requisição. Eventos provocáveis de fora têm teto de 20 por hora por origem (IPv4, `/64` ou conta) e 1.000 por dia no total; o excesso vira resumos em 1, 10, 100 etc. eventos descartados. A contagem usa o Redis, com memória como alternativa. A limpeza roda ao iniciar e a cada 6 horas. Um evento novo precisa de regra em `EVENT_RULES`, se for frequente, e de rótulo em `AuditLogPanel.tsx`.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **438 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **484 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis

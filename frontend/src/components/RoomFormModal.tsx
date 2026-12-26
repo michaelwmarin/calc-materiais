@@ -17,6 +17,7 @@ import {
   fillTiling,
   type FormExtras,
 } from "@/components/room-form/defaults";
+import { DrywallCeilingFields } from "@/components/room-form/DrywallCeilingFields";
 import { FinishesFields } from "@/components/room-form/FinishesFields";
 import {
   DEFAULT_GEOMETRY,
@@ -33,7 +34,6 @@ import { TilingFields } from "@/components/room-form/TilingFields";
 import { WaterproofingFields } from "@/components/room-form/WaterproofingFields";
 import { api } from "@/lib/api";
 import type {
-  FinishesConfig,
   MasonryConfig,
   PaintingConfig,
   PlasterConfig,
@@ -41,7 +41,6 @@ import type {
   RoomPayload,
   RoomTemplate,
   TilingConfig,
-  WaterproofingConfig,
 } from "@/types/domain";
 
 interface RoomFormModalProps {
@@ -111,18 +110,10 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
     setExtras((prev) => ({ ...prev, ...changes }));
   }
 
-  function setFinishes(action: SetStateAction<FinishesConfig>) {
-    setExtras((prev) => ({
-      ...prev,
-      finishes: typeof action === "function" ? action(prev.finishes) : action,
-    }));
-  }
-
-  function setWaterproofing(action: SetStateAction<WaterproofingConfig>) {
-    setExtras((prev) => ({
-      ...prev,
-      waterproofing: typeof action === "function" ? action(prev.waterproofing) : action,
-    }));
+  /** Altera um só dos módulos guardados nos extras. */
+  function extrasSetter<K extends "finishes" | "waterproofing" | "drywall_ceiling">(key: K) {
+    return (action: SetStateAction<FormExtras[K]>) =>
+      setExtras((prev) => ({ ...prev, [key]: typeof action === "function" ? action(prev[key]) : action }));
   }
 
   function handleTemplateChange(chosen: RoomTemplate | undefined) {
@@ -184,16 +175,21 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
         <PaintingFields config={painting} setConfig={setPainting} surfaceType={geometry.surfaceType} />
         <FinishesFields
           config={extras.finishes}
-          setConfig={setFinishes}
+          setConfig={extrasSetter("finishes")}
           openings={extras.openings}
           surfaceType={geometry.surfaceType}
         />
         <WaterproofingFields
           config={extras.waterproofing}
-          setConfig={setWaterproofing}
+          setConfig={extrasSetter("waterproofing")}
           openings={extras.openings}
           surfaceType={geometry.surfaceType}
           hasScreed={plaster.enabled && plaster.contrapiso.enabled}
+        />
+        <DrywallCeilingFields
+          config={extras.drywall_ceiling}
+          setConfig={extrasSetter("drywall_ceiling")}
+          surfaceType={geometry.surfaceType}
         />
 
         <div className="flex justify-end gap-2 pt-2">

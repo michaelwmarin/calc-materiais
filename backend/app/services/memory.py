@@ -14,6 +14,7 @@ from app.schemas.calculation import (
     CalculationParcel,
     CalculationPart,
     CalculationTerm,
+    ExtrasConfig,
     ItemCalculation,
     PaintingConfig,
     PiecesResult,
@@ -290,6 +291,30 @@ def add_room_parcels(parcels: ParcelsByMaterial, room: Room, calc: RoomCalculati
             cement, sand = _layer_term(layer, mix.cement_kg_per_m3, "kg"), _layer_term(layer, mix.sand_m3_per_m3, "m³")
             add("protection_cement", [cement], layer.loss_pct, layer.cement_kg, "kg")
             add("protection_sand", [sand], layer.loss_pct, layer.sand_m3, "m³")
+
+    if ceiling := calc.drywall_ceiling:
+        config = ExtrasConfig.model_validate(room.extras_config or {}).drywall_ceiling
+        assert config  # what the result was calculated from
+        loss = ceiling.loss_pct
+
+        def over_ceiling(per_m2: float, unit: str, detail: str | None = None) -> list[CalculationTerm]:
+            return [make_term("Teto", ceiling.ceiling_area_m2, per_m2, unit, detail)]
+
+        boards = ("drywall_board", ceiling.board_type, ceiling.board_size)
+        add(boards, over_ceiling(1.0, "m²", ""), loss, ceiling.boards_m2, "m²")
+        add(
+            ("drywall_perimeter", ceiling.perimeter_profile, ceiling.perimeter_bar_m),
+            [make_term("Perímetro", ceiling.perimeter_m, 1.0, "m", "", "linear")],
+            loss,
+            ceiling.perimeter_length_m,
+            "m",
+        )
+        add(("drywall_f530", ceiling.f530_bar_m), over_ceiling(config.f530_m_m2, "m"), loss, ceiling.f530_m, "m")
+        add("drywall_hanger", over_ceiling(config.hangers_un_m2, "un"), loss, ceiling.hangers, "un")
+        add("drywall_screw", over_ceiling(config.screws_un_m2, "un"), loss, ceiling.screws, "un")
+        add(("drywall_tape", config.tape_roll_m), over_ceiling(config.tape_m_m2, "m"), loss, ceiling.tape_m, "m")
+        compound = over_ceiling(config.compound_kg_m2, "kg")
+        add(("drywall_compound", config.compound_pail_kg), compound, loss, ceiling.compound_kg, "kg")
 
     if finishes := calc.finishes:
         if baseboard := finishes.baseboard:

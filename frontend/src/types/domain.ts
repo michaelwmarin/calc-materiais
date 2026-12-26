@@ -205,14 +205,39 @@ export interface WaterproofingConfig {
   };
 }
 
+export type BoardType = "ST" | "RU" | "RF";
+export type BoardSize = "120x180" | "120x240";
+export type PerimeterProfile = "TABICA" | "CANTONEIRA";
+
+export interface DrywallCeilingConfig {
+  enabled: boolean;
+  board_type: BoardType;
+  board_size: BoardSize;
+  perimeter_profile: PerimeterProfile;
+  perimeter_bar_m: number;
+  /** Uma só para todos os itens do forro. */
+  loss_pct: number;
+  f530_m_m2: number;
+  f530_bar_m: number;
+  hangers_un_m2: number;
+  screws_un_m2: number;
+  /** Fita e massa das juntas. */
+  finishing: boolean;
+  tape_m_m2: number;
+  tape_roll_m: number;
+  compound_kg_m2: number;
+  compound_pail_kg: number;
+}
+
 /** Coluna JSON comum aos módulos que não têm coluna própria. */
 export interface ExtrasConfig {
   openings: Opening[];
   /** De onde sai a área descontada das paredes; com a lista vazia, vale sempre a manual. */
   openings_source: "LISTA" | "MANUAL";
   finishes: FinishesConfig;
-  /** Ausente ou nulo com o módulo desligado. */
+  /** Os dois abaixo ficam ausentes ou nulos com o módulo desligado. */
   waterproofing?: WaterproofingConfig | null;
+  drywall_ceiling?: DrywallCeilingConfig | null;
 }
 
 export interface RoomGeometryResult {
@@ -353,6 +378,28 @@ export interface WaterproofingResult {
   protection: PlasterLayerResult | null;
 }
 
+/** Demandas já com a perda; as contagens valem para o cômodo isolado. */
+export interface DrywallCeilingResult {
+  board_type: BoardType;
+  board_size: BoardSize;
+  perimeter_profile: PerimeterProfile;
+  ceiling_area_m2: number;
+  perimeter_m: number;
+  loss_pct: number;
+  boards_m2: number;
+  boards_count: number;
+  perimeter_length_m: number;
+  perimeter_bar_m: number;
+  perimeter_bars_count: number;
+  f530_m: number;
+  f530_bar_m: number;
+  f530_bars_count: number;
+  hangers_count: number;
+  screws_count: number;
+  tape_m: number;
+  compound_kg: number;
+}
+
 export interface RoomCalculationSummary {
   geometry: RoomGeometryResult;
   masonry: MasonryResult | null;
@@ -361,6 +408,7 @@ export interface RoomCalculationSummary {
   painting: PaintingResult | null;
   finishes: FinishesResult | null;
   waterproofing: WaterproofingResult | null;
+  drywall_ceiling: DrywallCeilingResult | null;
 }
 
 export interface RoomPayload {

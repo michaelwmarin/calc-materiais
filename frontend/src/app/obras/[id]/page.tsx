@@ -14,6 +14,7 @@ import {
 } from "@phosphor-icons/react";
 import { AppShell } from "@/components/AppShell";
 import { useConfirm } from "@/components/ConfirmProvider";
+import { DrywallCeilingSummary } from "@/components/DrywallCeilingSummary";
 import { FinishesSummary } from "@/components/FinishesSummary";
 import { ProjectFormModal } from "@/components/ProjectFormModal";
 import { PurchasePanel } from "@/components/PurchasePanel";
@@ -297,8 +298,9 @@ export default function ObraDetalhePage() {
               ) : (
                 <div className="space-y-4">
                   {project.rooms.map((room) => {
-                    const { geometry, masonry, plaster, tiling, painting, finishes, waterproofing } =
-                      room.calculation;
+                    const { geometry, ...modules } = room.calculation;
+                    const { masonry, plaster, tiling, painting, finishes, waterproofing, drywall_ceiling } =
+                      modules;
                     const screed = plaster?.layers.find((l) => l.loss_pct !== plaster.loss_pct);
                     return (
                       <article
@@ -444,9 +446,11 @@ export default function ObraDetalhePage() {
 
                           {waterproofing && <WaterproofingSummary result={waterproofing} />}
 
+                          {drywall_ceiling && <DrywallCeilingSummary result={drywall_ceiling} />}
+
                           {finishes && <FinishesSummary finishes={finishes} />}
 
-                          {!masonry && !plaster && !tiling && !painting && !finishes && !waterproofing && (
+                          {Object.values(modules).every((result) => !result) && (
                             <p className="text-xs text-[#64748B]">
                               Nenhum módulo habilitado neste cômodo. Clique em Editar para ativar os
                               cálculos.

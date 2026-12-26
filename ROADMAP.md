@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11 estão concluídos**; os itens 12 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11 estão concluídos**, e o item 12 está concluído em parte (forro); os itens 13 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -33,10 +33,13 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 
 9. ✅ **Rodapés, soleiras e peitoris.** *Concluído, em produção (`b026cc0`).* Lista opcional de portas e janelas no cômodo, que pode substituir a área de vãos informada à mão. Rodapé pelo perímetro sem as portas, com perda, comprado por metro ou em barras calculadas pelo total da obra. Soleiras por porta e peitoris por janela, em peças ou metros.
 10. ✅ **Contrapiso e regularização.** *Concluído, em produção (`cfe8cd0`).* A camada de contrapiso de "Revestimento de Base" ganhou espessura média de regularização e perda própria, opcionais. Cimento e areia continuam somados aos do reboco na lista; a memória de cálculo mostra a parcela do contrapiso à parte e a água estimada, que não é item de compra. Sem os campos novos, os números são os mesmos de antes.
-11. ✅ **Impermeabilização de áreas molhadas.** *Concluído no Lote 10, aguardando deploy nesta VM; sem migração.* Um sistema por cômodo: argamassa polimérica, manta asfáltica com primer ou membrana acrílica, com consumos e embalagens editáveis. Calcula o piso, a subida nas paredes sem as portas e uma área extra, além da proteção mecânica opcional. Usa a coluna `rooms.extras_config`, e a etapa fica entre Revestimento de Base e Pisos e Azulejos. A tela de reforço não foi incluída. **Rollback:** uma versão anterior não abre o modo loja das obras com itens desta etapa no orçado; o que fazer antes está no `README.md`.
-12. **Forro e drywall.** Teto e perímetro: placas, guias, montantes, tabicas, tirantes, parafusos, massa e fita. Inclui a compra de perfis em barras de comprimento fechado.
+11. ✅ **Impermeabilização de áreas molhadas.** *Concluído, em produção (`45062ef`).* Um sistema por cômodo: argamassa polimérica, manta asfáltica com primer ou membrana acrílica, com consumos e embalagens editáveis. Calcula o piso, a subida nas paredes sem as portas e uma área extra, além da proteção mecânica opcional. Usa a coluna `rooms.extras_config`, sem migração, e a etapa fica entre Revestimento de Base e Pisos e Azulejos. A tela de reforço não foi incluída. **Rollback:** uma versão anterior não abre o modo loja das obras com itens desta etapa no orçado; o que fazer antes está no `README.md`.
+12. 🟡 **Forro e drywall.** *Parcial: forro concluído no Lote 11, aguardando deploy nesta VM; sem migração.*
+    - **Feito (forro):** estrutura F530 pela área do teto e pelo perímetro. Chapas ST, RU ou RF em dois tamanhos, tabica ou cantoneira, canaleta F530, tirante com regulador, parafuso GN25 e, opcionais, fita e massa para juntas. Consumos, perda, barras e embalagens são editáveis, e tudo é arredondado no total da obra. Usa `rooms.extras_config`, e a etapa "Forro e Drywall" fica entre Pisos e Azulejos e Rodapés.
+    - **Evolução futura:** paredes de drywall (guias e montantes) e acessórios que o forro ainda não calcula: união F530, bucha ou pino de fixação na laje, parafuso metal-metal e isolamento termoacústico (lã de vidro ou de rocha).
+    - **Rollback:** vale o mesmo cuidado do item 11, descrito no `README.md`.
 
-**Preparação no banco (Lote 9):** a migração `0006` cria em `rooms` uma única coluna JSON genérica, `extras_config`, vazia nos cômodos existentes. O item 11 (impermeabilização) já a usa, e o 12 (forro e drywall) pode usá-la, sem nova migração.
+**Preparação no banco (Lote 9):** a migração `0006` cria em `rooms` uma única coluna JSON genérica, `extras_config`, vazia nos cômodos existentes. Os itens 11 (impermeabilização) e 12 (forro de drywall) já a usam, sem nova migração.
 
 **No Lote 8B**, como preparação para os próximos módulos e sem mudar o banco:
 

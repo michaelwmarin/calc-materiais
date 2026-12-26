@@ -6,6 +6,7 @@ _COUNTED = {
     "barrica": "barricas",
     "caixa": "caixas",
     "barra": "barras",
+    "chapa": "chapas",
     "rolo": "rolos",
     "balde": "baldes",
     "lata": "latas",

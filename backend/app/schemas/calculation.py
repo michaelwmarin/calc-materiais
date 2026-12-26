@@ -24,7 +24,13 @@ SurfaceType = Literal["AMBIENTE", "MURO"]
 BaseType = Literal["area", "linear", "unit", "volume"]
 # Order, labels and modules of the stages: app/services/stages.py
 ConstructionStage = Literal[
-    "ALVENARIA", "REVESTIMENTO_BASE", "IMPERMEABILIZACAO", "PISOS_AZULEJOS", "RODAPES_SOLEIRAS", "PINTURA"
+    "ALVENARIA",
+    "REVESTIMENTO_BASE",
+    "IMPERMEABILIZACAO",
+    "PISOS_AZULEJOS",
+    "FORRO_DRYWALL",
+    "RODAPES_SOLEIRAS",
+    "PINTURA",
 ]
 
 
@@ -195,6 +201,33 @@ class WaterproofingConfig(BaseModel):
     protection: ProtectionConfig = Field(default_factory=ProtectionConfig)
 
 
+BoardType = Literal["ST", "RU", "RF"]
+BoardSize = Literal["120x180", "120x240"]  # cm
+PerimeterProfile = Literal["TABICA", "CANTONEIRA"]
+BarLength = Annotated[float, Field(ge=0.5, le=12.0)]
+PerSquareMeter = Annotated[float, Field(ge=0.1, le=20.0)]
+
+
+class DrywallCeilingConfig(BaseModel):
+    """Drywall ceiling on F530 profiles. The figures per m² vary with the manufacturer and the spacing."""
+
+    enabled: bool = False
+    board_type: BoardType = "ST"
+    board_size: BoardSize = "120x180"
+    perimeter_profile: PerimeterProfile = "TABICA"
+    perimeter_bar_m: BarLength = 3.0
+    loss_pct: LossPct = 10.0
+    f530_m_m2: PerSquareMeter = 1.7
+    f530_bar_m: BarLength = 3.0
+    hangers_un_m2: PerSquareMeter = 1.5  # sets of rod and regulator
+    screws_un_m2: float = Field(default=14.0, ge=1.0, le=100.0)  # GN25
+    finishing: bool = True  # tape and compound for the joints
+    tape_m_m2: PerSquareMeter = 1.5
+    tape_roll_m: float = Field(default=50.0, ge=5.0, le=500.0)
+    compound_kg_m2: float = Field(default=0.45, ge=0.05, le=5.0)
+    compound_pail_kg: float = Field(default=15.0, ge=0.5, le=50.0)
+
+
 class ExtrasConfig(BaseModel):
     """Contents of `rooms.extras_config`. A new module adds a field here, with a default that is off."""
 
@@ -203,6 +236,7 @@ class ExtrasConfig(BaseModel):
     openings_source: Literal["LISTA", "MANUAL"] = "LISTA"
     finishes: FinishesConfig = Field(default_factory=FinishesConfig)
     waterproofing: WaterproofingConfig | None = None
+    drywall_ceiling: DrywallCeilingConfig | None = None
 
 
 class RoomGeometryResult(BaseModel):
@@ -353,6 +387,31 @@ class WaterproofingResult(BaseModel):
     protection: PlasterLayerResult | None = None
 
 
+class DrywallCeilingResult(BaseModel):
+    """Demands with loss. The counts are rounded up for this room alone."""
+
+    board_type: BoardType
+    board_size: BoardSize
+    perimeter_profile: PerimeterProfile
+    ceiling_area_m2: float
+    perimeter_m: float
+    loss_pct: float
+    boards_m2: Rounded3
+    boards_count: int
+    perimeter_length_m: Rounded3
+    perimeter_bar_m: float
+    perimeter_bars_count: int
+    f530_m: Rounded3
+    f530_bar_m: float
+    f530_bars_count: int
+    hangers: Rounded3
+    hangers_count: int
+    screws: Rounded3
+    screws_count: int
+    tape_m: Rounded3  # 0 without the finishing, as the compound
+    compound_kg: Rounded3
+
+
 class RoomCalculationSummary(BaseModel):
     geometry: RoomGeometryResult
     masonry: MasonryResult | None = None
@@ -361,6 +420,7 @@ class RoomCalculationSummary(BaseModel):
     painting: PaintingResult | None = None
     finishes: FinishesResult | None = None
     waterproofing: WaterproofingResult | None = None
+    drywall_ceiling: DrywallCeilingResult | None = None
 
 
 class CalculationTerm(BaseModel):

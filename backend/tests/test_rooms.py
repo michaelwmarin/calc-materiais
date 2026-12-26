@@ -62,6 +62,12 @@ FULL: dict[str, Any] = {
             "acrylic": {"consumption_kg_m2": 1.5, "package_kg": 3.6, "loss_pct": 6.0},
             "protection": {"enabled": True, "thickness_mm": 25.0, "mix": "1:4", "loss_pct": 9.0},
         },
+        "drywall_ceiling": {
+            "enabled": True, "board_type": "RU", "board_size": "120x240", "perimeter_profile": "CANTONEIRA",
+            "perimeter_bar_m": 2.5, "loss_pct": 8.0, "f530_m_m2": 2.0, "f530_bar_m": 6.0, "hangers_un_m2": 2.0,
+            "screws_un_m2": 16.0, "finishing": False, "tape_m_m2": 1.6, "tape_roll_m": 150.0,
+            "compound_kg_m2": 0.5, "compound_pail_kg": 5.0,
+        },
     },
 }
 

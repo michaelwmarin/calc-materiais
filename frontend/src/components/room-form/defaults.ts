@@ -1,4 +1,5 @@
 import type {
+  DrywallCeilingConfig,
   ExtrasConfig,
   MasonryConfig,
   Opening,
@@ -67,9 +68,28 @@ export const DEFAULT_WATERPROOFING: WaterproofingConfig = {
   protection: { enabled: false, thickness_mm: 30, mix: "1:3", loss_pct: 10 },
 };
 
-/** Extras no formulário, onde a impermeabilização está sempre preenchida, ligada ou não. */
+export const DEFAULT_DRYWALL_CEILING: DrywallCeilingConfig = {
+  enabled: false,
+  board_type: "ST",
+  board_size: "120x180",
+  perimeter_profile: "TABICA",
+  perimeter_bar_m: 3,
+  loss_pct: 10,
+  f530_m_m2: 1.7,
+  f530_bar_m: 3,
+  hangers_un_m2: 1.5,
+  screws_un_m2: 14,
+  finishing: true,
+  tape_m_m2: 1.5,
+  tape_roll_m: 50,
+  compound_kg_m2: 0.45,
+  compound_pail_kg: 15,
+};
+
+/** Extras no formulário, onde impermeabilização e forro estão sempre preenchidos, ligados ou não. */
 export interface FormExtras extends ExtrasConfig {
   waterproofing: WaterproofingConfig;
+  drywall_ceiling: DrywallCeilingConfig;
 }
 
 export const DEFAULT_EXTRAS: FormExtras = {
@@ -89,6 +109,7 @@ export const DEFAULT_EXTRAS: FormExtras = {
     sill: { enabled: false, unit: "UN", side_m: 0.05, depth_cm: 15, loss_pct: 0 },
   },
   waterproofing: DEFAULT_WATERPROOFING,
+  drywall_ceiling: DEFAULT_DRYWALL_CEILING,
 };
 
 /** Limites da API para os campos de rodapé, soleira e peitoril. */
@@ -115,6 +136,20 @@ export const WATERPROOFING_LIMITS = {
   overlap_pct: { min: 0, max: 50 },
   primer_l_m2: { min: 0.05, max: 2 },
   thickness_mm: { min: 5, max: 150 },
+} as const;
+
+/** Limites da API para os campos do forro de drywall. */
+export const DRYWALL_LIMITS = {
+  perimeter_bar_m: { min: 0.5, max: 12 },
+  loss_pct: { min: 0, max: 50 },
+  f530_m_m2: { min: 0.1, max: 20 },
+  f530_bar_m: { min: 0.5, max: 12 },
+  hangers_un_m2: { min: 0.1, max: 20 },
+  screws_un_m2: { min: 1, max: 100 },
+  tape_m_m2: { min: 0.1, max: 20 },
+  tape_roll_m: { min: 5, max: 500 },
+  compound_kg_m2: { min: 0.05, max: 5 },
+  compound_pail_kg: { min: 0.5, max: 50 },
 } as const;
 
 export const MAX_OPENINGS = 30;
@@ -193,6 +228,7 @@ export function fillExtras(saved: ExtrasConfig | null): FormExtras {
       sheet: { ...waterproofing.sheet, ...proofing?.sheet },
       protection: { ...waterproofing.protection, ...proofing?.protection },
     },
+    drywall_ceiling: { ...DEFAULT_DRYWALL_CEILING, ...saved?.drywall_ceiling },
   };
 }
 
@@ -221,11 +257,14 @@ function cleanWaterproofing(config: WaterproofingConfig): WaterproofingConfig | 
   };
 }
 
-/** Sem vãos, acabamentos nem impermeabilização, a coluna continua vazia, como nos cômodos antigos. */
+/** Sem vãos e com os módulos desligados, a coluna continua vazia, como nos cômodos antigos. */
 export function cleanExtras(extras: FormExtras): ExtrasConfig | null {
   const { openings, finishes } = extras;
   const waterproofing = cleanWaterproofing(extras.waterproofing);
-  if (openings.length === 0 && !finishes.enabled && !waterproofing) return null;
+  const drywall_ceiling = extras.drywall_ceiling.enabled
+    ? cleanGroup(extras.drywall_ceiling, DEFAULT_DRYWALL_CEILING, DRYWALL_LIMITS)
+    : null;
+  if (openings.length === 0 && !finishes.enabled && !waterproofing && !drywall_ceiling) return null;
   const defaults = DEFAULT_EXTRAS.finishes;
   return {
     ...extras,
@@ -236,5 +275,6 @@ export function cleanExtras(extras: FormExtras): ExtrasConfig | null {
       sill: cleanGroup(finishes.sill, defaults.sill),
     },
     waterproofing,
+    drywall_ceiling,
   };
 }
