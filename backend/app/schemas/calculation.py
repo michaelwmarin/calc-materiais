@@ -1,6 +1,7 @@
 """Calculation configuration and result schemas for all 4 construction modules."""
 
 from typing import Annotated, Literal
+
 from pydantic import BaseModel, Field, PlainSerializer
 
 # Demands keep their full precision here, so that the shopping list adds up unrounded values; the API

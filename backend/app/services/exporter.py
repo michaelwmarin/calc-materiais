@@ -1,7 +1,7 @@
 """CSV and ReportLab PDF exporters for CalcMateriais shopping lists."""
 
 import csv
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 import io
 import logging
 from xml.sax.saxutils import escape as xml_escape
@@ -96,7 +96,7 @@ def _draw_footer(canvas, doc) -> None:
         textColor=colors.HexColor("#475569"),
     )
     para = Paragraph(NORMATIVE_FOOTER_TEXT, style)
-    w, h = para.wrap(page_w - 36 * mm, 20 * mm)
+    _, h = para.wrap(page_w - 36 * mm, 20 * mm)
     para.drawOn(canvas, 18 * mm, 22 * mm - h)
 
     canvas.setFont("Helvetica", 7.5)
@@ -164,7 +164,7 @@ def export_shopping_list_pdf(
     if branding and branding.logo_bytes:
         try:
             return _render_pdf(project, rooms, shopping_list, _branding_header(branding, with_logo=True))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - a logo never prevents the download
             logger.warning("Logo ignorada no PDF (%s): project=%s", type(exc).__name__, project.id)
     header = _branding_header(branding, with_logo=False) if branding else []
     return _render_pdf(project, rooms, shopping_list, header)
@@ -242,7 +242,7 @@ def _render_pdf(
     )
 
     story: list[Flowable] = [*header]
-    now_str = _fmt_datetime_brt(datetime.now(timezone.utc))
+    now_str = _fmt_datetime_brt(datetime.now(UTC))
     story.append(Paragraph("CalcMateriais — Relatório de Quantitativo e Lista de Compras", title_style))
     story.append(
         Paragraph(

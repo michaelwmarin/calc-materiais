@@ -1,16 +1,17 @@
 """Room / Surface (Cômodo/Superfície) ORM model."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 import uuid
-from sqlalchemy import DateTime, Float, ForeignKey, JSON, String
+
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class Room(Base):

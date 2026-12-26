@@ -1,6 +1,6 @@
 """Unit tests for locale-independent PT-BR formatting helpers."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfoNotFoundError
 
 import pytest
@@ -41,7 +41,7 @@ def test_fmt_qty_pt(value: float, expected: str) -> None:
 
 
 def test_fmt_datetime_brt_converts_from_utc() -> None:
-    assert _fmt_datetime_brt(datetime(2026, 1, 1, 2, 30, tzinfo=timezone.utc)) == "31/12/2025 23:30 BRT"
+    assert _fmt_datetime_brt(datetime(2026, 1, 1, 2, 30, tzinfo=UTC)) == "31/12/2025 23:30 BRT"
 
 
 def test_fmt_datetime_brt_falls_back_without_tzdata(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -49,4 +49,4 @@ def test_fmt_datetime_brt_falls_back_without_tzdata(monkeypatch: pytest.MonkeyPa
         raise ZoneInfoNotFoundError("no tzdata")
 
     monkeypatch.setattr(formatting, "ZoneInfo", _missing)
-    assert _fmt_datetime_brt(datetime(2026, 1, 1, 2, 30, tzinfo=timezone.utc)) == "31/12/2025 23:30 BRT"
+    assert _fmt_datetime_brt(datetime(2026, 1, 1, 2, 30, tzinfo=UTC)) == "31/12/2025 23:30 BRT"

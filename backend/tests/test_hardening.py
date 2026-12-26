@@ -3,10 +3,10 @@
 import logging
 from typing import Any
 
-import pyotp
-import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+import pyotp
+import pytest
 from sqlalchemy.orm import Session
 
 from app.core import rate_limit

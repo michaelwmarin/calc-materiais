@@ -1,12 +1,12 @@
 """Password hashing, JWT creation/verification, TOTP helpers, and token hashing."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 import hashlib
 import io
 import secrets
 import string
-import uuid
 from typing import Any
+import uuid
 
 import bcrypt
 import jwt
@@ -63,7 +63,7 @@ def create_jwt_token(
         if expires_minutes is not None
         else settings.access_token_expire_minutes
     )
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     exp = now + timedelta(minutes=ttl_minutes)
     jti = str(uuid.uuid4())
     payload: dict[str, Any] = {

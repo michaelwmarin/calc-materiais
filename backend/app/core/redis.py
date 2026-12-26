@@ -7,7 +7,7 @@ counters raise StoreUnavailableError: without them, passwords and codes could be
 import logging
 import threading
 import time
-from typing import Optional
+
 import redis
 
 from app.core.config import get_settings
@@ -32,7 +32,7 @@ class SessionStore:
         self._memory_revoked: dict[str, float] = {}
         self._memory_counters: dict[str, tuple[int, float]] = {}
         self._lock = threading.Lock()
-        self._client: Optional[redis.Redis] = None
+        self._client: redis.Redis | None = None
         if redis_url and redis_url.startswith("memory://"):
             return
         if redis_url:
@@ -142,7 +142,7 @@ class SessionStore:
             return False
 
 
-_store: Optional[SessionStore] = None
+_store: SessionStore | None = None
 
 
 def get_session_store() -> SessionStore:

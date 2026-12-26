@@ -1,6 +1,6 @@
 """Account creation and password changes shared by the API routes and the CLI."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
@@ -27,7 +27,7 @@ def set_user_password(db: Session, user: User, new_password: str) -> None:
     db.execute(
         update(PasswordResetToken)
         .where(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None))
-        .values(used_at=datetime.now(timezone.utc))
+        .values(used_at=datetime.now(UTC))
         .execution_options(synchronize_session=False)
     )
 

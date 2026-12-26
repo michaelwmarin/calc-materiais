@@ -1,7 +1,7 @@
 """API tests for public self-registration and its runtime flag."""
 
-import pytest
 from fastapi.testclient import TestClient
+import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 

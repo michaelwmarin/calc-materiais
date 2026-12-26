@@ -1,7 +1,7 @@
 """Unit tests for the isolated construction material calculation engine."""
 
-import pytest
 from pydantic import ValidationError
+import pytest
 
 from app.schemas.calculation import (
     MasonryConfig,

@@ -1,7 +1,7 @@
 """API integration tests covering health, auth/2FA, admin, projects, rooms, templates, CSV/PDF exports."""
 
-import pyotp
 from fastapi.testclient import TestClient
+import pyotp
 
 from app.models.user import User
 

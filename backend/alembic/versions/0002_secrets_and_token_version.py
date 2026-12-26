@@ -8,8 +8,7 @@ Revises: 0001_initial_schema
 Create Date: 2026-12-23
 """
 
-from collections.abc import Callable
-from typing import Sequence, Union
+from collections.abc import Callable, Sequence
 
 from alembic import op
 import sqlalchemy as sa
@@ -17,9 +16,9 @@ import sqlalchemy as sa
 from app.core.crypto import decrypt_secret, encrypt_secret, is_encrypted
 
 revision: str = "0002_secrets_token_version"
-down_revision: Union[str, None] = "0001_initial_schema"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = "0001_initial_schema"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 SMTP_SETTING_KEY = "smtp_config"
 

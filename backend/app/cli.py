@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+
 from sqlalchemy import select
 
 from app.core.audit_store import RETENTION_DAYS, purge_expired

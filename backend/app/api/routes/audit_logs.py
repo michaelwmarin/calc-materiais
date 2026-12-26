@@ -1,6 +1,6 @@
 """Audit log reading, for administrators."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -29,7 +29,7 @@ def list_audit_logs(
     q: Annotated[str | None, Query(max_length=80)] = None,
 ) -> AuditLogPage:
     """Newest first. `q` looks into the user, the IP address and the resource."""
-    filters = [AuditEvent.created_at >= datetime.now(timezone.utc) - timedelta(days=days)]
+    filters = [AuditEvent.created_at >= datetime.now(UTC) - timedelta(days=days)]
     if event_type:
         filters.append(AuditEvent.event_type == event_type)
     if status:

@@ -1,6 +1,6 @@
 """Audit events in the database: recording, failures, flood protection, retention and reading."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 import json
 import logging
 from pathlib import Path
@@ -44,7 +44,7 @@ def _record(event_type: str = "login_failed", source: str = "198.51.100.1", **fi
 
 def _add_event(db: Session, **fields) -> AuditEvent:
     values = {
-        "created_at": datetime.now(timezone.utc),
+        "created_at": datetime.now(UTC),
         "event_type": "logout",
         "status": "success",
         "ip_address": "198.51.100.1",
@@ -346,7 +346,7 @@ def test_purge_removes_only_expired_events_in_batches(
     db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(store_module, "PURGE_BATCH", 2)
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for days in (RETENTION_DAYS + 1, 100, 200, 300, 400, RETENTION_DAYS - 1, 0):
         _add_event(db_session, created_at=now - timedelta(days=days))
     factory = sessionmaker(bind=db_session.get_bind())
@@ -377,7 +377,7 @@ def test_filters_and_pages(
     client: TestClient, db_session: Session, admin_user: User, admin_headers: dict[str, str]
 ) -> None:
     _events(db_session)  # login of the fixture
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for number in range(5):
         _add_event(
             db_session,

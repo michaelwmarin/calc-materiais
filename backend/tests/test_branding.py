@@ -7,9 +7,9 @@ import struct
 from typing import Any
 import zlib
 
+from fastapi.testclient import TestClient
 from PIL import Image, PngImagePlugin
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 

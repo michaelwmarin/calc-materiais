@@ -24,8 +24,9 @@ for arg in "$@"; do
   esac
 done
 
-echo "==> 1/3 Backend: pytest..."
+echo "==> 1/3 Backend: ruff e pytest..."
 docker build --target test -t calc-materiais-backend:test ./backend
+docker run --rm --network none -v "$ROOT_DIR/backend:/app:ro" calc-materiais-backend:test ruff check --no-cache .
 docker run --rm --network none -v "$ROOT_DIR/backend:/app:ro" calc-materiais-backend:test
 
 echo "==> 2/3 Frontend: build, TypeScript e ESLint..."

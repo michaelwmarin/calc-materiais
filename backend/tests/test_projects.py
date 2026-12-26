@@ -3,8 +3,8 @@
 import re
 from typing import Any
 
-import pytest
 from fastapi.testclient import TestClient
+import pytest
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password

@@ -1,6 +1,6 @@
 """Purchases of a project (Obra): frozen budget and purchase entries. Every change returns the new summary."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
@@ -81,7 +81,7 @@ def _fill_entry(entry: PurchaseEntry, payload: PurchaseEntryIn) -> None:
     if payload.unit_price is not None:
         entry.total_paid = to_cents(entry.quantity * payload.unit_price)
     # Without a date, today in Brasília (UTC-3 all year round)
-    entry.purchased_on = payload.purchased_on or (datetime.now(timezone.utc) - timedelta(hours=3)).date()
+    entry.purchased_on = payload.purchased_on or (datetime.now(UTC) - timedelta(hours=3)).date()
     entry.supplier = payload.supplier or None
     entry.note = payload.note or None
 
@@ -167,7 +167,7 @@ def refresh_budget(
             item.packaging_note = None
         else:
             db.delete(item)
-    plan.budgeted_at = datetime.now(timezone.utc)
+    plan.budgeted_at = datetime.now(UTC)
     db.commit()
     audit(
         "purchase_plan_updated",

@@ -1,6 +1,6 @@
 """Purchases (Orçado × Comprado). Decimals travel as text in the responses, so nothing is lost in a float."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated, Literal, Self
 
@@ -56,7 +56,7 @@ class PurchaseEntryIn(BaseModel):
     @classmethod
     def _plausible_date(cls, value: date | None) -> date | None:
         # One day of slack: the client may be ahead of UTC
-        if value and not date(2000, 1, 1) <= value <= datetime.now(timezone.utc).date() + timedelta(days=1):
+        if value and not date(2000, 1, 1) <= value <= datetime.now(UTC).date() + timedelta(days=1):
             raise ValueError("A data da compra não pode estar no futuro.")
         return value
 

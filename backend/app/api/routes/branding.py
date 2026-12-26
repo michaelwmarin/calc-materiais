@@ -3,7 +3,7 @@
 There is no user id in the paths: each account only reaches its own brand.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
@@ -111,7 +111,7 @@ def upload_logo(
     branding = _get_for_update(db, current_user)
     branding.logo_bytes = content
     branding.logo_content_type = content_type
-    branding.logo_updated_at = datetime.now(timezone.utc)
+    branding.logo_updated_at = datetime.now(UTC)
     db.commit()
     audit("branding_logo_updated", request, user=current_user.id, format=content_type, size=len(content))
     return _serialize(branding)

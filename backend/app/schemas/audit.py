@@ -1,6 +1,6 @@
 """Audit log schemas (admin only)."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel
@@ -9,7 +9,7 @@ AuditStatus = Literal["success", "failure", "blocked"]
 
 
 def _as_utc(moment: datetime) -> datetime:
-    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)  # SQLite drops the zone
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)  # SQLite drops the zone
 
 
 class AuditEventOut(BaseModel):

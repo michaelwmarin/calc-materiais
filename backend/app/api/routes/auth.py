@@ -1,8 +1,9 @@
 """Authentication, 2FA (TOTP), password change, and SMTP password recovery routes."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 import logging
 import secrets
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -257,7 +258,7 @@ def logout(
 ) -> dict[str, str]:
     jti = str(payload.get("jti", ""))
     exp = int(payload.get("exp", 0))
-    now_ts = int(datetime.now(timezone.utc).timestamp())
+    now_ts = int(datetime.now(UTC).timestamp())
     if jti:
         get_session_store().revoke_jti(jti, max(60, exp - now_ts))
     clear_auth_cookie(response)
@@ -381,14 +382,14 @@ def _create_and_send_reset_link(db: Session, email: str) -> None:
         PasswordResetToken(
             user_id=user.id,
             token_hash=hash_reset_token(raw_token),
-            expires_at=datetime.now(timezone.utc) + timedelta(minutes=settings.reset_token_expire_minutes),
+            expires_at=datetime.now(UTC) + timedelta(minutes=settings.reset_token_expire_minutes),
         )
     )
     db.commit()
     base = f"{settings.public_app_url.rstrip('/')}{settings.normalized_base_path}"
     try:
         send_password_reset_email(db, user.email, f"{base}/redefinir-senha?token={raw_token}")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - the answer cannot reveal that the e-mail failed
         # Only the type: SMTP messages may carry addresses and server details
         logger.error("Falha ao enviar o e-mail de redefinição: %s", type(exc).__name__)
 
@@ -423,7 +424,7 @@ def reset_password(
 ) -> dict[str, str]:
     token_hash = hash_reset_token(payload.token.strip())
     reset_row = db.scalar(select(PasswordResetToken).where(PasswordResetToken.token_hash == token_hash))
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if not reset_row or reset_row.used_at is not None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -431,7 +432,7 @@ def reset_password(
         )
     expires_at = reset_row.expires_at
     if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=timezone.utc)
+        expires_at = expires_at.replace(tzinfo=UTC)
     if expires_at < now:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

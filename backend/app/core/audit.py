@@ -91,5 +91,5 @@ def audit(
                 details=fields,
             )
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - auditing never breaks the request
         logger.error("Auditoria não enfileirada (%s): event=%s", type(exc).__name__, event)

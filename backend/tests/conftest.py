@@ -1,9 +1,11 @@
 """Pytest fixtures with isolated SQLite DB and in-memory session revocation store."""
 
-import os
 from collections.abc import Generator
-import pytest
+import os
+
+import bcrypt
 from fastapi.testclient import TestClient
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -13,12 +15,24 @@ os.environ.setdefault("COOKIE_SECURE", "false")
 os.environ.setdefault("REDIS_URL", "memory://")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-at-least-32-bytes-long-123456")
 
+from app.core import security
 from app.core.audit_store import AuditStore, audit_store
 from app.core.database import Base, get_db
 from app.core.redis import reset_session_store
 from app.core.security import hash_password
 from app.main import create_app
 from app.models.user import User
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _cheap_password_hashes() -> Generator[None, None, None]:
+    """The production cost takes most of the time of the suite; it only changes while pytest runs."""
+    gensalt = bcrypt.gensalt
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(bcrypt, "gensalt", lambda rounds=12, prefix=b"2b": gensalt(4, prefix))
+        # Computed when the module is imported, still with the production cost
+        patch.setattr(security, "_DUMMY_HASH", security.hash_password("unused"))
+        yield
 
 
 @pytest.fixture()

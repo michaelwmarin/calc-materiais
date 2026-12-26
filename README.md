@@ -515,7 +515,7 @@ Nunca versione `.env`, chaves privadas, certificados ou backups. Se encontrar um
 
 ### Testes
 
-Antes de enviar mudanças, execute todas as verificações: testes do backend e build, tipos e lint do frontend. Só é preciso ter o Docker:
+Antes de enviar mudanças, execute todas as verificações: testes e lint (`ruff`) do backend e build, tipos e lint do frontend. Só é preciso ter o Docker:
 
 ```bash
 ./scripts/check.sh          # completo, com as imagens finais
@@ -524,7 +524,7 @@ Antes de enviar mudanças, execute todas as verificações: testes do backend e 
 
 O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
 
-O backend tem 305 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
+O backend tem 306 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend

@@ -6,7 +6,7 @@ that a slow or failing database never delays the request nor touches its transac
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 import logging
 import queue
 import re
@@ -102,7 +102,7 @@ class AuditRecord:
     resource_id: str | None = None
     resource_label: str | None = None
     details: dict[str, Any] = field(default_factory=dict)
-    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
 def clean_text(value: object) -> str:
@@ -133,7 +133,7 @@ def mask_email(email: str) -> str | None:
 
 def purge_expired(session_factory: Callable[[], Session], now: datetime | None = None) -> int:
     """Delete events past the retention, in batches so that the table is never locked for long."""
-    limit = (now or datetime.now(timezone.utc)) - timedelta(days=RETENTION_DAYS)
+    limit = (now or datetime.now(UTC)) - timedelta(days=RETENTION_DAYS)
     expired = select(AuditEvent.id).where(AuditEvent.created_at < limit).limit(PURGE_BATCH)
     removed = 0
     while True:
@@ -218,7 +218,7 @@ class AuditStore:
             admitted, extra = self._admit(record)
             if admitted:
                 self._write(record, extra)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - the writer thread has to survive any failure
             # Only the type: database messages carry the values of the row
             logger.error(
                 "Auditoria não gravada no banco (%s): event=%s", type(exc).__name__, record.event_type
@@ -283,7 +283,7 @@ class AuditStore:
             self._next_purge = time.monotonic() + PURGE_INTERVAL_SECONDS
             if removed:
                 logger.info("Auditoria: %s eventos com mais de %s dias removidos.", removed, RETENTION_DAYS)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - the writer thread has to survive any failure
             self._next_purge = time.monotonic() + PURGE_RETRY_SECONDS
             logger.error("Limpeza da auditoria não executada (%s).", type(exc).__name__)
 

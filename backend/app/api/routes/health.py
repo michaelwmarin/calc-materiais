@@ -18,7 +18,7 @@ def health_check(db: Session = Depends(get_db)) -> dict[str, str]:
     db_status = "ok"
     try:
         db.execute(text("SELECT 1"))
-    except Exception:
+    except Exception:  # noqa: BLE001 - any failure means that the database is unavailable
         db_status = "degraded"
 
     redis_status = "ok" if get_session_store().ping() else "degraded"

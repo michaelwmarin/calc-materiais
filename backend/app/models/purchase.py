@@ -4,7 +4,7 @@
 the application keeps working before the 0004 migration.
 """
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 import uuid
 
@@ -35,7 +35,7 @@ MONEY = Numeric(14, 2)
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class PurchasePlan(Base):

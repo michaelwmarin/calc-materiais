@@ -1,14 +1,18 @@
 """Secrets at rest and session invalidation after password changes."""
 
+from pathlib import Path
 import ssl
-from typing import Any
+import subprocess
+import sys
+from typing import Any, ClassVar, Self
 
+from fastapi.testclient import TestClient
 import pyotp
 import pytest
-from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app import cli
+from app.core import security
 from app.core.config import get_settings
 from app.core.crypto import SecretDecryptionError, decrypt_secret, encrypt_secret, is_encrypted
 from app.core.security import create_jwt_token
@@ -30,16 +34,16 @@ SMTP_PAYLOAD = {
 
 
 class FakeSMTP:
-    logins: list[tuple[str, str]] = []
-    messages: list[Any] = []
+    logins: ClassVar[list[tuple[str, str]]] = []
+    messages: ClassVar[list[Any]] = []
 
     def __init__(self, *_: Any, **__: Any) -> None:
         pass
 
-    def __enter__(self) -> "FakeSMTP":
+    def __enter__(self) -> Self:
         return self
 
-    def __exit__(self, *_: Any) -> None:
+    def __exit__(self, *_: object) -> None:
         pass
 
     def starttls(self, *, context: ssl.SSLContext) -> None:
@@ -379,3 +383,14 @@ def test_temp_token_is_not_a_session_and_expires_on_password_change(
         "/api/auth/verify-2fa", json={"temp_token": temp_token, "code": pyotp.TOTP(secret).now()}
     )
     assert resp.status_code == 401
+
+
+def test_passwords_keep_the_strong_cost_outside_the_tests() -> None:
+    """A new process does not have the cheap hashes of conftest.py: it runs the code as in production."""
+    assert security.hash_password(PASSWORD).startswith("$2b$04$")
+    code = "from app.core import security as s; print(s.hash_password('x')[:7], s._DUMMY_HASH[:7])"
+    backend = Path(__file__).resolve().parents[1]
+    result = subprocess.run(
+        [sys.executable, "-c", code], cwd=backend, capture_output=True, text=True, check=True, timeout=30
+    )
+    assert result.stdout.split() == ["$2b$12$", "$2b$12$"]

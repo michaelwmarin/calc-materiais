@@ -1,9 +1,8 @@
 """Aggregates room calculations into a consolidated shopping list by category."""
 
 from collections import defaultdict
-from collections.abc import Hashable
+from collections.abc import Hashable, Iterable
 import re
-from typing import Iterable
 import unicodedata
 
 from app.models.project import Project

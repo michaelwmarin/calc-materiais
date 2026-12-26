@@ -7,7 +7,8 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import audit_logs, auth, branding, health, projects, purchases, rooms, settings as settings_routes, templates, users
+from app.api.routes import audit_logs, auth, branding, health, projects, purchases, rooms, templates, users
+from app.api.routes import settings as settings_routes
 from app.core.audit import configure_logging
 from app.core.audit_store import audit_store
 from app.core.config import get_settings

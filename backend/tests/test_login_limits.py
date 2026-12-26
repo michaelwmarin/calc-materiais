@@ -3,10 +3,10 @@
 import time
 from types import SimpleNamespace
 
+from fastapi.testclient import TestClient
 import pyotp
 import pytest
 import redis
-from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 

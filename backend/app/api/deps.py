@@ -1,7 +1,7 @@
 """FastAPI authentication and authorization dependencies."""
 
 import logging
-from typing import Optional
+
 from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
@@ -14,8 +14,8 @@ from app.models.user import User
 
 
 def _extract_token(
-    authorization: Optional[str] = Header(default=None),
-    cookie_token: Optional[str] = Cookie(default=None, alias="calcmateriais_session"),
+    authorization: str | None = Header(default=None),
+    cookie_token: str | None = Cookie(default=None, alias="calcmateriais_session"),
 ) -> str | None:
     if authorization and authorization.lower().startswith("bearer "):
         return authorization[7:].strip()
@@ -25,8 +25,8 @@ def _extract_token(
 
 
 def get_current_token_payload(
-    authorization: Optional[str] = Header(default=None),
-    cookie_token: Optional[str] = Cookie(default=None, alias="calcmateriais_session"),
+    authorization: str | None = Header(default=None),
+    cookie_token: str | None = Cookie(default=None, alias="calcmateriais_session"),
 ) -> dict:
     token = _extract_token(authorization=authorization, cookie_token=cookie_token)
     if not token:

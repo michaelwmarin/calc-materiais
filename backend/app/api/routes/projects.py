@@ -1,8 +1,9 @@
 """Project (Obra) CRUD, shopping list, and CSV/PDF export routes."""
 
 from copy import deepcopy
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 import re
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -30,8 +31,8 @@ from app.schemas.project import (
 )
 from app.schemas.room import RoomOut
 from app.services.aggregator import STAGE_LABELS, build_shopping_list
-from app.services.calculator import calculate_room
 from app.services.branding import load_report_branding
+from app.services.calculator import calculate_room
 from app.services.exporter import export_shopping_list_csv, export_shopping_list_pdf
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -261,7 +262,7 @@ def duplicate_project(
         permit_number=None,
         address=source.address,
     )
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for position, room in enumerate(source.rooms):
         copy.rooms.append(
             Room(
