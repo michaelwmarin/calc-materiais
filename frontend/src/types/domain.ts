@@ -295,6 +295,7 @@ export interface ItemCalculation {
 }
 
 export interface ShoppingListItem {
+  item_key?: string | null;
   category: string;
   material: string;
   specification: string;
@@ -364,4 +365,84 @@ export interface AuditLogFilters {
   eventType: string;
   status: AuditStatus | "";
   q: string;
+}
+
+export type PurchaseStatus = "PENDENTE" | "PARCIAL" | "COMPRADO" | "EXCESSO" | "CONFERIDO";
+
+/** Quantidades e valores das compras chegam como texto decimal, com ponto, para não perder precisão. */
+export interface PurchaseEntry {
+  id: string;
+  quantity: string;
+  unit_price: string | null;
+  total_paid: string | null;
+  purchased_on: string;
+  supplier: string | null;
+  note: string | null;
+}
+
+export interface PurchaseTotals {
+  item_count: number;
+  done_count: number;
+  over_count: number;
+  unpriced_count: number;
+  spent: string;
+  planned_total: string | null;
+  value_deviation: string | null;
+}
+
+export interface PurchaseStage extends PurchaseTotals {
+  stage: ConstructionStage;
+}
+
+export interface PurchaseItem {
+  item_key: string;
+  stage: ConstructionStage;
+  material: string;
+  specification: string;
+  unit: string;
+  packaging_note: string | null;
+  in_budget: boolean;
+  budgeted: string;
+  purchased: string;
+  remaining: string;
+  excess: string;
+  quantity_deviation: string;
+  status: PurchaseStatus;
+  checked: boolean;
+  done: boolean;
+  planned_unit_price: string | null;
+  planned_total: string | null;
+  spent: string;
+  unpriced_count: number;
+  value_deviation: string | null;
+  entries: PurchaseEntry[];
+}
+
+export interface BudgetChange {
+  item_key: string;
+  material: string;
+  unit: string;
+  budgeted: string | null;
+  current: string | null;
+}
+
+export interface PurchaseSummary {
+  project_id: string;
+  started_at: string | null;
+  budgeted_at: string | null;
+  diverged: boolean;
+  changes: BudgetChange[];
+  totals: PurchaseTotals | null;
+  stages: PurchaseStage[];
+  items: PurchaseItem[];
+}
+
+export interface PurchaseEntryPayload {
+  quantity?: string;
+  buy_remaining?: boolean;
+  unit_price: string | null;
+  total_paid: string | null;
+  purchased_on: string;
+  supplier: string | null;
+  note: string | null;
 }

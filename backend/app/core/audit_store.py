@@ -77,6 +77,11 @@ EVENT_RULES: dict[str, EventRule] = {
     "room_deleted": _ACTIVITY,
     "export_csv": _ACTIVITY,
     "export_pdf": _ACTIVITY,
+    "purchase_plan_started": _ACTIVITY,
+    "purchase_plan_updated": _ACTIVITY,
+    "purchase_created": _ACTIVITY,
+    "purchase_updated": _ACTIVITY,
+    "purchase_deleted": _ACTIVITY,
 }
 # Accounts and settings: rare and always kept
 _DEFAULT_RULE = EventRule()

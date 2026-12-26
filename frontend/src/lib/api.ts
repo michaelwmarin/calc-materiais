@@ -9,6 +9,8 @@ import type {
   ProjectSummary,
   ProjectTemplate,
   PublicAuthConfig,
+  PurchaseEntryPayload,
+  PurchaseSummary,
   RoomItem,
   RoomPayload,
   RoomTemplate,
@@ -26,6 +28,15 @@ export class ApiError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+/** O 422 traz uma lista de campos; só os textos escritos por nós estão em português. */
+function describeInvalidFields(errors: { msg?: string }[]): string {
+  const own = errors
+    .map(({ msg }) => msg ?? "")
+    .filter((msg) => msg.startsWith("Value error, "))
+    .map((msg) => msg.slice("Value error, ".length));
+  return own.length > 0 ? own.join(" ") : "Há valores inválidos. Confira os campos e tente de novo.";
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -54,9 +65,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     const detail =
       typeof data === "object" && data !== null && "detail" in data
-        ? String((data as { detail: unknown }).detail)
+        ? (data as { detail: unknown }).detail
         : `Erro na requisição (${res.status})`;
-    throw new ApiError(detail, res.status);
+    throw new ApiError(Array.isArray(detail) ? describeInvalidFields(detail) : String(detail), res.status);
   }
 
   return data as T;
@@ -231,4 +242,34 @@ export const api = {
     const query = params.toString();
     return withBasePath(`/api/projects/${projectId}/export/${format}${query && `?${query}`}`);
   },
+
+  // Compras (Orçado × Comprado): toda alteração devolve o resumo atualizado
+  getPurchases: (projectId: string) => request<PurchaseSummary>(`/api/projects/${projectId}/purchases`),
+  startPurchases: (projectId: string) =>
+    request<PurchaseSummary>(`/api/projects/${projectId}/purchases/start`, { method: "POST" }),
+  refreshBudget: (projectId: string) =>
+    request<PurchaseSummary>(`/api/projects/${projectId}/purchases/refresh`, { method: "POST" }),
+  updatePurchaseItem: (
+    projectId: string,
+    itemKey: string,
+    payload: { planned_unit_price?: string | null; checked?: boolean },
+  ) =>
+    request<PurchaseSummary>(
+      `/api/projects/${projectId}/purchases/items/${encodeURIComponent(itemKey)}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+    ),
+  createPurchase: (projectId: string, itemKey: string, payload: PurchaseEntryPayload) =>
+    request<PurchaseSummary>(`/api/projects/${projectId}/purchases/entries`, {
+      method: "POST",
+      body: JSON.stringify({ ...payload, item_key: itemKey }),
+    }),
+  updatePurchase: (projectId: string, entryId: string, payload: PurchaseEntryPayload) =>
+    request<PurchaseSummary>(`/api/projects/${projectId}/purchases/entries/${entryId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deletePurchase: (projectId: string, entryId: string) =>
+    request<PurchaseSummary>(`/api/projects/${projectId}/purchases/entries/${entryId}`, {
+      method: "DELETE",
+    }),
 };

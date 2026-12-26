@@ -55,8 +55,8 @@ export function AppShell({ children, requireAdmin = false }: AppShellProps) {
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F7F8]">
       <header className="sticky top-0 z-30 h-16 border-b border-[#E2E8F0] bg-white">
-        <div className="mx-auto flex h-full max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-6">
+        <div className="mx-auto flex h-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="flex shrink-0 items-center gap-4 lg:gap-6">
             <Link
               href="/obras"
               className="flex items-center gap-2.5 text-[#0F172A] hover:opacity-90 transition-opacity"
@@ -78,13 +78,13 @@ export function AppShell({ children, requireAdmin = false }: AppShellProps) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
+                    className={`inline-flex items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium whitespace-nowrap transition-colors lg:px-3 ${
                       active
                         ? "bg-[#FFF7ED] text-[#C2410C]"
                         : "text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
                     }`}
                   >
-                    <Icon size={18} weight={active ? "bold" : "regular"} />
+                    <Icon size={18} weight={active ? "bold" : "regular"} className="hidden lg:block" />
                     {item.label}
                   </Link>
                 );
@@ -92,9 +92,9 @@ export function AppShell({ children, requireAdmin = false }: AppShellProps) {
             </nav>
           </div>
 
-          <div className="hidden md:flex items-center gap-4">
-            <div className="text-right leading-tight">
-              <div className="text-sm font-medium text-[#0F172A]">{user.full_name}</div>
+          <div className="hidden min-w-0 items-center gap-4 md:flex">
+            <div className="min-w-0 text-right leading-tight">
+              <div className="truncate text-sm font-medium text-[#0F172A]" title={user.full_name}>{user.full_name}</div>
               <div className="text-xs text-[#64748B]">
                 {user.role === "admin" ? "Administrador" : "Usuário"}
               </div>
@@ -103,7 +103,7 @@ export function AppShell({ children, requireAdmin = false }: AppShellProps) {
               type="button"
               onClick={() => void logout()}
               disabled={loggingOut}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 text-sm font-medium text-[#0F172A] hover:bg-[#F1F5F9] active:scale-[0.98] disabled:opacity-60 transition cursor-pointer whitespace-nowrap"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 text-sm font-medium text-[#0F172A] hover:bg-[#F1F5F9] active:scale-[0.98] disabled:opacity-60 transition cursor-pointer whitespace-nowrap"
             >
               <SignOut size={16} />
               {loggingOut ? "Saindo..." : "Sair"}

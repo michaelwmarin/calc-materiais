@@ -41,6 +41,11 @@ const EVENT_LABELS: Record<string, string> = {
   room_deleted: "Cômodo excluído",
   export_pdf: "Exportação em PDF",
   export_csv: "Exportação em CSV",
+  purchase_plan_started: "Compras iniciadas",
+  purchase_plan_updated: "Orçado atualizado",
+  purchase_created: "Compra lançada",
+  purchase_updated: "Compra editada",
+  purchase_deleted: "Compra excluída",
 };
 
 const STATUS: Record<AuditStatus, { label: string; className: string }> = {
@@ -53,9 +58,12 @@ const RESOURCE_LABELS: Record<string, string> = { project: "Obra", room: "Cômod
 
 const DETAIL_LABELS: Record<string, string> = {
   fields: "campos",
+  item: "material",
+  items: "materiais",
   limit: "limite",
   method: "método",
   project_id: "obra",
+  purchase: "compra",
   role: "perfil",
   active: "ativo",
   rooms: "cômodos",

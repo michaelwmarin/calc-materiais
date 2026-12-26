@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import audit_logs, auth, health, projects, rooms, settings as settings_routes, templates, users
+from app.api.routes import audit_logs, auth, health, projects, purchases, rooms, settings as settings_routes, templates, users
 from app.core.audit import configure_logging
 from app.core.audit_store import audit_store
 from app.core.config import get_settings
@@ -62,6 +62,7 @@ def create_app() -> FastAPI:
     app.include_router(templates.router)
     app.include_router(projects.router)
     app.include_router(rooms.router)
+    app.include_router(purchases.router)
     return app
 
 

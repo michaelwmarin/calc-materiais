@@ -96,7 +96,7 @@ def add_room_parcels(parcels: ParcelsByMaterial, room: Room, calc: RoomCalculati
             return [_term("Paredes", area, spec.mortar_m3_per_m2 * per_m3, unit, detail)]
 
         blocks = [_term("Paredes", area, spec.units_per_m2, "un")]
-        add(("blocks", masonry.block_label), blocks, masonry.loss_pct, masonry.blocks_exact, "un")
+        add(("blocks", masonry.block_label, masonry.block_type), blocks, masonry.loss_pct, masonry.blocks_exact, "un")
         add("masonry_cement", mortar(mix.cement_kg_per_m3, "kg"), masonry.loss_pct, masonry.cement_kg, "kg")
         add("masonry_lime", mortar(mix.lime_kg_per_m3, "kg"), masonry.loss_pct, masonry.lime_kg, "kg")
         add("masonry_sand", mortar(mix.sand_m3_per_m3, "m³"), masonry.loss_pct, masonry.sand_m3, "m³")

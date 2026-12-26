@@ -210,6 +210,7 @@ class ItemCalculation(BaseModel):
 
 
 class ShoppingListItem(BaseModel):
+    item_key: str | None = None  # stable identity, used by the purchases
     category: str
     material: str
     specification: str

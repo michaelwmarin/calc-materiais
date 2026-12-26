@@ -9,11 +9,13 @@ import {
   PencilSimple,
   Plus,
   ShoppingCartSimple,
+  Storefront,
   Trash,
 } from "@phosphor-icons/react";
 import { AppShell } from "@/components/AppShell";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { ProjectFormModal } from "@/components/ProjectFormModal";
+import { PurchasePanel } from "@/components/PurchasePanel";
 import { RoomFormModal } from "@/components/RoomFormModal";
 import { ShoppingListPanel } from "@/components/ShoppingListPanel";
 import { api, ApiError } from "@/lib/api";
@@ -49,7 +51,7 @@ export default function ObraDetalhePage() {
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"rooms" | "shopping">("rooms");
+  const [activeTab, setActiveTab] = useState<"rooms" | "shopping" | "purchases">("rooms");
   const [shoppingRefreshKey, setShoppingRefreshKey] = useState(0);
 
   const [editProjectOpen, setEditProjectOpen] = useState(false);
@@ -137,6 +139,12 @@ export default function ObraDetalhePage() {
       },
     });
   }
+
+  const tabs = [
+    { id: "rooms", label: `Cômodos e Cálculos (${project?.rooms.length ?? 0})`, icon: Calculator },
+    { id: "shopping", label: "Lista de Compras e Relatórios", icon: ShoppingCartSimple },
+    { id: "purchases", label: "Compras / Modo loja", icon: Storefront },
+  ] as const;
 
   return (
     <AppShell>
@@ -244,31 +252,23 @@ export default function ObraDetalhePage() {
             </section>
 
             {/* Tabs */}
-            <div className="flex gap-2 border-b border-[#E2E8F0]">
-              <button
-                type="button"
-                onClick={() => setActiveTab("rooms")}
-                className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold cursor-pointer ${
-                  activeTab === "rooms"
-                    ? "border-[#C2410C] text-[#C2410C]"
-                    : "border-transparent text-[#475569] hover:text-[#0F172A]"
-                }`}
-              >
-                <Calculator size={18} />
-                Cômodos e Cálculos ({project.rooms.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("shopping")}
-                className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold cursor-pointer ${
-                  activeTab === "shopping"
-                    ? "border-[#C2410C] text-[#C2410C]"
-                    : "border-transparent text-[#475569] hover:text-[#0F172A]"
-                }`}
-              >
-                <ShoppingCartSimple size={18} />
-                Lista de Compras e Relatórios
-              </button>
+            <div className="flex border-b border-[#E2E8F0] lg:gap-2">
+              {tabs.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={activeTab === id}
+                  onClick={() => setActiveTab(id)}
+                  className={`inline-flex min-w-0 flex-1 flex-col items-center justify-center gap-1 border-b-2 px-1.5 py-2.5 text-xs font-semibold cursor-pointer sm:text-sm lg:flex-none lg:flex-row lg:gap-2 lg:px-4 ${
+                    activeTab === id
+                      ? "border-[#C2410C] text-[#C2410C]"
+                      : "border-transparent text-[#475569] hover:text-[#0F172A]"
+                  }`}
+                >
+                  <Icon size={18} className="shrink-0" />
+                  {label}
+                </button>
+              ))}
             </div>
 
             {activeTab === "rooms" ? (
@@ -446,8 +446,10 @@ export default function ObraDetalhePage() {
                   })}
                 </div>
               )
-            ) : (
+            ) : activeTab === "shopping" ? (
               <ShoppingListPanel projectId={projectId} refreshKey={shoppingRefreshKey} />
+            ) : (
+              <PurchasePanel projectId={projectId} refreshKey={shoppingRefreshKey} />
             )}
           </>
         )}

@@ -2,7 +2,9 @@
 
 from collections import defaultdict
 from collections.abc import Hashable
+import re
 from typing import Iterable
+import unicodedata
 
 from app.models.project import Project
 from app.models.room import Room
@@ -60,6 +62,23 @@ TILE_MATERIALS = {
 }
 
 
+def _item_key(category: str, key: Hashable) -> str:
+    """Stable identity of a material, built from the calculation keys and never from the texts on screen.
+
+    Variants bought apart (block, floor or wall, laying pattern, box size) have different keys.
+    Purchases are linked to it: changing the format orphans what was already recorded.
+    """
+    parts = [STAGE_BY_CATEGORY[category], *(key if isinstance(key, tuple) else (key,))]
+    return ":".join(map(_key_part, parts))
+
+
+def _key_part(part: object) -> str:
+    if isinstance(part, float):
+        return repr(part)
+    text = unicodedata.normalize("NFKD", str(part)).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")
+
+
 def _count_boxes(count: int) -> str:
     return f"{_fmt_int_pt(count)} {'caixa' if count == 1 else 'caixas'}"
 
@@ -102,7 +121,7 @@ def _build_cement_note(parcels: ParcelsByMaterial) -> str | None:
 
 
 def _variants(parcels: ParcelsByMaterial, prefix: str) -> list[tuple]:
-    """Sorted keys of a material sold in variants, such as ("blocks", <label>)."""
+    """Sorted keys of a material sold in variants, such as ("blocks", <label>, <type>)."""
     return sorted(k for k in parcels if isinstance(k, tuple) and k[0] == prefix)
 
 
@@ -164,6 +183,7 @@ def build_shopping_list(
             label = "Barrica/saco" if package == "barricas" else "Saco"
             items.append(
                 ShoppingListItem(
+                    item_key=_item_key(category, key),
                     category=category,
                     material=material,
                     specification=f"{label} {bag_kg:.0f} kg (consumo estimado: {_fmt_num_pt(kg, 1)} kg)",
@@ -181,6 +201,7 @@ def build_shopping_list(
             volume = _ceil_2dp(demand)
             items.append(
                 ShoppingListItem(
+                    item_key=_item_key(category, key),
                     category=category,
                     material=material,
                     specification="Volume estimado com perdas",
@@ -203,6 +224,7 @@ def build_shopping_list(
                 rounding += f"; o volume exato define a compra: {packaging}"
             items.append(
                 ShoppingListItem(
+                    item_key=_item_key("Pintura", key),
                     category="Pintura",
                     material=material,
                     specification=f"Volume estimado: {_fmt_num_pt(liters, 1)} L",
@@ -219,6 +241,7 @@ def build_shopping_list(
         count = _ceil_clean(blocks)
         items.append(
             ShoppingListItem(
+                item_key=_item_key("Alvenaria", ("blocks", key[2])),
                 category="Alvenaria",
                 material=key[1],
                 specification="Assentamento com margem de quebra",
@@ -257,6 +280,7 @@ def build_shopping_list(
         pattern_label = "Paginação diagonal" if pattern == "DIAGONAL" else "Paginação reta"
         items.append(
             ShoppingListItem(
+                item_key=_item_key("Pisos e Azulejos", key),
                 category="Pisos e Azulejos",
                 material=TILE_MATERIALS[surface],
                 specification=(
@@ -278,6 +302,7 @@ def build_shopping_list(
         packs = format_grout_packs(kilos)
         items.append(
             ShoppingListItem(
+                item_key=_item_key("Pisos e Azulejos", "grout"),
                 category="Pisos e Azulejos",
                 material="Rejunte cimentício / acrílico",
                 specification=f"Sacos de 5 kg e 1 kg (consumo estimado: {_fmt_num_pt(grout_kg, 1)} kg)",
