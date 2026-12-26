@@ -1,20 +1,119 @@
+import { useState, type RefObject } from "react";
 import { Plus, Trash } from "@phosphor-icons/react";
 import { MAX_OPENINGS, newOpening, openingsArea } from "@/components/room-form/defaults";
 import { NumberField } from "@/components/room-form/NumberField";
+import { openingPosition, positionProblem, WALL_LABELS, wallLength, wallsFor } from "@/lib/floorPlan";
 import { formatNumber } from "@/lib/format";
-import type { ExtrasConfig, Opening, OpeningKind } from "@/types/domain";
+import type { ExtrasConfig, Opening, OpeningKind, OpeningWall, SurfaceType } from "@/types/domain";
 
 type OpeningsConfig = Pick<ExtrasConfig, "openings" | "openings_source">;
+
+interface Walls {
+  surfaceType: SurfaceType;
+  widthM: number;
+  lengthM: number;
+}
+
+interface PositionFieldsProps {
+  id: string;
+  opening: Opening;
+  index: number;
+  walls: Walls;
+  onChange: (changes: Partial<Opening>) => void;
+}
+
+/** Parede e distância do canto, opcionais e só para a prévia 2D. */
+function PositionFields({ id, opening, index, walls, onChange }: PositionFieldsProps) {
+  const { surfaceType, widthM, lengthM } = walls;
+  const isWall = surfaceType === "MURO";
+  const { wall, offset_m: offset } = openingPosition(opening, surfaceType);
+  const [text, setText] = useState(offset === null ? "" : String(offset));
+  // Como no NumberField: guarda o que foi digitado, mas acompanha o valor que muda por fora
+  const typed = text.trim() === "" ? null : Number(text);
+  const shown = typed === offset ? text : offset === null ? "" : String(offset);
+  const single = opening.quantity === 1;
+  const problem = positionProblem(opening, index, surfaceType, widthM, lengthM);
+  const corner = wall === "ESQUERDA" || wall === "DIREITA" ? "de cima" : "da esquerda";
+  const hint = !single
+    ? "Com quantidade maior que 1, a distância não se aplica: separe em linhas para posicionar cada um."
+    : isWall
+      ? "Distância do canto da esquerda. Só para a prévia 2D, não altera os cálculos."
+      : wall
+        ? `Distância do canto ${corner} da parede. Só para a prévia 2D, não altera os cálculos.`
+        : "Parede e distância são só para a prévia 2D e não alteram os cálculos.";
+  return (
+    <div className="col-span-full grid grid-cols-2 items-end gap-2 border-t border-[#E2E8F0] pt-2">
+      {!isWall && (
+        <div className="min-w-0 space-y-1">
+          <label htmlFor={`${id}-wall`} className="block text-xs font-medium text-[#475569]">
+            Parede (opcional)
+          </label>
+          <select
+            id={`${id}-wall`}
+            value={wall ?? ""}
+            onChange={(e) => {
+              const next = (e.target.value || null) as OpeningWall | null;
+              onChange({ wall: next, offset_m: next ? (opening.offset_m ?? null) : null });
+            }}
+            className="w-full rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-sm"
+          >
+            <option value="">Automática</option>
+            {wallsFor(surfaceType).map((option) => {
+              const side = option === "SUPERIOR" || option === "INFERIOR" ? "largura" : "comprimento";
+              const name = WALL_LABELS[option];
+              return (
+                <option key={option} value={option}>
+                  {`${name[0].toUpperCase()}${name.slice(1)} (${side}, ${formatNumber(wallLength(option, widthM, lengthM))} m)`}
+                </option>
+              );
+            })}
+          </select>
+        </div>
+      )}
+      <div className="min-w-0 space-y-1">
+        <label htmlFor={`${id}-offset`} className="block text-xs font-medium text-[#475569]">
+          Distância (m)
+        </label>
+        <input
+          id={`${id}-offset`}
+          type="number"
+          min={0}
+          max={500}
+          step="0.01"
+          placeholder="Opcional"
+          disabled={!single || (!isWall && !wall)}
+          value={shown}
+          onChange={(e) => {
+            setText(e.target.value);
+            const next = e.target.value === "" ? null : Number(e.target.value);
+            onChange(isWall ? { wall: next === null ? null : "FRONTAL", offset_m: next } : { offset_m: next });
+          }}
+          aria-describedby={`${id}-position-hint`}
+          className="w-full rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-sm font-mono-metric disabled:bg-[#F1F5F9]"
+        />
+      </div>
+      <p
+        id={`${id}-position-hint`}
+        className={`col-span-full text-[11px] ${problem ? "font-semibold text-[#B91C1C]" : "text-[#475569]"}`}
+      >
+        {problem ?? hint}
+      </p>
+    </div>
+  );
+}
 
 interface OpeningsFieldsProps {
   extras: OpeningsConfig;
   /** Área digitada no campo de desconto, usada quando a lista não vale. */
   manualArea: string;
+  walls: Walls;
+  /** Para abrir o formulário já nesta seção. */
+  sectionRef: RefObject<HTMLFieldSetElement | null>;
   onChange: (changes: Partial<OpeningsConfig>) => void;
 }
 
 /** Lista opcional de portas e janelas, e de onde sai a área descontada das paredes. */
-export function OpeningsFields({ extras, manualArea, onChange }: OpeningsFieldsProps) {
+export function OpeningsFields({ extras, manualArea, walls, sectionRef, onChange }: OpeningsFieldsProps) {
   const { openings, openings_source: source } = extras;
   const full = openings.length >= MAX_OPENINGS;
   const area = formatNumber(openingsArea(openings));
@@ -24,7 +123,7 @@ export function OpeningsFields({ extras, manualArea, onChange }: OpeningsFieldsP
     onChange({ openings: openings.map((o, i) => (i === index ? { ...o, ...changes } : o)) });
 
   return (
-    <fieldset className="min-w-0 space-y-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+    <fieldset ref={sectionRef} className="min-w-0 scroll-mt-4 space-y-3 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-4">
       <legend className="sr-only">Portas e janelas</legend>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
@@ -123,6 +222,13 @@ export function OpeningsFields({ extras, manualArea, onChange }: OpeningsFieldsP
                   >
                     <Trash size={16} />
                   </button>
+                  <PositionFields
+                    id={id}
+                    opening={opening}
+                    index={index}
+                    walls={walls}
+                    onChange={(changes) => change(index, changes)}
+                  />
                 </li>
               );
             })}

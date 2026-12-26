@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11, 13 e 14 estão concluídos**, e o item 12 está concluído em parte (forro). Com isso, o escopo principal da Fase 3 está fechado; os itens 15 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11 e 13 a 15 estão concluídos** (o 15 aguarda deploy), e o item 12 está concluído em parte (forro). Com isso, o escopo principal da Fase 3 está fechado; os itens 16 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 
 ## Fase 4 — Visualização e versões
 
-15. **Prévia esquemática 2D (SVG) por ambiente.** Planta simples, paredes, área bruta, vãos descontados e paginação reta × diagonal.
+15. **Prévia esquemática 2D (SVG) por ambiente.** Planta simples, paredes, área bruta, vãos descontados e paginação reta × diagonal. *(concluído, aguardando deploy)*
 16. **Comparativo de cenários.** Lado a lado: por exemplo, bloco cerâmico × bloco de concreto × drywall, ou tinta econômica × premium.
 17. **Histórico de revisões (snapshots).** Salva versões ao editar medidas e compara, por exemplo, a revisão 1 com a 2.
 
@@ -73,8 +73,8 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 
 | Lote | Conteúdo | Migração | Situação |
 | --- | --- | --- | --- |
-| 14 | Ajustes antes da prévia 2D, sem item novo (abaixo) | Não | Concluído, aguardando deploy |
-| 15 | Item 15: prévia 2D em SVG, na tela | Não | Planejado |
+| 14 | Ajustes antes da prévia 2D, sem item novo (abaixo) | Não | Em produção (`cd990b2`, `FastAPIDeprecationWarning` zerado) |
+| 15 | Item 15: prévia 2D em SVG, na tela (abaixo) | Não | Concluído, aguardando deploy |
 | 16 | Item 16: comparativo de cenários, sem salvar | Não | Planejado |
 | 17 | Item 17: histórico de revisões | `0008` | Planejado |
 
@@ -83,6 +83,15 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 - **Falha ao salvar um cômodo:** o formulário fechava e perdia o que foi digitado. Agora continua aberto, com todos os campos e a mensagem do erro, e não envia duas vezes com um clique duplo.
 - **Portas e janelas nos modelos prontos:** os cômodos e as obras-modelo já trazem a lista de vãos, com a mesma área descontada de antes. Ficam sem lista o muro, que não tem vãos, e o corredor da pintura de apartamento, cuja área não fecha com medidas usuais de porta.
 - **Prefixo de URL:** um middleware próprio substitui o `root_path` do FastAPI, que passou a emitir aviso de depreciação. As rotas respondem como antes, com o prefixo removido ou mantido pelo proxy. O `--root-path` do Uvicorn não serve: responde 404 quando o proxy mantém o prefixo.
+
+**No Lote 15:**
+
+- **Onde aparece:** no formulário do cômodo, atualizada enquanto se digita, e no cartão do cômodo, recolhida até ser aberta. É desenhada no navegador, sem consultar o servidor. Ambientes aparecem em planta; muros, em vista frontal.
+- **Posição dos vãos:** parede e distância do canto são opcionais em cada porta ou janela. Sem elas, os vãos são distribuídos automaticamente, com o aviso "Posição ilustrativa". Um cômodo sem lista mostra só a área descontada, "sem posição", com atalho para cadastrar os vãos.
+- **Sem efeito nos cálculos:** a posição não altera áreas, materiais, lista, PDF, CSV nem WhatsApp.
+- **Limites:** a prévia não entra no PDF, e a paginação do piso é só uma textura, sem o tamanho real da peça.
+
+> A prévia é um desenho esquemático, sem escala. **Ela não substitui o projeto arquitetônico.**
 
 ## Fase 5 — Modo aberto
 

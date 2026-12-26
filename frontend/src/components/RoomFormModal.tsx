@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type SetStateAction } from "react";
 import { Modal } from "@/components/Modal";
 import {
   cleanExtras,
@@ -32,7 +32,9 @@ import { PlasterFields } from "@/components/room-form/PlasterFields";
 import { TemplatePicker } from "@/components/room-form/TemplatePicker";
 import { TilingFields } from "@/components/room-form/TilingFields";
 import { WaterproofingFields } from "@/components/room-form/WaterproofingFields";
+import { RoomPlan } from "@/components/RoomPlan";
 import { api, ApiError } from "@/lib/api";
+import { positionProblem, type PlanInput } from "@/lib/floorPlan";
 import type {
   MasonryConfig,
   PaintingConfig,
@@ -46,12 +48,14 @@ import type {
 interface RoomFormModalProps {
   open: boolean;
   initialRoom?: RoomItem | null;
+  /** Abre já na lista de portas e janelas. */
+  startAtOpenings?: boolean;
   onClose: () => void;
   /** Uma falha ao salvar fica no formulário, aberto e com o que foi digitado. */
   onSubmit: (payload: RoomPayload) => Promise<void>;
 }
 
-export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomFormModalProps) {
+export function RoomFormModal({ open, initialRoom, startAtOpenings = false, onClose, onSubmit }: RoomFormModalProps) {
   const [geometry, setGeometry] = useState<RoomGeometry>(DEFAULT_GEOMETRY);
   const [masonry, setMasonry] = useState<MasonryConfig>(DEFAULT_MASONRY);
   const [plaster, setPlaster] = useState<PlasterConfig>(DEFAULT_PLASTER);
@@ -89,6 +93,17 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
       setExtras(DEFAULT_EXTRAS);
     }
   }, [open, initialRoom, fillForm]);
+
+  const openingsSection = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (!open || !startAtOpenings) return;
+    // Espera o formulário ser desenhado com os dados do cômodo
+    const frame = requestAnimationFrame(() => {
+      openingsSection.current?.scrollIntoView({ block: "start" });
+      openingsSection.current?.querySelector("button")?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, startAtOpenings]);
 
   const choosingTemplate = open && !initialRoom;
   useEffect(() => {
@@ -131,10 +146,35 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
     if (typedName) changeGeometry({ name });
   }
 
+  const { surfaceType, widthM, lengthM, heightM, openingsM2 } = geometry;
+  const { openings, openings_source: openingsSource } = extras;
+  const tilePattern = tiling.enabled && tiling.floor_enabled ? tiling.laying_pattern : null;
+  /** Desenhada aqui mesmo: nada é enviado enquanto a pessoa digita. */
+  const plan = useMemo<PlanInput>(
+    () => ({
+      surfaceType,
+      widthM: Number(widthM),
+      lengthM: Number(lengthM),
+      heightM: Number(heightM),
+      openings,
+      openingsSource,
+      manualAreaM2: Number(openingsM2),
+      tilePattern,
+    }),
+    [surfaceType, widthM, lengthM, heightM, openings, openingsSource, openingsM2, tilePattern],
+  );
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    const { name, surfaceType, widthM, lengthM, heightM, openingsM2 } = geometry;
+    const { name } = geometry;
     if (sending.current || !name.trim()) return;
+    const problem = openings
+      .map((o, index) => positionProblem(o, index, surfaceType, plan.widthM, plan.lengthM))
+      .find(Boolean);
+    if (problem) {
+      setError(problem);
+      return;
+    }
     sending.current = true;
     setSubmitting(true);
     setError(null);
@@ -150,7 +190,7 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
         plaster_config: plaster,
         tiling_config: cleanReserves(tiling),
         painting_config: painting,
-        extras_config: cleanExtras(extras),
+        extras_config: cleanExtras(extras, surfaceType),
       });
       onClose();
     } catch (err) {
@@ -183,7 +223,17 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
           onChange={changeGeometry}
           openingsFromList={extras.openings.length > 0 && extras.openings_source === "LISTA"}
         />
-        <OpeningsFields extras={extras} manualArea={geometry.openingsM2} onChange={changeExtras} />
+        <OpeningsFields
+          extras={extras}
+          manualArea={openingsM2}
+          walls={plan}
+          sectionRef={openingsSection}
+          onChange={changeExtras}
+        />
+        <section aria-label="Prévia 2D" className="space-y-3 rounded-md border border-[#E2E8F0] p-4">
+          <div className="text-sm font-semibold text-[#0F172A]">Prévia 2D</div>
+          <RoomPlan name={geometry.name.trim()} input={plan} />
+        </section>
         <MasonryFields config={masonry} setConfig={setMasonry} />
         <PlasterFields config={plaster} setConfig={setPlaster} />
         <TilingFields config={tiling} setConfig={setTiling} />

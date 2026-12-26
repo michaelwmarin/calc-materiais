@@ -21,7 +21,7 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **642 testes**, em SQLite na memória |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **664 testes**, em SQLite na memória |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
 
@@ -120,7 +120,7 @@ calc-materiais/
 │   │       ├── accounts.py              # Criação de contas pelo painel e pelo cadastro público
 │   │       ├── templates.py             # 3 obras-modelo e 5 modelos de cômodo
 │   │       └── email.py                 # Configuração e envio SMTP
-│   └── tests/                           # 23 arquivos de teste pytest
+│   └── tests/                           # 24 arquivos de teste pytest
 ├── frontend/src/
 │   ├── app/
 │   │   ├── page.tsx                     # Redireciona para /obras
@@ -148,6 +148,7 @@ calc-materiais/
 │   │   ├── FinishesSummary.tsx          # Rodapés, soleiras e peitoris no cartão do cômodo
 │   │   ├── WaterproofingSummary.tsx     # Impermeabilização no cartão do cômodo
 │   │   ├── DrywallCeilingSummary.tsx    # Forro de drywall no cartão do cômodo
+│   │   ├── RoomPlan.tsx                 # Prévia 2D em SVG, no formulário e no cartão do cômodo
 │   │   └── ProjectFormModal.tsx, Modal.tsx
 │   ├── lib/api.ts                       # Wrapper fetch e endereços de exportação
 │   ├── lib/basePath.ts                  # withBasePath() para o prefixo de URL
@@ -155,6 +156,7 @@ calc-materiais/
 │   ├── lib/stages.ts                    # Etapas da obra: espelho de stages.py
 │   ├── lib/concrete.ts                  # Concreto: rótulos, limites, padrões e prévia do volume
 │   ├── lib/roof.ts                      # Telhado: rótulos, limites, padrões e prévia da área
+│   ├── lib/floorPlan.ts                 # Geometria da prévia 2D: funções puras, sem rede nem DOM
 │   ├── lib/loss.ts                      # Ajuste global de perda, comum à lista e ao modo loja
 │   └── types/domain.ts                  # Tipos da API
 ├── infra/nginx/entrypoint.sh            # Gera a configuração do Nginx conforme o BASE_PATH
@@ -217,6 +219,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Piso e parede**: linhas separadas na lista. `box_area_m2` é a caixa do piso; `wall_box_area_m2`, quando ausente, herda esse valor, e `floor_reserve_boxes`/`wall_reserve_boxes` valem 0, o que mantém os cômodos antigos. A reserva é somada em caixas inteiras depois do arredondamento e aparece à parte na memória (`reserve`).
 * **Contrapiso**: camada de `plaster_config`, com `leveling_mm` (0 a 100 mm, somado à espessura) e `loss_pct` próprio (0 a 50%). Os padrões, 0 e `null` (perda do módulo), mantêm os números dos cômodos antigos. Cimento e areia são somados aos do reboco. Na memória, `parts` separa o contrapiso das paredes, e `water_liters`/`water_note` estimam a água (0,5 L por kg de cimento e cal), que não vai para a lista, o CSV, o PDF nem o WhatsApp.
 * **Lista de vãos** (`extras_config.openings`): até 30 linhas de porta ou janela. Com `openings_source` igual a `LISTA` e ao menos uma linha, a área somada substitui `openings_area_m2`; com `MANUAL` ou lista vazia, vale o valor manual, que nunca é apagado nem somado. A regra está em `effective_openings_area()`, e `geometry.openings_area_m2` traz a área em uso.
+* **Posição dos vãos** (`wall` e `offset_m`, opcionais em cada linha): só para a prévia 2D, sem uso em nenhum cálculo ou exportação. `wall` é `SUPERIOR` ou `INFERIOR` (na largura), `ESQUERDA` ou `DIREITA` (no comprimento) ou `FRONTAL` (só em muro); `offset_m` conta a partir do canto esquerdo ou de cima e exige parede e quantidade 1. `check_opening_positions()`, em `schemas/room.py`, responde 422 se o vão não couber na parede, inclusive quando o `PUT` muda só a medida do cômodo. A leitura não valida, para um dado antigo nunca impedir a obra de abrir. O espelho no frontend é `positionProblem()`, em `lib/floorPlan.ts`.
 * **Rodapés, soleiras e peitoris** (`finishes.py`): o rodapé é o perímetro menos as portas da lista ou, sem elas, menos `doors_width_m`; muro não tem rodapé. As barras são `_ceil_clean()` do total da obra em metros, já com perda, dividido pelo comprimento da barra. Soleiras usam as portas da lista ou, sem elas, a quantidade manual; peitoris usam só as janelas. Altura, comprimento da barra e medidas da peça entram no `item_key`.
 * **Impermeabilização** (`waterproofing.py`, em `extras_config.waterproofing`, nulo com o módulo desligado): um sistema por cômodo, e cada um guarda os próprios números. A área é piso + subida nas paredes (perímetro sem as portas, pela mesma `doors_to_skip()` do rodapé) + área extra; muro não calcula. Na manta, `overlap_pct` é separado de `loss_pct`: a perda global troca só a segunda. O primer usa a mesma área, sem a sobreposição, e a regra de latas e galões da tinta, com `package_quantity`.
 * **Proteção mecânica**: só sobre o piso, com cimento e areia próprios na etapa de Impermeabilização, separados do contrapiso. A tela avisa quando os dois estão ligados. A nota do cimento cita só as etapas que o usam, a partir de `cement_key` em `stages.py`.
@@ -227,6 +230,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Materiais do telhado**: `roof_demands()` gera as demandas e `roof_product()` diz como cada chave é comprada (unidade, barra ou medida); a lista e o cartão usam os dois. O `item_key` leva sistema, tamanho da chapa, modelo e largura útil da metálica, peça e comprimento da barra; coeficientes e perda, não. `ROOF_NOTE` segue o mesmo caminho do aviso estrutural, em `roof_note`.
 * **Tipo novo de elemento**: um código em `ElementType`, a configuração e o par de esquemas em `schemas/element.py`, o cálculo em `services/elements.py`, um formulário em `element-form/`, uma seção em `ElementsPanel.tsx` e a etapa. Não precisa de migração.
 * **Rollback e etapas novas**: `purchase_items.stage` é validado contra `ConstructionStage`. Uma versão que não conhece a etapa gravada responde 500 em `GET /purchases` daquela obra; o restante funciona. Isso vale para `RODAPES_SOLEIRAS` antes de `b026cc0`, para `IMPERMEABILIZACAO` antes de `45062ef`, para `FORRO_DRYWALL` antes de `9df4ee1`, para `CONCRETO` antes de `0ab0ac1` e para `TELHADO` antes de `b0bd9db`. Com telhado salvo, `0ab0ac1` o ignora (404 ao editar ou excluir), mantém a linha, inclusive ao duplicar, e a remove com a obra. O procedimento está no `README.md`.
+* **Rollback e posição dos vãos**: `cd990b2` (`:pre-lote14`) ignora `wall` e `offset_m` ao ler e os mantém no banco, mas **os descarta se o cômodo for editado e salvo enquanto a produção estiver revertida**, porque o formulário reenvia `extras_config` inteiro. Nenhum cálculo muda.
 * **Módulo novo por cômodo**: vira um campo opcional de `ExtrasConfig` (`calculation.py`), sem migração. Com o campo ausente, os resultados devem ser os mesmos de antes.
 * **Rejunte e cimento**: `format_grout_packs()` divide o rejunte em sacos de 5 kg e 1 kg. O cimento é arredondado por etapa, e `cement_note` informa o total da obra na tela, no WhatsApp e no PDF; o CSV não traz a nota.
 * **Embalagens de tinta e selador**: latas de 18 L e galões de 3,6 L para o restante; 4 galões ou mais viram mais uma lata. O texto, com plural correto e sem termos zerados, vem de `format_paint_containers()` e é o mesmo na API (`paint_packaging`), na tela, no PDF e no CSV.
@@ -255,7 +259,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Auditoria** (`audit.py` e `audit_store.py`): `audit()` escreve no log e põe o evento numa fila em memória; uma thread grava na tabela com sessão própria, então uma falha do banco não afeta a requisição. Eventos provocáveis de fora têm teto de 20 por hora por origem (IPv4, `/64` ou conta) e 1.000 por dia no total; o excesso vira resumos em 1, 10, 100 etc. eventos descartados. A contagem usa o Redis, com memória como alternativa. A limpeza roda ao iniciar e a cada 6 horas. Um evento novo precisa de regra em `EVENT_RULES`, se for frequente, e de rótulo em `AuditLogPanel.tsx`.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **642 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **664 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis
@@ -290,8 +294,9 @@ docker compose exec nginx nginx -t
 
 ## 8. Roadmap / Pendências
 
-- **Em produção:** `b0bd9db` (Fase 3 concluída), banco em `0007_project_elements`, 12 tabelas no backup e 610 testes. **Lote 14** concluído e aguardando deploy, sem migração: o `RoomFormModal.tsx` mantém a janela e os dados quando o salvamento falha, e os modelos prontos trazem a lista de vãos.
-- **Fase 4, na ordem:** Lote 15 (prévia 2D em SVG, na tela), Lote 16 (comparativo de cenários, sem salvar) e Lote 17 (histórico de revisões, com a migração `0008`). Detalhes no `ROADMAP.md`.
+- **Em produção:** `cd990b2` (Lote 14, `FastAPIDeprecationWarning` zerado), banco em `0007_project_elements`, 12 tabelas no backup e 642 testes. O `RoomFormModal.tsx` mantém a janela e os dados quando o salvamento falha, e os modelos prontos trazem a lista de vãos.
+- **Lote 15 (item 15, prévia 2D)** concluído e aguardando deploy, sem migração. É esquemática, sem escala, não entra no PDF e não substitui o projeto arquitetônico.
+- **Fase 4, na ordem:** Lote 15 (prévia 2D em SVG, na tela; concluído), Lote 16 (comparativo de cenários, sem salvar) e Lote 17 (histórico de revisões, com a migração `0008`). Detalhes no `ROADMAP.md`.
 - **`BASE_PATH` no backend:** no Lote 14, o `BasePathMiddleware`, em `main.py`, substitui o `root_path` do `FastAPI(...)`, que emitia aviso de depreciação. Não trocar pelo `--root-path` do Uvicorn: ele acrescenta o prefixo ao caminho, e `/materiais/api/...` passa a responder 404 quando o proxy o mantém. O `test_base_path.py` cobre os dois casos.
 - Confirmar o e-mail no cadastro público antes de liberar a conta.
 - Permitir que o administrador remova o 2FA de um usuário pelo painel; hoje é preciso alterar o banco (ver `README.md`).

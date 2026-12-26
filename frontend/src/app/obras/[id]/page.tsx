@@ -21,6 +21,7 @@ import { FinishesSummary } from "@/components/FinishesSummary";
 import { ProjectFormModal } from "@/components/ProjectFormModal";
 import { PurchasePanel } from "@/components/PurchasePanel";
 import { RoomFormModal } from "@/components/RoomFormModal";
+import { RoomPlanToggle } from "@/components/RoomPlan";
 import { ShoppingListPanel } from "@/components/ShoppingListPanel";
 import { WaterproofingSummary } from "@/components/WaterproofingSummary";
 import { api, ApiError } from "@/lib/api";
@@ -65,6 +66,7 @@ export default function ObraDetalhePage() {
   const [editProjectOpen, setEditProjectOpen] = useState(false);
   const [roomModalOpen, setRoomModalOpen] = useState(false);
   const [editingRoom, setEditingRoom] = useState<RoomItem | null>(null);
+  const [startAtOpenings, setStartAtOpenings] = useState(false);
 
   const loadProject = useCallback(async () => {
     setLoading(true);
@@ -357,6 +359,15 @@ export default function ObraDetalhePage() {
                           </div>
                         </div>
 
+                        <RoomPlanToggle
+                          room={room}
+                          onAddOpenings={() => {
+                            setEditingRoom(room);
+                            setStartAtOpenings(true);
+                            setRoomModalOpen(true);
+                          }}
+                        />
+
                         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                           {masonry && (
                             <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-1.5 text-xs">
@@ -505,9 +516,11 @@ export default function ObraDetalhePage() {
       <RoomFormModal
         open={roomModalOpen}
         initialRoom={editingRoom}
+        startAtOpenings={startAtOpenings}
         onClose={() => {
           setRoomModalOpen(false);
           setEditingRoom(null);
+          setStartAtOpenings(false);
         }}
         onSubmit={handleSaveRoom}
       />

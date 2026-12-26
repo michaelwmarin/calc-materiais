@@ -1,8 +1,8 @@
 """Calculation configuration and result schemas for all the construction modules."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, Field, PlainSerializer, StringConstraints
+from pydantic import BaseModel, Field, PlainSerializer, StringConstraints, model_validator
 
 # Demands keep their full precision here, so that the shopping list adds up unrounded values; the API
 # shows them with two to four decimals
@@ -104,6 +104,8 @@ class PaintingConfig(BaseModel):
 
 MAX_OPENINGS = 30
 OpeningKind = Literal["porta", "janela"]
+# As seen on the plan: the first two run along the width and the next two along the length; FRONTAL, on a MURO
+OpeningWall = Literal["SUPERIOR", "INFERIOR", "ESQUERDA", "DIREITA", "FRONTAL"]
 PieceUnit = Literal["UN", "METRO"]
 DoorsSource = Literal["LISTA", "MANUAL", "NENHUM"]
 LossPct = Annotated[float, Field(ge=0.0, le=50.0)]
@@ -116,6 +118,18 @@ class Opening(BaseModel):
     height_m: float = Field(gt=0.0, le=10.0)
     quantity: int = Field(default=1, ge=1, le=50)
     label: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] = ""
+    # Only for the 2D preview, never for the figures. Whether it fits the wall is checked in RoomCreate
+    wall: OpeningWall | None = None
+    offset_m: float | None = Field(default=None, ge=0.0, le=500.0)  # from the left or the top corner
+
+    @model_validator(mode="after")
+    def _offset_of_a_single_piece_on_a_wall(self) -> Self:
+        if self.offset_m is not None:
+            if self.wall is None:
+                raise ValueError("Escolha a parede do vão para informar a distância do canto.")
+            if self.quantity > 1:
+                raise ValueError("A distância do canto vale só para vão com quantidade 1. Separe em linhas.")
+        return self
 
 
 class BaseboardConfig(BaseModel):

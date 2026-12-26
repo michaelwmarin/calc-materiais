@@ -129,6 +129,8 @@ export interface PaintingConfig {
 }
 
 export type OpeningKind = "porta" | "janela";
+/** Como na planta: as duas primeiras seguem a largura, as duas seguintes o comprimento; FRONTAL, no muro. */
+export type OpeningWall = "SUPERIOR" | "INFERIOR" | "ESQUERDA" | "DIREITA" | "FRONTAL";
 export type BaseboardUnit = "BARRA" | "METRO";
 export type PieceUnit = "UN" | "METRO";
 
@@ -138,6 +140,10 @@ export interface Opening {
   height_m: number;
   quantity: number;
   label: string;
+  /** Só para a prévia 2D, sem efeito nos cálculos. */
+  wall?: OpeningWall | null;
+  /** Do canto esquerdo ou superior da parede até o vão, com quantidade 1. */
+  offset_m?: number | null;
 }
 
 export interface FinishesConfig {

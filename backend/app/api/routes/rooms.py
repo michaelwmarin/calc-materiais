@@ -9,7 +9,8 @@ from app.core.audit import audit
 from app.core.database import get_db
 from app.models.room import Room
 from app.models.user import User
-from app.schemas.room import RoomCreate, RoomOut, RoomUpdate
+from app.schemas.calculation import ExtrasConfig
+from app.schemas.room import RoomCreate, RoomOut, RoomUpdate, check_opening_positions
 from app.services.rooms import room_from_payload, serialize_room
 
 router = APIRouter(prefix="/api/projects/{project_id}/rooms", tags=["rooms"])
@@ -68,6 +69,15 @@ def update_room(
             setattr(room, field, value.strip())
         else:
             setattr(room, field, value)
+
+    # Any of the measures may come alone: what counts is the room as it will be saved
+    if data.keys() & {"surface_type", "width_m", "length_m", "extras_config"}:
+        extras = ExtrasConfig.model_validate(room.extras_config) if room.extras_config else None
+        try:
+            check_opening_positions(room.surface_type, room.width_m, room.length_m, extras)  # type: ignore[arg-type]
+        except ValueError as exc:
+            db.rollback()
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
 
     db.add(room)
     db.commit()

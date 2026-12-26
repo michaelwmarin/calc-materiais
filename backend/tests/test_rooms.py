@@ -37,8 +37,10 @@ FULL: dict[str, Any] = {
     },
     "extras_config": {
         "openings": [
-            {"kind": "porta", "width_m": 0.7, "height_m": 2.1, "quantity": 1, "label": "Entrada"},
-            {"kind": "janela", "width_m": 0.6, "height_m": 0.6, "quantity": 2, "label": ""},
+            {"kind": "porta", "width_m": 0.7, "height_m": 2.1, "quantity": 1, "label": "Entrada",
+             "wall": "FRONTAL", "offset_m": 0.4},
+            {"kind": "janela", "width_m": 0.6, "height_m": 0.6, "quantity": 2, "label": "",
+             "wall": None, "offset_m": None},
         ],
         "openings_source": "MANUAL",
         "finishes": {

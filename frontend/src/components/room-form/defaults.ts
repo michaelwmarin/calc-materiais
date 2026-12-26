@@ -1,3 +1,4 @@
+import { openingPosition } from "@/lib/floorPlan";
 import type {
   DrywallCeilingConfig,
   ExtrasConfig,
@@ -6,6 +7,7 @@ import type {
   OpeningKind,
   PaintingConfig,
   PlasterConfig,
+  SurfaceType,
   TilingConfig,
   WaterproofingConfig,
 } from "@/types/domain";
@@ -258,8 +260,10 @@ function cleanWaterproofing(config: WaterproofingConfig): WaterproofingConfig | 
 }
 
 /** Sem vãos e com os módulos desligados, a coluna continua vazia, como nos cômodos antigos. */
-export function cleanExtras(extras: FormExtras): ExtrasConfig | null {
-  const { openings, finishes } = extras;
+export function cleanExtras(extras: FormExtras, surfaceType: SurfaceType): ExtrasConfig | null {
+  const { finishes } = extras;
+  // A posição que não vale para o tipo de superfície ou para a quantidade não é gravada
+  const openings = extras.openings.map((o) => ({ ...o, ...openingPosition(o, surfaceType) }));
   const waterproofing = cleanWaterproofing(extras.waterproofing);
   const drywall_ceiling = extras.drywall_ceiling.enabled
     ? cleanGroup(extras.drywall_ceiling, DEFAULT_DRYWALL_CEILING, DRYWALL_LIMITS)
@@ -268,6 +272,7 @@ export function cleanExtras(extras: FormExtras): ExtrasConfig | null {
   const defaults = DEFAULT_EXTRAS.finishes;
   return {
     ...extras,
+    openings,
     finishes: {
       ...finishes,
       baseboard: cleanGroup(finishes.baseboard, defaults.baseboard),
