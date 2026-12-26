@@ -52,6 +52,16 @@ FULL: dict[str, Any] = {
             },
             "sill": {"enabled": True, "unit": "METRO", "side_m": 0.03, "depth_cm": 17.0, "loss_pct": 4.0},
         },
+        "waterproofing": {
+            "enabled": True, "system": "MANTA_ASFALTICA", "upturn_enabled": False, "upturn_height_m": 0.4,
+            "doors_width_m": 0.8, "extra_area_m2": 3.5,
+            "polymer": {"consumption_kg_m2": 4.0, "package_kg": 20.0, "loss_pct": 7.0},
+            "sheet": {
+                "roll_area_m2": 15.0, "overlap_pct": 12.0, "loss_pct": 3.0, "primer": False, "primer_l_m2": 0.4,
+            },
+            "acrylic": {"consumption_kg_m2": 1.5, "package_kg": 3.6, "loss_pct": 6.0},
+            "protection": {"enabled": True, "thickness_mm": 25.0, "mix": "1:4", "loss_pct": 9.0},
+        },
     },
 }
 

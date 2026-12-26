@@ -4,11 +4,13 @@ import { NumberField } from "@/components/room-form/NumberField";
 import { formatNumber } from "@/lib/format";
 import type { ExtrasConfig, Opening, OpeningKind } from "@/types/domain";
 
+type OpeningsConfig = Pick<ExtrasConfig, "openings" | "openings_source">;
+
 interface OpeningsFieldsProps {
-  extras: ExtrasConfig;
+  extras: OpeningsConfig;
   /** Área digitada no campo de desconto, usada quando a lista não vale. */
   manualArea: string;
-  onChange: (changes: Partial<ExtrasConfig>) => void;
+  onChange: (changes: Partial<OpeningsConfig>) => void;
 }
 
 /** Lista opcional de portas e janelas, e de onde sai a área descontada das paredes. */
@@ -29,7 +31,7 @@ export function OpeningsFields({ extras, manualArea, onChange }: OpeningsFieldsP
           <div className="text-sm font-semibold text-[#0F172A]">Portas e janelas (opcional)</div>
           <p className="text-xs text-[#475569]">
             {openings.length === 0
-              ? "Liste os vãos para somar a área e calcular rodapés, soleiras e peitoris."
+              ? "Liste os vãos para somar a área e calcular rodapés, soleiras, peitoris e a subida da impermeabilização."
               : `Área da lista: ${area} m²`}
           </p>
         </div>

@@ -3,6 +3,7 @@
 from app.schemas.calculation import (
     BaseboardConfig,
     BaseboardResult,
+    DoorsSource,
     ExtrasConfig,
     FinishesResult,
     FinishPiece,
@@ -29,6 +30,13 @@ def effective_openings_area(manual_area_m2: float, extras: ExtrasConfig | None) 
     return manual_area_m2
 
 
+def doors_to_skip(openings: list[Opening], manual_width_m: float) -> tuple[float, DoorsSource]:
+    """Width taken from the perimeter: the listed doors or, without any, the figure informed by hand."""
+    if doors := [o for o in openings if o.kind == "porta"]:
+        return _exact(sum(d.width_m * d.quantity for d in doors)), "LISTA"
+    return (_exact(manual_width_m), "MANUAL") if manual_width_m > 0 else (0.0, "NENHUM")
+
+
 def _describe(opening: Opening) -> str:
     width = f"{_fmt_measure_pt(opening.width_m)} m"
     return f"{opening.label} ({width})" if opening.label else f"{_KIND_LABELS[opening.kind]} de {width}"
@@ -44,14 +52,9 @@ def _pieces(openings: list[Opening], side_m: float = 0.0) -> list[FinishPiece]:
 
 
 def _calculate_baseboard(
-    geometry: RoomGeometryResult, config: BaseboardConfig, doors: list[Opening], override: float | None
+    geometry: RoomGeometryResult, config: BaseboardConfig, openings: list[Opening], override: float | None
 ) -> BaseboardResult:
-    if doors:
-        doors_width, source = sum(d.width_m * d.quantity for d in doors), "LISTA"
-    elif config.doors_width_m > 0:
-        doors_width, source = config.doors_width_m, "MANUAL"
-    else:
-        doors_width, source = 0.0, "NENHUM"
+    doors_width, source = doors_to_skip(openings, config.doors_width_m)
     loss_pct = config.loss_pct if override is None else override
     net = _exact(max(0.0, geometry.perimeter_m - doors_width))
     length = _exact(net * (1.0 + loss_pct / 100.0))
@@ -61,8 +64,8 @@ def _calculate_baseboard(
         bar_length_m=config.bar_length_m,
         loss_pct=round(loss_pct, 2),
         perimeter_m=geometry.perimeter_m,
-        doors_width_m=_exact(doors_width),
-        doors_source=source,  # type: ignore[arg-type]
+        doors_width_m=doors_width,
+        doors_source=source,
         net_length_m=net,
         length_m=length,
         bars_count=_ceil_clean(length / config.bar_length_m) if config.unit == "BARRA" else None,
@@ -98,7 +101,7 @@ def calculate_finishes(
     result = FinishesResult()
     # A linear wall has no floor to edge
     if config.baseboard.enabled and geometry.surface_type != "MURO":
-        result.baseboard = _calculate_baseboard(geometry, config.baseboard, doors, loss_override_pct)
+        result.baseboard = _calculate_baseboard(geometry, config.baseboard, extras.openings, loss_override_pct)
     if config.threshold.enabled:
         pieces = _pieces(doors)
         if not doors and config.threshold.quantity:

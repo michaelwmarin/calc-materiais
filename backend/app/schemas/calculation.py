@@ -23,7 +23,9 @@ PuttyType = Literal["NENHUMA", "MASSA_CORRIDA", "MASSA_ACRILICA"]
 SurfaceType = Literal["AMBIENTE", "MURO"]
 BaseType = Literal["area", "linear", "unit", "volume"]
 # Order, labels and modules of the stages: app/services/stages.py
-ConstructionStage = Literal["ALVENARIA", "REVESTIMENTO_BASE", "PISOS_AZULEJOS", "RODAPES_SOLEIRAS", "PINTURA"]
+ConstructionStage = Literal[
+    "ALVENARIA", "REVESTIMENTO_BASE", "IMPERMEABILIZACAO", "PISOS_AZULEJOS", "RODAPES_SOLEIRAS", "PINTURA"
+]
 
 
 class MasonryConfig(BaseModel):
@@ -95,6 +97,7 @@ class PaintingConfig(BaseModel):
 MAX_OPENINGS = 30
 OpeningKind = Literal["porta", "janela"]
 PieceUnit = Literal["UN", "METRO"]
+DoorsSource = Literal["LISTA", "MANUAL", "NENHUM"]
 LossPct = Annotated[float, Field(ge=0.0, le=50.0)]
 DepthCm = Annotated[float, Field(ge=1.0, le=100.0)]
 
@@ -144,6 +147,54 @@ class FinishesConfig(BaseModel):
     sill: SillConfig = Field(default_factory=SillConfig)
 
 
+WaterproofingSystem = Literal["ARGAMASSA_POLIMERICA", "MANTA_ASFALTICA", "MEMBRANA_ACRILICA"]
+
+
+class CoatingConfig(BaseModel):
+    """Waterproofing applied in coats. The consumption is the total of them, from the technical sheet."""
+
+    consumption_kg_m2: float = Field(default=3.0, ge=0.1, le=20.0)
+    package_kg: float = Field(default=18.0, ge=0.5, le=50.0)
+    loss_pct: LossPct = 10.0
+
+
+class AcrylicConfig(CoatingConfig):
+    consumption_kg_m2: float = Field(default=1.3, ge=0.1, le=20.0)
+
+
+class SheetConfig(BaseModel):
+    """Manta asfáltica. The overlap is part of the system, so the global loss does not replace it."""
+
+    roll_area_m2: float = Field(default=10.0, ge=1.0, le=50.0)
+    overlap_pct: LossPct = 10.0
+    loss_pct: LossPct = 0.0
+    primer: bool = True
+    primer_l_m2: float = Field(default=0.35, ge=0.05, le=2.0)
+
+
+class ProtectionConfig(BaseModel):
+    """Proteção mecânica: mortar over the waterproofed floor."""
+
+    enabled: bool = False
+    thickness_mm: float = Field(default=30.0, ge=5.0, le=150.0)
+    mix: Literal["1:3", "1:4"] = "1:3"
+    loss_pct: LossPct = 10.0
+
+
+class WaterproofingConfig(BaseModel):
+    enabled: bool = False
+    system: WaterproofingSystem = "ARGAMASSA_POLIMERICA"
+    upturn_enabled: bool = True
+    upturn_height_m: float = Field(default=0.3, ge=0.05, le=2.0)
+    doors_width_m: float = Field(default=0.0, ge=0.0, le=100.0)  # only when the list has no doors
+    extra_area_m2: float = Field(default=0.0, ge=0.0, le=500.0)  # e.g. the walls of a shower
+    # Each system keeps its own figures; only the chosen one is calculated
+    polymer: CoatingConfig = Field(default_factory=CoatingConfig)
+    sheet: SheetConfig = Field(default_factory=SheetConfig)
+    acrylic: AcrylicConfig = Field(default_factory=AcrylicConfig)
+    protection: ProtectionConfig = Field(default_factory=ProtectionConfig)
+
+
 class ExtrasConfig(BaseModel):
     """Contents of `rooms.extras_config`. A new module adds a field here, with a default that is off."""
 
@@ -151,6 +202,7 @@ class ExtrasConfig(BaseModel):
     # Where the area taken from the walls comes from; an empty list always means the manual one
     openings_source: Literal["LISTA", "MANUAL"] = "LISTA"
     finishes: FinishesConfig = Field(default_factory=FinishesConfig)
+    waterproofing: WaterproofingConfig | None = None
 
 
 class RoomGeometryResult(BaseModel):
@@ -249,7 +301,7 @@ class BaseboardResult(BaseModel):
     loss_pct: float
     perimeter_m: float
     doors_width_m: Rounded3
-    doors_source: Literal["LISTA", "MANUAL", "NENHUM"]
+    doors_source: DoorsSource
     net_length_m: Rounded3
     length_m: Rounded3  # with loss
     bars_count: int | None  # rounded up for this room alone; None when sold by the meter
@@ -280,6 +332,27 @@ class FinishesResult(BaseModel):
     sill: PiecesResult | None = None
 
 
+class WaterproofingResult(BaseModel):
+    system: WaterproofingSystem
+    floor_area_m2: float
+    perimeter_m: float
+    doors_width_m: Rounded3
+    doors_source: DoorsSource
+    upturn_height_m: float  # 0 without it
+    upturn_area_m2: Rounded3
+    extra_area_m2: float
+    area_m2: Rounded3
+    consumption_per_m2: float  # for the sheets, 1 + overlap
+    loss_pct: float
+    demand: Rounded3  # with loss, in `demand_unit`
+    demand_unit: Literal["kg", "m²"]
+    package_size: float
+    packages_count: int  # rounded up for this room alone
+    primer_l_m2: float
+    primer_liters: Rounded2
+    protection: PlasterLayerResult | None = None
+
+
 class RoomCalculationSummary(BaseModel):
     geometry: RoomGeometryResult
     masonry: MasonryResult | None = None
@@ -287,6 +360,7 @@ class RoomCalculationSummary(BaseModel):
     tiling: TilingResult | None = None
     painting: PaintingResult | None = None
     finishes: FinishesResult | None = None
+    waterproofing: WaterproofingResult | None = None
 
 
 class CalculationTerm(BaseModel):

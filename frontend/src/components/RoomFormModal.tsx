@@ -15,6 +15,7 @@ import {
   fillPainting,
   fillPlaster,
   fillTiling,
+  type FormExtras,
 } from "@/components/room-form/defaults";
 import { FinishesFields } from "@/components/room-form/FinishesFields";
 import {
@@ -29,9 +30,9 @@ import { PaintingFields } from "@/components/room-form/PaintingFields";
 import { PlasterFields } from "@/components/room-form/PlasterFields";
 import { TemplatePicker } from "@/components/room-form/TemplatePicker";
 import { TilingFields } from "@/components/room-form/TilingFields";
+import { WaterproofingFields } from "@/components/room-form/WaterproofingFields";
 import { api } from "@/lib/api";
 import type {
-  ExtrasConfig,
   FinishesConfig,
   MasonryConfig,
   PaintingConfig,
@@ -40,6 +41,7 @@ import type {
   RoomPayload,
   RoomTemplate,
   TilingConfig,
+  WaterproofingConfig,
 } from "@/types/domain";
 
 interface RoomFormModalProps {
@@ -55,7 +57,7 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
   const [plaster, setPlaster] = useState<PlasterConfig>(DEFAULT_PLASTER);
   const [tiling, setTiling] = useState<TilingConfig>(DEFAULT_TILING);
   const [painting, setPainting] = useState<PaintingConfig>(DEFAULT_PAINTING);
-  const [extras, setExtras] = useState<ExtrasConfig>(DEFAULT_EXTRAS);
+  const [extras, setExtras] = useState<FormExtras>(DEFAULT_EXTRAS);
   const [submitting, setSubmitting] = useState(false);
   const [templates, setTemplates] = useState<RoomTemplate[]>([]);
   const [template, setTemplate] = useState<RoomTemplate>();
@@ -105,7 +107,7 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
     setGeometry((prev) => ({ ...prev, ...changes }));
   }
 
-  function changeExtras(changes: Partial<ExtrasConfig>) {
+  function changeExtras(changes: Partial<FormExtras>) {
     setExtras((prev) => ({ ...prev, ...changes }));
   }
 
@@ -113,6 +115,13 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
     setExtras((prev) => ({
       ...prev,
       finishes: typeof action === "function" ? action(prev.finishes) : action,
+    }));
+  }
+
+  function setWaterproofing(action: SetStateAction<WaterproofingConfig>) {
+    setExtras((prev) => ({
+      ...prev,
+      waterproofing: typeof action === "function" ? action(prev.waterproofing) : action,
     }));
   }
 
@@ -178,6 +187,13 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
           setConfig={setFinishes}
           openings={extras.openings}
           surfaceType={geometry.surfaceType}
+        />
+        <WaterproofingFields
+          config={extras.waterproofing}
+          setConfig={setWaterproofing}
+          openings={extras.openings}
+          surfaceType={geometry.surfaceType}
+          hasScreed={plaster.enabled && plaster.contrapiso.enabled}
         />
 
         <div className="flex justify-end gap-2 pt-2">

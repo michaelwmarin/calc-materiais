@@ -170,12 +170,49 @@ export interface FinishesConfig {
   };
 }
 
+export type WaterproofingSystem = "ARGAMASSA_POLIMERICA" | "MANTA_ASFALTICA" | "MEMBRANA_ACRILICA";
+
+export interface CoatingConfig {
+  consumption_kg_m2: number;
+  package_kg: number;
+  loss_pct: number;
+}
+
+export interface WaterproofingConfig {
+  enabled: boolean;
+  /** Cada sistema guarda os próprios números; só o escolhido é calculado. */
+  system: WaterproofingSystem;
+  upturn_enabled: boolean;
+  upturn_height_m: number;
+  /** Só vale quando a lista de vãos não tem portas. */
+  doors_width_m: number;
+  extra_area_m2: number;
+  polymer: CoatingConfig;
+  acrylic: CoatingConfig;
+  sheet: {
+    roll_area_m2: number;
+    /** Faz parte do sistema: o ajuste global de perda não a substitui. */
+    overlap_pct: number;
+    loss_pct: number;
+    primer: boolean;
+    primer_l_m2: number;
+  };
+  protection: {
+    enabled: boolean;
+    thickness_mm: number;
+    mix: "1:3" | "1:4";
+    loss_pct: number;
+  };
+}
+
 /** Coluna JSON comum aos módulos que não têm coluna própria. */
 export interface ExtrasConfig {
   openings: Opening[];
   /** De onde sai a área descontada das paredes; com a lista vazia, vale sempre a manual. */
   openings_source: "LISTA" | "MANUAL";
   finishes: FinishesConfig;
+  /** Ausente ou nulo com o módulo desligado. */
+  waterproofing?: WaterproofingConfig | null;
 }
 
 export interface RoomGeometryResult {
@@ -295,6 +332,27 @@ export interface FinishesResult {
   sill: PiecesResult | null;
 }
 
+export interface WaterproofingResult {
+  system: WaterproofingSystem;
+  floor_area_m2: number;
+  perimeter_m: number;
+  doors_width_m: number;
+  doors_source: "LISTA" | "MANUAL" | "NENHUM";
+  upturn_height_m: number;
+  upturn_area_m2: number;
+  extra_area_m2: number;
+  area_m2: number;
+  consumption_per_m2: number;
+  loss_pct: number;
+  demand: number;
+  demand_unit: "kg" | "m²";
+  package_size: number;
+  packages_count: number;
+  primer_l_m2: number;
+  primer_liters: number;
+  protection: PlasterLayerResult | null;
+}
+
 export interface RoomCalculationSummary {
   geometry: RoomGeometryResult;
   masonry: MasonryResult | null;
@@ -302,6 +360,7 @@ export interface RoomCalculationSummary {
   tiling: TilingResult | null;
   painting: PaintingResult | null;
   finishes: FinishesResult | null;
+  waterproofing: WaterproofingResult | null;
 }
 
 export interface RoomPayload {

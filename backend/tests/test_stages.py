@@ -23,7 +23,7 @@ from app.services.stages import STAGE_LABELS, STAGES
 from app.services.units import unit_text
 
 CSV_HEADER = ["Categoria", "Material", "Especificação", "Quantidade", "Unidade", "Embalagem sugerida"]
-ORDER = ["ALVENARIA", "REVESTIMENTO_BASE", "PISOS_AZULEJOS", "RODAPES_SOLEIRAS", "PINTURA"]
+ORDER = ["ALVENARIA", "REVESTIMENTO_BASE", "IMPERMEABILIZACAO", "PISOS_AZULEJOS", "RODAPES_SOLEIRAS", "PINTURA"]
 WALL = {
     "name": "Muro", "surface_type": "MURO", "width_m": 0.14, "length_m": 25.0, "ceiling_height_m": 1.0,
     "openings_area_m2": 0.0,
@@ -35,7 +35,7 @@ BATHROOM = {
     "openings_area_m2": 1.5,
     "tiling_config": {"enabled": True, "wall_enabled": True},
     "painting_config": {"enabled": True},
-    "extras_config": {"finishes": {"enabled": True}},
+    "extras_config": {"finishes": {"enabled": True}, "waterproofing": {"enabled": True}},
 }
 
 
@@ -133,7 +133,7 @@ def test_cement_hint_only_where_the_other_stage_has_cement(project: Project, roo
     assert hints["PISOS_AZULEJOS"] is None and hints["PINTURA"] is None
 
     rooms[1].plaster_config = None
-    assert [s.cement_hint for s in build_shopping_list(project, rooms).stages] == [None] * 4
+    assert [s.cement_hint for s in build_shopping_list(project, rooms).stages] == [None] * 5
 
 
 def test_pdf_has_one_section_per_stage(project: Project, rooms: list[Room]) -> None:
@@ -145,16 +145,17 @@ def test_pdf_has_one_section_per_stage(project: Project, rooms: list[Room]) -> N
         "2. Lista de Compras por Etapa",
         "2.1 Alvenaria",
         "2.2 Revestimento de Base",
-        "2.3 Pisos e Azulejos",
-        "2.4 Rodapés, Soleiras e Peitoris",
-        "2.5 Pintura",
+        "2.3 Impermeabilização",
+        "2.4 Pisos e Azulejos",
+        "2.5 Rodapés, Soleiras e Peitoris",
+        "2.6 Pintura",
         "3. Observações da Obra",
     ]
     assert "Categoria" not in lines
-    assert lines.count("Material") == 5  # each stage has its own table header
+    assert lines.count("Material") == 6  # each stage has its own table header
     at = lines.index
     assert at("2.1 Alvenaria") < at("Bloco cerâmico 9x19x19 cm") < at("2.2 Revestimento de Base")
-    assert at("2.3 Pisos e Azulejos") < at("Argamassa colante AC-II") < at("2.4 Rodapés, Soleiras e Peitoris")
+    assert at("2.4 Pisos e Azulejos") < at("Argamassa colante AC-II") < at("2.5 Rodapés, Soleiras e Peitoris")
     text = " ".join(lines)
     assert "Cimento da obra inteira" in text and "AVISO NORMATIVO" in text and "Somente a etapa" not in text
 
@@ -238,7 +239,7 @@ def test_api_filters_by_stage(client: TestClient, admin_headers: dict[str, str],
     assert sections == ["2. Lista de Compras por Etapa", "2.1 Pintura"]
 
 
-@pytest.mark.parametrize("stage", ["IMPERMEABILIZACAO", "alvenaria", "", "PINTURA' OR 1=1"])
+@pytest.mark.parametrize("stage", ["TELHADO", "alvenaria", "", "PINTURA' OR 1=1"])
 def test_api_refuses_an_unknown_stage(
     client: TestClient, admin_headers: dict[str, str], saved: str, stage: str
 ) -> None:
@@ -266,7 +267,7 @@ def test_exports_record_the_stage(
 def test_registry_is_the_only_list_of_stages() -> None:
     assert [stage.code for stage in STAGES] == list(get_args(ConstructionStage)) == ORDER
     assert list(STAGE_LABELS.values()) == [
-        "Alvenaria", "Revestimento de Base", "Pisos e Azulejos",
+        "Alvenaria", "Revestimento de Base", "Impermeabilização", "Pisos e Azulejos",
         "Rodapés, Soleiras e Peitoris", "Pintura",
     ]
 
@@ -276,7 +277,7 @@ def test_a_new_stage_stays_hidden_without_materials(
 ) -> None:
     before = build_shopping_list(project, rooms)
     labels = list(STAGE_LABELS.items())
-    labels.insert(2, ("IMPERMEABILIZACAO", "Impermeabilização"))  # type: ignore[arg-type]
+    labels.insert(2, ("TELHADO", "Telhado"))  # type: ignore[arg-type]
     monkeypatch.setattr(aggregator, "STAGE_LABELS", dict(labels))
     assert build_shopping_list(project, rooms) == before
 
@@ -292,6 +293,9 @@ def test_a_new_stage_stays_hidden_without_materials(
         ("barra", "barra", "barras"),
         ("rolos 10 m", "rolo de 10 m", "rolos de 10 m"),
         ("balde 18 kg", "balde de 18 kg", "baldes de 18 kg"),
+        ("caixas 18 kg", "caixa de 18 kg", "caixas de 18 kg"),
+        ("latas 18 L", "lata de 18 L", "latas de 18 L"),
+        ("galão 3,6 L", "galão de 3,6 L", "galões de 3,6 L"),
         ("m³", "m³", "m³"),
         ("kg", "kg", "kg"),
     ],

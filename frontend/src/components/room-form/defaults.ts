@@ -6,6 +6,7 @@ import type {
   PaintingConfig,
   PlasterConfig,
   TilingConfig,
+  WaterproofingConfig,
 } from "@/types/domain";
 
 export const DEFAULT_MASONRY: MasonryConfig = {
@@ -53,7 +54,25 @@ export const DEFAULT_PAINTING: PaintingConfig = {
   loss_pct: 5,
 };
 
-export const DEFAULT_EXTRAS: ExtrasConfig = {
+export const DEFAULT_WATERPROOFING: WaterproofingConfig = {
+  enabled: false,
+  system: "ARGAMASSA_POLIMERICA",
+  upturn_enabled: true,
+  upturn_height_m: 0.3,
+  doors_width_m: 0,
+  extra_area_m2: 0,
+  polymer: { consumption_kg_m2: 3, package_kg: 18, loss_pct: 10 },
+  acrylic: { consumption_kg_m2: 1.3, package_kg: 18, loss_pct: 10 },
+  sheet: { roll_area_m2: 10, overlap_pct: 10, loss_pct: 0, primer: true, primer_l_m2: 0.35 },
+  protection: { enabled: false, thickness_mm: 30, mix: "1:3", loss_pct: 10 },
+};
+
+/** Extras no formulário, onde a impermeabilização está sempre preenchida, ligada ou não. */
+export interface FormExtras extends ExtrasConfig {
+  waterproofing: WaterproofingConfig;
+}
+
+export const DEFAULT_EXTRAS: FormExtras = {
   openings: [],
   openings_source: "LISTA",
   finishes: {
@@ -69,6 +88,7 @@ export const DEFAULT_EXTRAS: ExtrasConfig = {
     threshold: { enabled: false, unit: "UN", quantity: 0, width_m: 0.8, depth_cm: 15, loss_pct: 0 },
     sill: { enabled: false, unit: "UN", side_m: 0.05, depth_cm: 15, loss_pct: 0 },
   },
+  waterproofing: DEFAULT_WATERPROOFING,
 };
 
 /** Limites da API para os campos de rodapé, soleira e peitoril. */
@@ -81,6 +101,20 @@ export const FINISH_LIMITS = {
   width_m: { min: 0.01, max: 20 },
   side_m: { min: 0, max: 0.5 },
   depth_cm: { min: 1, max: 100 },
+} as const;
+
+/** Limites da API para os campos de impermeabilização. */
+export const WATERPROOFING_LIMITS = {
+  upturn_height_m: { min: 0.05, max: 2 },
+  doors_width_m: { min: 0, max: 100 },
+  extra_area_m2: { min: 0, max: 500 },
+  consumption_kg_m2: { min: 0.1, max: 20 },
+  package_kg: { min: 0.5, max: 50 },
+  loss_pct: { min: 0, max: 50 },
+  roll_area_m2: { min: 1, max: 50 },
+  overlap_pct: { min: 0, max: 50 },
+  primer_l_m2: { min: 0.05, max: 2 },
+  thickness_mm: { min: 5, max: 150 },
 } as const;
 
 export const MAX_OPENINGS = 30;
@@ -138,8 +172,9 @@ export function cleanReserves(tiling: TilingConfig): TilingConfig {
   };
 }
 
-export function fillExtras(saved: ExtrasConfig | null): ExtrasConfig {
-  const { finishes } = DEFAULT_EXTRAS;
+export function fillExtras(saved: ExtrasConfig | null): FormExtras {
+  const { finishes, waterproofing } = DEFAULT_EXTRAS;
+  const proofing = saved?.waterproofing;
   return {
     ...DEFAULT_EXTRAS,
     ...saved,
@@ -150,12 +185,21 @@ export function fillExtras(saved: ExtrasConfig | null): ExtrasConfig {
       threshold: { ...finishes.threshold, ...saved?.finishes?.threshold },
       sill: { ...finishes.sill, ...saved?.finishes?.sill },
     },
+    waterproofing: {
+      ...waterproofing,
+      ...proofing,
+      polymer: { ...waterproofing.polymer, ...proofing?.polymer },
+      acrylic: { ...waterproofing.acrylic, ...proofing?.acrylic },
+      sheet: { ...waterproofing.sheet, ...proofing?.sheet },
+      protection: { ...waterproofing.protection, ...proofing?.protection },
+    },
   };
 }
 
+type Limits = Readonly<Record<string, { min: number; max: number } | undefined>>;
+
 /** Troca pelo padrão o número fora do limite: só pode estar em um campo que ficou oculto. */
-function cleanGroup<T extends object>(group: T, defaults: T): T {
-  const limits: Record<string, { min: number; max: number } | undefined> = FINISH_LIMITS;
+function cleanGroup<T extends object>(group: T, defaults: T, limits: Limits = FINISH_LIMITS): T {
   const entries = Object.entries(group).map(([key, value]) => {
     const limit = limits[key];
     const invalid = limit && !(value >= limit.min && value <= limit.max);
@@ -164,10 +208,24 @@ function cleanGroup<T extends object>(group: T, defaults: T): T {
   return Object.fromEntries(entries) as T;
 }
 
-/** Sem vãos nem acabamentos, a coluna continua vazia, como nos cômodos antigos. */
-export function cleanExtras(extras: ExtrasConfig): ExtrasConfig | null {
+function cleanWaterproofing(config: WaterproofingConfig): WaterproofingConfig | null {
+  if (!config.enabled) return null;
+  const defaults = DEFAULT_WATERPROOFING;
+  const clean = <T extends object>(group: T, original: T) => cleanGroup(group, original, WATERPROOFING_LIMITS);
+  return {
+    ...clean(config, defaults),
+    polymer: clean(config.polymer, defaults.polymer),
+    acrylic: clean(config.acrylic, defaults.acrylic),
+    sheet: clean(config.sheet, defaults.sheet),
+    protection: clean(config.protection, defaults.protection),
+  };
+}
+
+/** Sem vãos, acabamentos nem impermeabilização, a coluna continua vazia, como nos cômodos antigos. */
+export function cleanExtras(extras: FormExtras): ExtrasConfig | null {
   const { openings, finishes } = extras;
-  if (openings.length === 0 && !finishes.enabled) return null;
+  const waterproofing = cleanWaterproofing(extras.waterproofing);
+  if (openings.length === 0 && !finishes.enabled && !waterproofing) return null;
   const defaults = DEFAULT_EXTRAS.finishes;
   return {
     ...extras,
@@ -177,5 +235,6 @@ export function cleanExtras(extras: ExtrasConfig): ExtrasConfig | null {
       threshold: cleanGroup(finishes.threshold, defaults.threshold),
       sill: cleanGroup(finishes.sill, defaults.sill),
     },
+    waterproofing,
   };
 }

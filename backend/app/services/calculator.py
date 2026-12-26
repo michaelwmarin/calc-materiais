@@ -6,7 +6,7 @@ Covers the construction stages based on standard Brazilian TCPO/SINAPI consumpti
 3. Pisos e Azulejos (tiles, boxes, AC-I/AC-II/AC-III adhesive, grout)
 4. Pintura (sealer, putty, paint broken into 18 L cans and 3.6 L gallons)
 
-Openings, baseboards, thresholds and window sills are in `finishes.py`.
+Openings, baseboards, thresholds and window sills are in `finishes.py`; waterproofing, in `waterproofing.py`.
 """
 
 from dataclasses import dataclass
@@ -17,7 +17,6 @@ from app.schemas.calculation import (
     ExtrasConfig,
     MasonryConfig,
     MasonryResult,
-    MortarMix,
     PaintingConfig,
     PaintingResult,
     PlasterConfig,
@@ -33,7 +32,9 @@ from app.schemas.calculation import (
 )
 from app.services.finishes import calculate_finishes, effective_openings_area
 from app.services.formatting import _fmt_int_pt
+from app.services.mortar import MORTAR_MIX_SPECS, compute_mortar_layer
 from app.services.rounding import _ceil_clean, _exact
+from app.services.waterproofing import calculate_waterproofing
 
 CEMENT_BAG_KG = 50.0
 LIME_BAG_KG = 20.0
@@ -52,13 +53,6 @@ class BlockSpec:
     label: str
     units_per_m2: float
     mortar_m3_per_m2: float
-
-
-@dataclass(frozen=True)
-class MortarMixSpec:
-    cement_kg_per_m3: float
-    sand_m3_per_m3: float
-    lime_kg_per_m3: float = 0.0
 
 
 BLOCK_SPECS: dict[BlockType, BlockSpec] = {
@@ -83,15 +77,6 @@ BLOCK_SPECS: dict[BlockType, BlockSpec] = {
         mortar_m3_per_m2=0.022,
     ),
 }
-
-MORTAR_MIX_SPECS: dict[MortarMix, MortarMixSpec] = {
-    "1:3": MortarMixSpec(cement_kg_per_m3=420.0, sand_m3_per_m3=1.05, lime_kg_per_m3=0.0),
-    "1:4": MortarMixSpec(cement_kg_per_m3=340.0, sand_m3_per_m3=1.10, lime_kg_per_m3=0.0),
-    "1:6": MortarMixSpec(cement_kg_per_m3=240.0, sand_m3_per_m3=1.15, lime_kg_per_m3=0.0),
-    "1:2:8": MortarMixSpec(cement_kg_per_m3=170.0, sand_m3_per_m3=1.10, lime_kg_per_m3=170.0),
-    "1:1:6": MortarMixSpec(cement_kg_per_m3=220.0, sand_m3_per_m3=1.08, lime_kg_per_m3=110.0),
-}
-
 
 def split_paint_containers(liters: float) -> tuple[int, int]:
     """Break a liquid volume into 18 L cans and 3.6 L gallons (4+ gallons become one can)."""
@@ -209,24 +194,9 @@ def calculate_masonry(
 
 
 def _compute_plaster_layer(
-    name: str,
-    area_m2: float,
-    layer: PlasterLayerConfig,
-    loss_pct: float,
+    name: str, area_m2: float, layer: PlasterLayerConfig, loss_pct: float
 ) -> PlasterLayerResult:
-    mix = MORTAR_MIX_SPECS[layer.mix]
-    volume_m3 = area_m2 * (layer.thickness_mm / 1000.0) * (1.0 + loss_pct / 100.0)
-    return PlasterLayerResult(
-        name=name,
-        area_m2=round(area_m2, 2),
-        thickness_mm=layer.thickness_mm,
-        loss_pct=round(loss_pct, 2),
-        mix=layer.mix,
-        volume_m3=_exact(volume_m3),
-        cement_kg=_exact(volume_m3 * mix.cement_kg_per_m3),
-        sand_m3=_exact(volume_m3 * mix.sand_m3_per_m3),
-        lime_kg=_exact(volume_m3 * mix.lime_kg_per_m3),
-    )
+    return compute_mortar_layer(name, area_m2, layer.thickness_mm, layer.mix, loss_pct)
 
 
 def _compute_screed(floor_area_m2: float, config: ScreedConfig, loss_pct: float) -> PlasterLayerResult:
@@ -462,4 +432,5 @@ def calculate_room(
         tiling=tiling_res,
         painting=painting_res,
         finishes=calculate_finishes(geometry, extras, loss_override_pct) if extras else None,
+        waterproofing=calculate_waterproofing(geometry, extras, loss_override_pct) if extras else None,
     )

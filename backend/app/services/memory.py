@@ -21,12 +21,22 @@ from app.schemas.calculation import (
     PlasterResult,
     RoomCalculationSummary,
     TilingConfig,
+    WaterproofingResult,
+    WaterproofingSystem,
 )
-from app.services.calculator import BLOCK_SPECS, MORTAR_MIX_SPECS, SCREED_NAME, SCREED_WATER_L_PER_KG
+from app.services.calculator import BLOCK_SPECS, SCREED_NAME, SCREED_WATER_L_PER_KG
 from app.services.formatting import _fmt_measure_pt, _fmt_num_pt, _fmt_trimmed_pt
+from app.services.mortar import MORTAR_MIX_SPECS
 
 # Demands of one material across the project, keyed by material (and variant, when it has one)
 ParcelsByMaterial = dict[Hashable, list[CalculationParcel]]
+
+# Part of the `item_key` of the purchases: changing them orphans what was already recorded
+WATERPROOFING_KEYS: dict[WaterproofingSystem, str] = {
+    "ARGAMASSA_POLIMERICA": "polymer_mortar",
+    "MANTA_ASFALTICA": "asphalt_sheet",
+    "MEMBRANA_ACRILICA": "acrylic_membrane",
+}
 
 BASE_UNITS: dict[BaseType, str] = {"area": "m²", "linear": "m", "unit": "un", "volume": "m³"}
 
@@ -144,10 +154,30 @@ def _plaster_parcel(
     return parcel
 
 
+def _perimeter_text(result: BaseboardResult | WaterproofingResult) -> str:
+    text = f"{_fmt_measure_pt(result.perimeter_m)} m"
+    if result.doors_width_m:
+        text = f"({text} − {_fmt_measure_pt(result.doors_width_m)} m de portas)"
+    return text
+
+
+def _waterproofed_terms(
+    result: WaterproofingResult, per_m2: float, unit: str, detail: str | None = None
+) -> list[CalculationTerm]:
+    """One product over the floor, the upturn and the extra area."""
+    upturn = f"{_perimeter_text(result)} × {_fmt_measure_pt(result.upturn_height_m)} m"
+    bases = (
+        ("Piso", result.floor_area_m2, None),
+        ("Subida nas paredes", result.upturn_area_m2, upturn),
+        ("Área extra", result.extra_area_m2, None),
+    )
+    return [
+        make_term(label, area, per_m2, unit, detail, base_text=text) for label, area, text in bases if area > 0
+    ]
+
+
 def _baseboard_term(baseboard: BaseboardResult) -> CalculationTerm:
-    text = f"{_fmt_measure_pt(baseboard.perimeter_m)} m"
-    if baseboard.doors_width_m:
-        text = f"({text} − {_fmt_measure_pt(baseboard.doors_width_m)} m de portas)"
+    text = _perimeter_text(baseboard)
     return make_term("Perímetro", baseboard.net_length_m, 1.0, "m", "", "linear", text)
 
 
@@ -246,6 +276,20 @@ def add_room_parcels(parcels: ParcelsByMaterial, room: Room, calc: RoomCalculati
             add(("putty", painting.putty_type), putty, loss, painting.putty_kg, "kg")
         add("paint", coated(painting.coats, painting_cfg.paint_yield_m2_per_l), loss, painting.paint_liters, "L")
 
+    if proofing := calc.waterproofing:
+        per_m2, unit, loss = proofing.consumption_per_m2, proofing.demand_unit, proofing.loss_pct
+        detail = None
+        if proofing.system == "MANTA_ASFALTICA":
+            detail = f"{_fmt_trimmed_pt(per_m2, 4)} de sobreposição" if per_m2 > 1 else ""
+        terms = _waterproofed_terms(proofing, per_m2, unit, detail)
+        add((WATERPROOFING_KEYS[proofing.system], proofing.package_size), terms, loss, proofing.demand, unit)
+        primer = _waterproofed_terms(proofing, proofing.primer_l_m2, "L")
+        add("asphalt_primer", primer, loss, proofing.primer_liters, "L")
+        if layer := proofing.protection:
+            mix = MORTAR_MIX_SPECS[layer.mix]
+            cement, sand = _layer_term(layer, mix.cement_kg_per_m3, "kg"), _layer_term(layer, mix.sand_m3_per_m3, "m³")
+            add("protection_cement", [cement], layer.loss_pct, layer.cement_kg, "kg")
+            add("protection_sand", [sand], layer.loss_pct, layer.sand_m3, "m³")
 
     if finishes := calc.finishes:
         if baseboard := finishes.baseboard:

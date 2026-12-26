@@ -21,8 +21,9 @@ class Stage:
 STAGES = (
     Stage("ALVENARIA", "Alvenaria", "masonry_config", "masonry_cement"),
     Stage("REVESTIMENTO_BASE", "Revestimento de Base", "plaster_config", "plaster_cement"),
+    # This one and the baseboards are kept in the shared `extras_config`, which is not exclusive to them
+    Stage("IMPERMEABILIZACAO", "Impermeabilização", cement_key="protection_cement"),
     Stage("PISOS_AZULEJOS", "Pisos e Azulejos", "tiling_config"),
-    # Kept in the shared `extras_config`, which is not exclusive to it
     Stage("RODAPES_SOLEIRAS", "Rodapés, Soleiras e Peitoris"),
     Stage("PINTURA", "Pintura", "painting_config"),
 )

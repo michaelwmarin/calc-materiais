@@ -19,6 +19,7 @@ import { ProjectFormModal } from "@/components/ProjectFormModal";
 import { PurchasePanel } from "@/components/PurchasePanel";
 import { RoomFormModal } from "@/components/RoomFormModal";
 import { ShoppingListPanel } from "@/components/ShoppingListPanel";
+import { WaterproofingSummary } from "@/components/WaterproofingSummary";
 import { api, ApiError } from "@/lib/api";
 import { formatNumber, USAGE_LABELS } from "@/lib/format";
 import { differingGlobalLoss, type GlobalLoss } from "@/lib/loss";
@@ -296,7 +297,8 @@ export default function ObraDetalhePage() {
               ) : (
                 <div className="space-y-4">
                   {project.rooms.map((room) => {
-                    const { geometry, masonry, plaster, tiling, painting, finishes } = room.calculation;
+                    const { geometry, masonry, plaster, tiling, painting, finishes, waterproofing } =
+                      room.calculation;
                     const screed = plaster?.layers.find((l) => l.loss_pct !== plaster.loss_pct);
                     return (
                       <article
@@ -440,9 +442,11 @@ export default function ObraDetalhePage() {
                             </div>
                           )}
 
+                          {waterproofing && <WaterproofingSummary result={waterproofing} />}
+
                           {finishes && <FinishesSummary finishes={finishes} />}
 
-                          {!masonry && !plaster && !tiling && !painting && !finishes && (
+                          {!masonry && !plaster && !tiling && !painting && !finishes && !waterproofing && (
                             <p className="text-xs text-[#64748B]">
                               Nenhum módulo habilitado neste cômodo. Clique em Editar para ativar os
                               cálculos.

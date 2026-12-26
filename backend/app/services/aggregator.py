@@ -36,6 +36,7 @@ from app.services.memory import (
 from app.services.rooms import calculate_stored_room
 from app.services.rounding import _ceil_2dp, _ceil_clean
 from app.services.stages import CEMENT_KEYS, STAGE_LABELS
+from app.services.units import unit_text
 from app.services.whatsapp import build_whatsapp_text
 
 TILE_MATERIALS = {
@@ -88,12 +89,13 @@ def _build_cement_hint(parcels: ParcelsByMaterial, stage: ConstructionStage) -> 
 
 def _build_cement_note(parcels: ParcelsByMaterial) -> str | None:
     """Total for buying the cement of every stage at once: each stage rounds its own bags up."""
-    demands = [total_demand(parcels[key]) for key in CEMENT_KEYS.values() if parcels.get(key)]
+    by_label = {STAGE_LABELS[s].lower(): total_demand(rows) for s, key in CEMENT_KEYS.items() if (rows := parcels.get(key))}
+    demands = by_label.values()
     if len(demands) < 2:
         return None
     by_stage = sum(_ceil_clean(kg / CEMENT_BAG_KG) for kg in demands)
     together = _ceil_clean(sum(demands) / CEMENT_BAG_KG)
-    note = f"Cimento da obra inteira (alvenaria + revestimento de base): {_count_cement_bags(together)}"
+    note = f"Cimento da obra inteira ({' + '.join(by_label)}): {_count_cement_bags(together)}"
     if together < by_stage:
         return (
             f"{note} se a compra for feita de uma só vez, {by_stage - together} a menos"
@@ -190,7 +192,34 @@ def build_shopping_list(
                 )
             )
 
-    def add_paint(key: Hashable, material: str) -> None:
+    def add_packages(
+        stage: ConstructionStage, key: Hashable, material: str, package: str, size: float, unit: str
+    ) -> None:
+        """Material bought in closed packages of any size: `package` in the singular, such as `rolo`."""
+        if rows := parcels.get(key):
+            demand = total_demand(rows)
+            count = _ceil_clean(demand / size)
+            size_text = f"{_fmt_trimmed_pt(size, 2)} {unit}"
+            estimate = "área estimada" if unit == "m²" else "consumo estimado"
+            items.append(
+                ShoppingListItem(
+                    item_key=_item_key(stage, key),
+                    category=STAGE_LABELS[stage],
+                    stage=stage,
+                    material=material,
+                    specification=(
+                        f"{package.capitalize()} de {size_text} ({estimate}: {_fmt_num_pt(demand, 1)} {unit})"
+                    ),
+                    quantity=float(count),
+                    unit=f"{unit_text(package, 2)} {size_text}",
+                    calculation=build_item_calculation(
+                        rows, describe_packages(demand, unit, size, count, unit_text(package, count))
+                    ),
+                )
+            )
+
+    def add_paint(key: Hashable, material: str, stage: ConstructionStage = "PINTURA") -> None:
+        """Liquid bought in 18 L cans and 3.6 L gallons."""
         if rows := parcels.get(key):
             liters = total_demand(rows)
             containers = split_paint_containers(liters)
@@ -200,9 +229,9 @@ def build_shopping_list(
                 rounding += f"; o volume exato define a compra: {packaging}"
             items.append(
                 ShoppingListItem(
-                    item_key=_item_key("PINTURA", key),
-                    category=STAGE_LABELS["PINTURA"],
-                    stage="PINTURA",
+                    item_key=_item_key(stage, key),
+                    category=STAGE_LABELS[stage],
+                    stage=stage,
                     material=material,
                     specification=f"Volume estimado: {_fmt_num_pt(liters, 1)} L",
                     quantity=round(liters, 1),
@@ -241,6 +270,18 @@ def build_shopping_list(
     add_bags("REVESTIMENTO_BASE", "plaster_cement", "Cimento Portland (chapisco/reboco/contrapiso)", CEMENT_BAG_KG)
     add_bags("REVESTIMENTO_BASE", "plaster_lime", "Cal hidratada (reboco/emboço)", LIME_BAG_KG)
     add_sand("REVESTIMENTO_BASE", "plaster_sand", "Areia lavada (revestimento de base)")
+
+    # Impermeabilização
+    for prefix, material, package, unit in (
+        ("polymer_mortar", "Argamassa polimérica flexível", "caixa", "kg"),
+        ("asphalt_sheet", "Manta asfáltica", "rolo", "m²"),
+        ("acrylic_membrane", "Membrana acrílica líquida", "balde", "kg"),
+    ):
+        for key in _variants(parcels, prefix):
+            add_packages("IMPERMEABILIZACAO", key, material, package, key[1], unit)
+    add_paint("asphalt_primer", "Primer asfáltico", "IMPERMEABILIZACAO")
+    add_bags("IMPERMEABILIZACAO", "protection_cement", "Cimento Portland (proteção mecânica)", CEMENT_BAG_KG)
+    add_sand("IMPERMEABILIZACAO", "protection_sand", "Areia média lavada (proteção mecânica)")
 
     # Pisos e Azulejos
     for key in _variants(parcels, "tiles"):
