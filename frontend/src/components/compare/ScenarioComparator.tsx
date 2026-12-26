@@ -252,8 +252,7 @@ export function ScenarioComparator({ projectId, rooms, initialRoom }: ScenarioCo
           <ComparisonResult
             result={compared.response}
             labels={compared.labels}
-            prices={prices}
-            onPricesChange={setPrices}
+            pricing={{ prices, onChange: setPrices }}
           />
         </section>
       )}

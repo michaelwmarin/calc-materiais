@@ -45,6 +45,8 @@ const EVENT_LABELS: Record<string, string> = {
   element_deleted: "Elemento excluído",
   export_pdf: "Exportação em PDF",
   export_csv: "Exportação em CSV",
+  revision_created: "Revisão salva",
+  revision_deleted: "Revisão excluída",
   purchase_plan_started: "Compras iniciadas",
   purchase_plan_updated: "Orçado atualizado",
   purchase_created: "Compra lançada",

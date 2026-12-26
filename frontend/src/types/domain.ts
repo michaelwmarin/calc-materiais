@@ -832,8 +832,9 @@ export interface ComparedItem {
   quantity_text: string;
   packaging_note: string | null;
   packages: PurchaseUnit[];
-  formula: string;
-  rounding: string;
+  /** Memória de cálculo. Uma revisão salva não a guarda. */
+  formula: string | null;
+  rounding: string | null;
 }
 
 export interface ComparisonRow {
@@ -860,4 +861,46 @@ export interface ComparisonResponse {
   loss_override_pct: number | null;
   stages: { stage: ConstructionStage; label: string; items_a: number; items_b: number; changed: number }[];
   rows: ComparisonRow[];
+}
+
+export interface RevisionInfo {
+  /** Id, número e data são null no estado atual da obra. */
+  id: string | null;
+  revision_number: number | null;
+  note: string | null;
+  global_loss_pct: number | null;
+  created_at: string | null;
+  room_count: number;
+  element_count: number;
+  item_count: number;
+}
+
+export interface Revision extends RevisionInfo {
+  id: string;
+  revision_number: number;
+  created_at: string;
+}
+
+export interface RevisionList {
+  limit: number;
+  /** Da mais nova para a mais antiga. */
+  revisions: Revision[];
+}
+
+/** Um cômodo ou elemento que não é igual nos dois lados. */
+export interface PartChange {
+  id: string;
+  name: string;
+  kind: string;
+  measures: string;
+  status: "added" | "removed" | "changed";
+  changes: { field: string; a: string; b: string }[];
+}
+
+export interface RevisionComparison {
+  a: RevisionInfo;
+  b: RevisionInfo;
+  rooms: PartChange[];
+  elements: PartChange[];
+  materials: ComparisonResponse;
 }

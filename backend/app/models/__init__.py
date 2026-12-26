@@ -6,6 +6,7 @@ from app.models.element import ProjectElement
 from app.models.project import Project
 from app.models.purchase import PurchaseEntry, PurchaseItem, PurchasePlan
 from app.models.reset_token import PasswordResetToken
+from app.models.revision import ProjectRevision
 from app.models.room import Room
 from app.models.setting import SystemSetting
 from app.models.user import User
@@ -15,6 +16,7 @@ __all__ = [
     "PasswordResetToken",
     "Project",
     "ProjectElement",
+    "ProjectRevision",
     "PurchaseEntry",
     "PurchaseItem",
     "PurchasePlan",

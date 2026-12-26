@@ -17,6 +17,9 @@ import type {
   PublicAuthConfig,
   PurchaseEntryPayload,
   PurchaseSummary,
+  Revision,
+  RevisionComparison,
+  RevisionList,
   RoomItem,
   RoomPayload,
   RoomTemplate,
@@ -242,6 +245,20 @@ export const api = {
     }),
 
   /** Só calcula: nada é salvo. */
+  // Revisões
+  getRevisions: (projectId: string) => request<RevisionList>(`/api/projects/${projectId}/revisions`),
+  createRevision: (projectId: string, note: string) =>
+    request<Revision>(`/api/projects/${projectId}/revisions`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    }),
+  /** `against` é o id de outra revisão ou "current", o estado atual da obra. */
+  compareRevision: (projectId: string, revisionId: string, against: string) =>
+    request<RevisionComparison>(
+      `/api/projects/${projectId}/revisions/${revisionId}/compare?against=${encodeURIComponent(against)}`,
+    ),
+  deleteRevision: (projectId: string, revisionId: string) =>
+    request<void>(`/api/projects/${projectId}/revisions/${revisionId}`, { method: "DELETE" }),
   compareScenarios: (projectId: string, payload: ComparisonPayload) =>
     request<ComparisonResponse>(`/api/projects/${projectId}/compare`, {
       method: "POST",

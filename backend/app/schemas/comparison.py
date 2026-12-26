@@ -32,8 +32,23 @@ class ComparedItem(BaseModel):
     quantity_text: str  # PT-BR, e.g. "1 saco de 50 kg"
     packaging_note: str | None = None
     packages: list[PurchaseUnit]
-    formula: str  # short calculation memory
-    rounding: str
+    # Short calculation memory; a revision does not keep it
+    formula: str | None = None
+    rounding: str | None = None
+
+
+class MaterialItem(ComparedItem):
+    stage: ConstructionStage
+
+
+class MaterialList(BaseModel):
+    """One side of a comparison: calculated now, or read from a saved revision."""
+
+    floor_area_m2: float
+    wall_area_m2: float
+    cement_note: str | None = None  # total, when more than one stage uses cement
+    loss_override_pct: float | None = None
+    items: list[MaterialItem]
 
 
 class ComparisonRow(BaseModel):

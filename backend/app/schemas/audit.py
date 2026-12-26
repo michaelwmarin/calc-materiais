@@ -1,20 +1,17 @@
 """Audit log schemas (admin only)."""
 
-from datetime import UTC, datetime
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
-from pydantic import AfterValidator, BaseModel
+from pydantic import BaseModel
+
+from app.schemas.fields import UtcDatetime
 
 AuditStatus = Literal["success", "failure", "blocked"]
 
 
-def _as_utc(moment: datetime) -> datetime:
-    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)  # SQLite drops the zone
-
-
 class AuditEventOut(BaseModel):
     id: int
-    created_at: Annotated[datetime, AfterValidator(_as_utc)]
+    created_at: UtcDatetime
     event_type: str
     status: AuditStatus
     actor_user_id: str | None = None

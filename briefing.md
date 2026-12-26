@@ -21,7 +21,7 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **718 testes**, em SQLite na memória |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **755 testes**, em SQLite na memória |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
 
@@ -59,7 +59,7 @@ A configuração completa de exemplo está no `README.md`, em "Atrás do proxy d
 - `BASE_PATH` é gravado no build do frontend: mudar o prefixo exige `docker compose up -d --build frontend`. No backend, todas as variáveis são lidas ao iniciar, e basta recriar o container.
 - `PUBLIC_APP_URL` e `CORS_ORIGINS` não levam o prefixo: o backend acrescenta o `BASE_PATH` aos links de redefinição.
 - O cookie `calcmateriais_session` usa o `BASE_PATH` como `Path`, o que o separa dos cookies de outros módulos no mesmo domínio.
-- O cálculo é refeito a cada consulta e não é gravado. Mudanças nas regras valem imediatamente para as obras existentes.
+- O cálculo é refeito a cada consulta e não é gravado. Mudanças nas regras valem imediatamente para as obras existentes. As exceções são o orçado das compras e as revisões salvas, que ficam congelados.
 - Atrás do Hub, não execute `./setup.sh`, `docker compose restart nginx` nem `docker compose up -d` sem nomes de serviço: eles subiriam o Nginx local. Um `docker-compose.override.yml` não versionado, com `profiles: ["standalone"]` no `nginx`, evita o acidente.
 - Após edições diretas no GitHub, sincronizar o ambiente antes de trabalhar novamente com `git pull --rebase origin main`.
 - Variáveis sensíveis ficam apenas em `.env` (não versionar nem exibir valores em logs ou comandos).
@@ -75,7 +75,7 @@ calc-materiais/
 ├── docker-compose.yml                   # Os 5 serviços, com build local
 ├── docker-compose.ghcr.yml              # Os 5 serviços, com imagens prontas do GHCR (somente na raiz)
 ├── backend/
-│   ├── alembic/versions/                # Migrations (0001 a 0007)
+│   ├── alembic/versions/                # Migrations (0001 a 0008)
 │   ├── app/
 │   │   ├── main.py                      # Criação da aplicação, CORS e registro de routers
 │   │   ├── cli.py                       # seed-admin, reset-password e purge-audit
@@ -93,10 +93,10 @@ calc-materiais/
 │   │   │   ├── calculation.py           # Configuração e resultado dos módulos, dos vãos e da lista
 │   │   │   ├── element.py               # Elementos fora dos cômodos: tipos e concreto
 │   │   │   ├── roof.py                  # Telhado: configuração, geometria e resultado
-│   │   │   └── auth.py, user.py, project.py, room.py, setting.py, audit.py, purchase.py, comparison.py, branding.py
+│   │   │   └── auth.py, user.py, project.py, room.py, setting.py, audit.py, purchase.py, comparison.py, revision.py, branding.py
 │   │   ├── api/
 │   │   │   ├── deps.py                  # Sessão, cookie e require_admin
-│   │   │   └── routes/                  # auth.py, users.py, settings.py, templates.py, projects.py, rooms.py, elements.py, purchases.py, comparisons.py, branding.py, audit_logs.py e health.py
+│   │   │   └── routes/                  # auth.py, users.py, settings.py, templates.py, projects.py, rooms.py, elements.py, purchases.py, comparisons.py, revisions.py, branding.py, audit_logs.py e health.py
 │   │   └── services/
 │   │       ├── calculator.py            # Motor de cálculo e embalagens de tinta
 │   │       ├── finishes.py              # Lista de vãos, rodapés, soleiras e peitoris
@@ -114,14 +114,15 @@ calc-materiais/
 │   │       ├── units.py                 # Unidades de compra no singular e no plural
 │   │       ├── whatsapp.py              # Texto da lista para WhatsApp
 │   │       ├── purchases.py             # Orçado × Comprado: orçado fixado, resumo e desvios
-│   │       ├── comparison.py            # Dois cenários lado a lado, calculados sem banco
+│   │       ├── comparison.py            # Duas listas de materiais lado a lado; cenários calculados sem banco
+│   │       ├── revisions.py             # Snapshot da obra e o que mudou entre dois deles
 │   │       ├── branding.py              # Tratamento da logo e marca do dono da obra
 │   │       ├── exporter.py              # PDF (ReportLab) e CSV
 │   │       ├── formatting.py            # Números e datas em PT-BR, sem depender do locale
 │   │       ├── accounts.py              # Criação de contas pelo painel e pelo cadastro público
 │   │       ├── templates.py             # 3 obras-modelo e 5 modelos de cômodo
 │   │       └── email.py                 # Configuração e envio SMTP
-│   └── tests/                           # 25 arquivos de teste pytest
+│   └── tests/                           # 26 arquivos de teste pytest
 ├── frontend/src/
 │   ├── app/
 │   │   ├── page.tsx                     # Redireciona para /obras
@@ -132,6 +133,7 @@ calc-materiais/
 │   │   ├── obras/page.tsx               # Lista de obras, nova obra, duplicação e obras-modelo
 │   │   ├── obras/[id]/page.tsx          # Cômodos, elementos fora deles, lista e compras
 │   │   ├── obras/[id]/comparar/page.tsx # Comparativo de cenários
+│   │   ├── obras/[id]/revisoes/page.tsx # Revisões: salvar, listar, comparar e excluir
 │   │   ├── conta/page.tsx               # Senha, 2FA e identidade no PDF (BrandingSection)
 │   │   ├── configuracoes/page.tsx       # Abas Usuários, SMTP / E-mail e Auditoria (admin)
 │   │   ├── health/route.ts              # Verificação de saúde do frontend
@@ -151,6 +153,7 @@ calc-materiais/
 │   │   ├── WaterproofingSummary.tsx     # Impermeabilização no cartão do cômodo
 │   │   ├── DrywallCeilingSummary.tsx    # Forro de drywall no cartão do cômodo
 │   │   ├── compare/                     # Comparativo: atalhos, campos de cada cenário e resultado
+│   │   ├── revisions/                   # Revisões: formulário, lista, comparação e mudanças nas medidas
 │   │   ├── MaterialDiffTable.tsx        # Duas listas de materiais lado a lado, sem saber de onde vêm
 │   │   ├── RoomPlan.tsx                 # Prévia 2D em SVG, no formulário e no cartão do cômodo
 │   │   └── ProjectFormModal.tsx, Modal.tsx
@@ -183,7 +186,8 @@ calc-materiais/
 * **`projects`**: `id`, `owner_id` (FK `CASCADE`), `name` (180), `usage_type` (`RESIDENCIAL`, `COMERCIAL` ou `REFORMA`), `notes`, `technical_responsible` (180), `art_rrt_number` (80), `permit_number` (80), `address` (255), `created_at`, `updated_at`.
 * **`rooms`**: `id`, `project_id` (FK `CASCADE`), `name` (140), `surface_type` (`AMBIENTE` ou `MURO`), `width_m`, `length_m`, `ceiling_height_m`, `openings_area_m2`, `masonry_config`, `plaster_config`, `tiling_config`, `painting_config` e `extras_config` (JSON; a última, da migração `0006`, é nula nos cômodos antigos), `created_at`, `updated_at`.
 * **`project_elements`** (migração `0007`): elementos da obra fora dos cômodos: `id`, `project_id` (FK `CASCADE`, com índice), `element_type` (`CONCRETO` ou `TELHADO`), `name` (140), `config` (JSON validado pelo tipo), `created_at`, `updated_at`. Um tipo desconhecido é ignorado na leitura e mantido no banco e na duplicação, para o rollback de uma versão futura.
-* Migrations com Alembic: `alembic upgrade head`, executado pelo `setup.sh` e nas atualizações. O backend não altera o banco ao iniciar. A `0006` deve ser aplicada **antes** de subir o código que a usa: sem a coluna, toda leitura de `rooms` responde 500, embora login e `/api/health` continuem normais. O código anterior funciona com ela, e o rollback não exige `downgrade`, que apagaria os vãos e acabamentos salvos. A `0007` segue a mesma ordem: sem `project_elements`, o código a partir de `0ab0ac1` responde 500 em tudo que lê obras, e criar uma obra responde 500 depois de já tê-la gravado; o código de `9df4ee1` funciona com a tabela, com resultados idênticos.
+* **`project_revisions`** (migração `0008`): `id`, `project_id` (FK `CASCADE`, com índice), `revision_number` (único por obra), `note` (120), `global_loss_pct`, `inputs_snapshot` e `materials_snapshot` (JSON) e `created_at`. `Project` não tem relação com ela no ORM: a exclusão depende do `ON DELETE CASCADE`.
+* Migrations com Alembic: `alembic upgrade head`, executado pelo `setup.sh` e nas atualizações. O backend não altera o banco ao iniciar. A `0006` deve ser aplicada **antes** de subir o código que a usa: sem a coluna, toda leitura de `rooms` responde 500, embora login e `/api/health` continuem normais. O código anterior funciona com ela, e o rollback não exige `downgrade`, que apagaria os vãos e acabamentos salvos. A `0007` segue a mesma ordem: sem `project_elements`, o código a partir de `0ab0ac1` responde 500 em tudo que lê obras, e criar uma obra responde 500 depois de já tê-la gravado; o código de `9df4ee1` funciona com a tabela, com resultados idênticos. A `0008` também vai antes do código, mas sem ela só as rotas de revisões falham. O backup passa de 12 para 13 tabelas.
 
 ## 5. Rotas da API (prefixo `/api`)
 
@@ -210,6 +214,8 @@ Atrás do Hub, os endereços externos recebem também o prefixo `/materiais`.
 | `POST /api/projects/{id}/duplicate` | Dono ou admin | Copia a obra, os cômodos e os elementos para quem pediu, sem ART/RRT e alvará |
 | `GET /api/projects/{id}/shopping-list` | Dono ou admin | Lista consolidada; aceita `loss_override_pct` (0 a 50) e `stage` (um código de `ConstructionStage`, como `ALVENARIA` ou `FORRO_DRYWALL`; outro valor responde `422`) |
 | `POST /api/projects/{id}/compare` | Dono ou admin | Compara dois cenários: `a` e `b` são cômodos completos, com os limites de `RoomCreate`, e `loss_override_pct` é opcional. Só calcula: não grava nem gera evento de auditoria. Campo desconhecido no corpo responde `422` |
+| `GET/POST /api/projects/{id}/revisions` | Dono ou admin | Lista leve, com `limit`, e salvamento, com `note` e `global_loss_pct` opcionais. `409` no limite, em salvamentos simultâneos ou em obra vazia |
+| `GET/DELETE .../revisions/{revision_id}` · `GET .../revisions/{revision_id}/compare?against=` | Dono ou admin | Detalhe, exclusão e comparação com outra revisão ou com `current`. Revisão de outra obra: `404` |
 | `GET/PUT /api/account/branding` · `GET/PUT/DELETE /api/account/branding/logo` | Conta conectada | Identidade no PDF da própria conta. A logo vai como bytes crus no corpo, em `image/png` ou `image/jpeg`; `413` acima de 1 MB (1.000.000 de bytes), `415` para outro tipo e `422` para conteúdo inválido |
 | `GET /api/projects/{id}/purchases` · `POST .../purchases/start` · `POST .../purchases/refresh` | Dono ou admin | Resumo Orçado × Comprado, início das compras e atualização do orçado. `409` ao iniciar duas vezes ou alterar antes de iniciar |
 | `PATCH .../purchases/items/{item_key}` · `POST .../purchases/entries` · `PUT/DELETE .../purchases/entries/{id}` | Dono ou admin | Preço previsto e conclusão manual; compras parciais (`buy_remaining` compra o que falta). Toda alteração devolve o resumo |
@@ -240,6 +246,10 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Comparativo de cenários** (`services/comparison.py`): `calculate_room_list()` monta `Project` e `Room` em memória, fora da sessão do banco, e chama `build_shopping_list()`, sem repetir fórmulas; serve também à calculadora sem login. `compare_lists()` alinha duas listas quaisquer por `item_key` e, no que sobra, pela única variante do mesmo material em cada lado (bloco, chapa, caixa de piso). A diferença só é calculada com a mesma unidade. `same_product` diz se um preço vale para os dois lados: é falso quando muda o rendimento ou o consumo, que não entra no `item_key`.
 * **Comparativo, auditoria e limites**: o `POST .../compare` exige sessão, dono da obra e `Origin` válida, mas não grava em `audit_events`, como as outras leituras; só as tentativas bloqueadas por origem são registradas. Não recebe `room_id`: nenhum cômodo é lido do banco. A tela envia uma requisição por clique em "Comparar", e nenhuma ao digitar.
 * **Rollback do comparativo**: sem migração e sem dado salvo, voltar para `7f233ff` não exige alterar dados nem limpar etapas.
+* **Revisões** (`services/revisions.py`): `inputs_snapshot` guarda cômodos e elementos com todas as configurações preenchidas e as medidas já descritas; `materials_snapshot`, a `MaterialList` sem memória de cálculo. Nenhum dos dois é recalculado depois, e um campo que não existia na época é ignorado na comparação. Na obra real de 12 cômodos, uma revisão tem cerca de 31 KB em JSON e 5 KB em disco, comprimida pelo PostgreSQL. Não entram endereço, responsável, ART/RRT, observações da obra, dono nem marca.
+* **Comparação de revisões**: `GET .../compare?against=` usa `compare_lists()`, o mesmo do comparativo de cenários. O estado atual é calculado com a perda global da revisão A, para não criar diferença artificial. Cômodos e elementos são alinhados pelo `id`: excluir e recriar um cômodo aparece como removido e adicionado. Um campo de configuração novo precisa de rótulo em `_FIELDS`, conferido por teste.
+* **Número e limite das revisões**: `max + 1` e 25 por obra (`MAX_REVISIONS_PER_PROJECT`). Só o número da revisão mais recente volta a ser usado, se ela for excluída. Salvamentos simultâneos disputam o mesmo número, e a constraint única recusa os demais com `409`. Criar e excluir gravam `revision_created` e `revision_deleted`, sem a observação.
+* **Rollback das revisões**: `600b9c5` funciona com a `0008` aplicada e revisões salvas, com resultados idênticos, e as exclui junto com a obra. Não executar `downgrade`, que apagaria as revisões, nem `alembic` pela imagem antiga, que não conhece a `0008`.
 * **Módulo novo por cômodo**: vira um campo opcional de `ExtrasConfig` (`calculation.py`), sem migração. Com o campo ausente, os resultados devem ser os mesmos de antes.
 * **Rejunte e cimento**: `format_grout_packs()` divide o rejunte em sacos de 5 kg e 1 kg. O cimento é arredondado por etapa, e `cement_note` informa o total da obra na tela, no WhatsApp e no PDF; o CSV não traz a nota.
 * **Embalagens de tinta e selador**: latas de 18 L e galões de 3,6 L para o restante; 4 galões ou mais viram mais uma lata. O texto, com plural correto e sem termos zerados, vem de `format_paint_containers()` e é o mesmo na API (`paint_packaging`), na tela, no PDF e no CSV.
@@ -268,7 +278,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Auditoria** (`audit.py` e `audit_store.py`): `audit()` escreve no log e põe o evento numa fila em memória; uma thread grava na tabela com sessão própria, então uma falha do banco não afeta a requisição. Eventos provocáveis de fora têm teto de 20 por hora por origem (IPv4, `/64` ou conta) e 1.000 por dia no total; o excesso vira resumos em 1, 10, 100 etc. eventos descartados. A contagem usa o Redis, com memória como alternativa. A limpeza roda ao iniciar e a cada 6 horas. Um evento novo precisa de regra em `EVENT_RULES`, se for frequente, e de rótulo em `AuditLogPanel.tsx`.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **718 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **755 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis
@@ -303,9 +313,9 @@ docker compose exec nginx nginx -t
 
 ## 8. Roadmap / Pendências
 
-- **Em produção:** `7f233ff` (Lote 15, prévia 2D), banco em `0007_project_elements`, 12 tabelas no backup e 664 testes. A prévia é esquemática, sem escala, não entra no PDF e não substitui o projeto arquitetônico. O `RoomFormModal.tsx` mantém a janela e os dados quando o salvamento falha, e os modelos prontos trazem a lista de vãos.
-- **Lote 16 (item 16, comparativo de cenários)** concluído e aguardando deploy, sem migração. Nada é persistido, e o cálculo sem banco prepara o item 18. Paredes de drywall seguem no backlog.
-- **Fase 4, na ordem:** Lote 15 (prévia 2D em SVG, na tela; em produção), Lote 16 (comparativo de cenários, sem salvar; concluído) e Lote 17 (histórico de revisões, com a migração `0008`). Detalhes no `ROADMAP.md`.
+- **Em produção:** `600b9c5` (Lote 16, comparativo de cenários), banco em `0007_project_elements`, 12 tabelas no backup e 718 testes. A prévia é esquemática, sem escala, não entra no PDF e não substitui o projeto arquitetônico. O `RoomFormModal.tsx` mantém a janela e os dados quando o salvamento falha, e os modelos prontos trazem a lista de vãos.
+- **Lote 17 (item 17, histórico de revisões)** concluído, aguardando deploy e a migração `0008_project_revisions`. Ordem: backup, migração e só então o código novo. A restauração de uma revisão fica para o futuro.
+- **Fase 4, na ordem:** Lote 15 (prévia 2D em SVG, na tela; em produção), Lote 16 (comparativo de cenários, sem salvar; em produção) e Lote 17 (histórico de revisões, com a migração `0008`; concluído). Com ele, a fase está fechada. Restam o item 18 (Fase 5) e o backlog da Fase 3, com as paredes de drywall. Detalhes no `ROADMAP.md`.
 - **`BASE_PATH` no backend:** no Lote 14, o `BasePathMiddleware`, em `main.py`, substitui o `root_path` do `FastAPI(...)`, que emitia aviso de depreciação. Não trocar pelo `--root-path` do Uvicorn: ele acrescenta o prefixo ao caminho, e `/materiais/api/...` passa a responder 404 quando o proxy o mantém. O `test_base_path.py` cobre os dois casos.
 - Confirmar o e-mail no cadastro público antes de liberar a conta.
 - Permitir que o administrador remova o 2FA de um usuário pelo painel; hoje é preciso alterar o banco (ver `README.md`).

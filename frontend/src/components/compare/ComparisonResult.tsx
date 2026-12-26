@@ -7,8 +7,12 @@ import type { ComparisonResponse, ComparisonRow } from "@/types/domain";
 interface ComparisonResultProps {
   result: ComparisonResponse;
   labels: Record<Side, string>;
-  prices: Prices;
-  onPricesChange: (update: (prices: Prices) => Prices) => void;
+  /** Sem isto, a tela não oferece o campo de preços. */
+  pricing?: { prices: Prices; onChange: (update: (prices: Prices) => Prices) => void };
+  /** Começa mostrando só as linhas com diferença. */
+  startWithChanges?: boolean;
+  emptyText?: string;
+  equalText?: string;
 }
 
 const isEqual = (row: ComparisonRow) => row.same_product && row.difference === 0;
@@ -57,13 +61,24 @@ function Totals({ rows, prices, onClear }: { rows: ComparisonRow[]; prices: Pric
   );
 }
 
-export function ComparisonResult({ result, labels, prices, onPricesChange }: ComparisonResultProps) {
-  const [onlyChanges, setOnlyChanges] = useState(false);
+export function ComparisonResult({
+  result,
+  labels,
+  pricing,
+  startWithChanges = false,
+  emptyText = "Nenhum módulo está ligado nestes cenários: não há materiais a comparar.",
+  equalText = "Os dois cenários usam os mesmos materiais, nas mesmas quantidades.",
+}: ComparisonResultProps) {
+  const [onlyChanges, setOnlyChanges] = useState(startWithChanges);
   const [withPrices, setWithPrices] = useState(false);
   const { rows, stages } = result;
   if (rows.length === 0) {
-    return <p className="text-sm text-[#475569]">Nenhum módulo está ligado nestes cenários: não há materiais a comparar.</p>;
+    return <p className="text-sm text-[#475569]">{emptyText}</p>;
   }
+  const options = [
+    { label: "Mostrar só o que muda", checked: onlyChanges, setChecked: setOnlyChanges },
+    ...(pricing ? [{ label: "Informar preços (opcional)", checked: withPrices, setChecked: setWithPrices }] : []),
+  ];
   const shown = onlyChanges ? rows.filter((row) => !isEqual(row)) : rows;
   const notes = (["a", "b"] as const).filter((side) => result[side].cement_note);
   return (
@@ -77,12 +92,7 @@ export function ComparisonResult({ result, labels, prices, onPricesChange }: Com
         ))}
       </ul>
       <div className="flex flex-wrap gap-x-5 gap-y-2">
-        {(
-          [
-            ["Mostrar só o que muda", onlyChanges, setOnlyChanges],
-            ["Informar preços (opcional)", withPrices, setWithPrices],
-          ] as const
-        ).map(([label, checked, setChecked]) => (
+        {options.map(({ label, checked, setChecked }) => (
           <label key={label} className="inline-flex items-center gap-2 text-sm font-medium text-[#0F172A] cursor-pointer">
             <input
               type="checkbox"
@@ -94,16 +104,21 @@ export function ComparisonResult({ result, labels, prices, onPricesChange }: Com
           </label>
         ))}
       </div>
-      {withPrices && <Totals rows={rows} prices={prices} onClear={() => onPricesChange(() => ({}))} />}
+      {pricing && withPrices && (
+        <Totals rows={rows} prices={pricing.prices} onClear={() => pricing.onChange(() => ({}))} />
+      )}
       {shown.length === 0 ? (
-        <p className="text-sm text-[#475569]">Os dois cenários usam os mesmos materiais, nas mesmas quantidades.</p>
+        <p className="text-sm text-[#475569]">{equalText}</p>
       ) : (
         <MaterialDiffTable
           rows={shown}
           labels={labels}
           pricing={
-            withPrices
-              ? { prices, onChange: (key, text) => onPricesChange((prev) => ({ ...prev, [key]: text })) }
+            pricing && withPrices
+              ? {
+                  prices: pricing.prices,
+                  onChange: (key, text) => pricing.onChange((prev) => ({ ...prev, [key]: text })),
+                }
               : undefined
           }
         />

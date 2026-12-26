@@ -85,6 +85,8 @@ EVENT_RULES: dict[str, EventRule] = {
     "purchase_created": _ACTIVITY,
     "purchase_updated": _ACTIVITY,
     "purchase_deleted": _ACTIVITY,
+    "revision_created": _ACTIVITY,
+    "revision_deleted": _ACTIVITY,
     "branding_updated": _ACTIVITY,
     "branding_logo_updated": _ACTIVITY,
     "branding_logo_removed": _ACTIVITY,

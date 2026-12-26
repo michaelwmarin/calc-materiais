@@ -91,14 +91,16 @@ function Material({ row }: { row: ComparisonRow }) {
   const { a, b } = row;
   const names = [...new Set([a?.material, b?.material])].filter(Boolean);
   const sides = [a, b].filter((item) => item !== null);
+  const hasMemory = sides.some((item) => item.formula);
   return (
     <div className="min-w-0">
       <div className="break-words text-sm font-medium text-[#0F172A]">{names.join(" × ")}</div>
       <details className="text-xs text-[#475569]">
-        <summary className="cursor-pointer text-[#0F766E]">Memória</summary>
+        <summary className="cursor-pointer text-[#0F766E]">{hasMemory ? "Memória" : "Detalhes"}</summary>
         {sides.map((item) => (
           <p key={item === a ? "a" : "b"} className="mt-1 break-words">
-            <strong>{item === a ? "A" : "B"}:</strong> {item.specification}. {item.formula}. {item.rounding}.
+            <strong>{item === a ? "A" : "B"}:</strong>{" "}
+            {[item.specification, item.formula, item.rounding].filter(Boolean).join(". ")}.
           </p>
         ))}
       </details>

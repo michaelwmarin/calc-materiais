@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11 e 13 a 16 estão concluídos** (o 16 aguarda deploy), e o item 12 está concluído em parte (forro). Com isso, o escopo principal da Fase 3 está fechado; os itens 17 e 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11 e 13 a 17 estão concluídos** (o 17 aguarda deploy e a migração `0008`), e o item 12 está concluído em parte (forro). Com isso, o escopo principal da Fase 3 e a Fase 4 estão fechados; o item 18 está planejado, sem data definida. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -66,8 +66,8 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 ## Fase 4 — Visualização e versões
 
 15. **Prévia esquemática 2D (SVG) por ambiente.** Planta simples, paredes, área bruta, vãos descontados e paginação reta × diagonal. *(concluído, em produção: `7f233ff`)*
-16. **Comparativo de cenários.** Lado a lado: por exemplo, bloco cerâmico × bloco de concreto, ou tinta econômica × premium. A parede de drywall entra na comparação quando tiver cálculo (item 12). *(concluído, aguardando deploy)*
-17. **Histórico de revisões (snapshots).** Salva versões ao editar medidas e compara, por exemplo, a revisão 1 com a 2.
+16. **Comparativo de cenários.** Lado a lado: por exemplo, bloco cerâmico × bloco de concreto, ou tinta econômica × premium. A parede de drywall entra na comparação quando tiver cálculo (item 12). *(concluído, em produção: `600b9c5`)*
+17. **Histórico de revisões (snapshots).** Salva versões da obra por um botão e compara, por exemplo, a revisão 1 com a 2 ou com o estado atual. *(concluído, aguardando deploy e a migração `0008`)*
 
 **Ordem de execução:**
 
@@ -75,8 +75,8 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 | --- | --- | --- | --- |
 | 14 | Ajustes antes da prévia 2D, sem item novo (abaixo) | Não | Em produção (`cd990b2`, `FastAPIDeprecationWarning` zerado) |
 | 15 | Item 15: prévia 2D em SVG, na tela (abaixo) | Não | Em produção (`7f233ff`) |
-| 16 | Item 16: comparativo de cenários, sem salvar (abaixo) | Não | Concluído, aguardando deploy |
-| 17 | Item 17: histórico de revisões | `0008` | Planejado |
+| 16 | Item 16: comparativo de cenários, sem salvar (abaixo) | Não | Em produção (`600b9c5`) |
+| 17 | Item 17: histórico de revisões (abaixo) | `0008` | Concluído, aguardando deploy e a migração |
 
 **No Lote 14:**
 
@@ -101,6 +101,17 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 - **Nada é salvo:** nem cenários nem preços vão para o banco, e o Modo loja não muda.
 - **Preparação para os próximos itens:** o cálculo de um cômodo sem banco serve ao item 18, e a tabela lado a lado, ao item 17.
 - **Limite:** paredes de drywall seguem pendentes e não entram na comparação.
+
+**No Lote 17:**
+
+- **Onde fica:** em uma página própria, aberta por "Revisões", no cabeçalho da obra.
+- **Quando salva:** só pelo botão "Salvar revisão", com observação opcional. São até 25 por obra; no limite, é preciso excluir uma antiga, e nada é apagado sozinho.
+- **O que guarda:** as medidas e configurações dos cômodos e elementos e a lista de materiais já calculada. Uma mudança futura nas fórmulas não altera as revisões antigas. Preços, compras e dados pessoais não entram.
+- **O que compara:** uma revisão com outra ou com o estado atual: cômodos e elementos adicionados, removidos ou alterados, e a diferença de cada material, na mesma tabela do comparativo de cenários.
+- **Duplicar obra:** a cópia começa sem revisões. Excluir a obra exclui as dela.
+- **Banco:** a migração `0008` só cria a tabela `project_revisions`, e o backup passa de 12 para 13 tabelas. A versão `600b9c5` funciona com a tabela já criada e a ignora. Não é preciso desfazer a migração para voltar de versão, e desfazê-la apagaria as revisões.
+
+**Fechamento da Fase 4 — evolução futura, sem data:** restaurar uma revisão, devolvendo à obra as medidas salvas nela. O backlog da Fase 3 (acima) e o item 18 (Fase 5) também continuam pendentes.
 
 ## Fase 5 — Modo aberto
 

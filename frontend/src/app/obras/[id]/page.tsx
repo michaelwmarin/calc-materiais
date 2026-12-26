@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import {
   ArrowLeft,
   Calculator,
+  ClockCounterClockwise,
   Cube,
   PencilSimple,
   Plus,
@@ -225,6 +226,13 @@ export default function ObraDetalhePage() {
                       Comparar cenários
                     </Link>
                   )}
+                  <Link
+                    href={`/obras/${projectId}/revisoes`}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[#CBD5E1] bg-white px-3 py-1.5 text-sm font-medium text-[#0F172A] hover:bg-[#F1F5F9] whitespace-nowrap"
+                  >
+                    <ClockCounterClockwise size={16} />
+                    Revisões
+                  </Link>
                   <button
                     type="button"
                     onClick={() => {
