@@ -15,13 +15,13 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Camada | Tecnologia | Observações |
 | --- | --- | --- |
 | Proxy / TLS | Nginx `1.27` (Alpine) | Terminação HTTPS (TLS 1.2 e 1.3), redirecionamento de HTTP, cabeçalhos de segurança, proxy `/api` → `backend` e limite por IP nas rotas públicas de autenticação. Configuração gerada por `infra/nginx/entrypoint.sh` |
-| Backend | Python `3.12` (`python:3.12-slim`), FastAPI, SQLAlchemy 2.0 síncrono, Pydantic 2 | ReportLab (PDF A4 retrato), PyJWT (sessão), `cryptography` (segredos salvos), `bcrypt` (senhas), `pyotp` e `qrcode` (TOTP e QR Code) e Alembic (migrations) |
+| Backend | Python `3.12` (`python:3.12-slim`), FastAPI, SQLAlchemy 2.0 síncrono, Pydantic 2 | ReportLab (PDF A4 retrato), Pillow (logo), PyJWT (sessão), `cryptography` (segredos salvos), `bcrypt` (senhas), `pyotp` e `qrcode` (TOTP e QR Code) e Alembic (migrations) |
 | Frontend | Node `22` (`node:22-alpine`), Next.js 15 (`output: standalone`), React 19, TypeScript, Tailwind CSS 4 | Tema claro (fundo `#F6F7F8`, cards brancos, terracota `#C2410C`), ícones `@phosphor-icons/react`, sem emojis, favicon em `src/app/icon.svg` |
 | Banco | PostgreSQL 16 (serviço `postgres`) | Credenciais gerenciadas por ambiente e não registradas neste documento |
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **258 testes**, em SQLite na memória |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **305 testes**, em SQLite na memória |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
 
@@ -75,7 +75,7 @@ calc-materiais/
 ├── docker-compose.yml                   # Os 5 serviços, com build local
 ├── docker-compose.ghcr.yml              # Os 5 serviços, com imagens prontas do GHCR (somente na raiz)
 ├── backend/
-│   ├── alembic/versions/                # Migrations (0001 a 0004)
+│   ├── alembic/versions/                # Migrations (0001 a 0005)
 │   ├── app/
 │   │   ├── main.py                      # Criação da aplicação, CORS e registro de routers
 │   │   ├── cli.py                       # seed-admin, reset-password e purge-audit
@@ -87,24 +87,25 @@ calc-materiais/
 │   │   │   ├── audit.py                 # audit(): log de texto e envio do evento para a tabela
 │   │   │   ├── audit_store.py           # Fila, gravação, proteção contra enxurrada e retenção
 │   │   │   └── database.py              # Conexão com o PostgreSQL
-│   │   ├── models/                      # user.py, project.py, room.py, setting.py, reset_token.py, audit_event.py e purchase.py
+│   │   ├── models/                      # user.py, project.py, room.py, setting.py, reset_token.py, audit_event.py, purchase.py e branding.py
 │   │   ├── schemas/
 │   │   │   ├── fields.py                # Regras de nome e senha compartilhadas
 │   │   │   ├── calculation.py           # Configuração e resultado dos 4 módulos e da lista
-│   │   │   └── auth.py, user.py, project.py, room.py, setting.py, audit.py, purchase.py
+│   │   │   └── auth.py, user.py, project.py, room.py, setting.py, audit.py, purchase.py, branding.py
 │   │   ├── api/
 │   │   │   ├── deps.py                  # Sessão, cookie e require_admin
-│   │   │   └── routes/                  # auth.py, users.py, settings.py, templates.py, projects.py, rooms.py, purchases.py, audit_logs.py e health.py
+│   │   │   └── routes/                  # auth.py, users.py, settings.py, templates.py, projects.py, rooms.py, purchases.py, branding.py, audit_logs.py e health.py
 │   │   └── services/
 │   │       ├── calculator.py            # Motor de cálculo, _ceil_clean() e embalagens de tinta
 │   │       ├── aggregator.py            # Lista de compras consolidada por categoria
 │   │       ├── purchases.py             # Orçado × Comprado: orçado fixado, resumo e desvios
+│   │       ├── branding.py              # Tratamento da logo e marca do dono da obra
 │   │       ├── exporter.py              # PDF (ReportLab) e CSV
 │   │       ├── formatting.py            # Números e datas em PT-BR, sem depender do locale
 │   │       ├── accounts.py              # Criação de contas pelo painel e pelo cadastro público
 │   │       ├── templates.py             # 3 obras-modelo e 5 modelos de cômodo
 │   │       └── email.py                 # Configuração e envio SMTP
-│   └── tests/                           # 12 arquivos de teste pytest
+│   └── tests/                           # 13 arquivos de teste pytest
 ├── frontend/src/
 │   ├── app/
 │   │   ├── page.tsx                     # Redireciona para /obras
@@ -114,7 +115,7 @@ calc-materiais/
 │   │   ├── redefinir-senha/page.tsx     # Nova senha a partir do link
 │   │   ├── obras/page.tsx               # Lista de obras, nova obra, duplicação e obras-modelo
 │   │   ├── obras/[id]/page.tsx          # Cômodos, cálculos e lista de compras
-│   │   ├── conta/page.tsx               # Senha e 2FA
+│   │   ├── conta/page.tsx               # Senha, 2FA e identidade no PDF (BrandingSection)
 │   │   ├── configuracoes/page.tsx       # Abas Usuários, SMTP / E-mail e Auditoria (admin)
 │   │   ├── health/route.ts              # Verificação de saúde do frontend
 │   │   └── icon.svg                     # Favicon
@@ -146,6 +147,7 @@ calc-materiais/
 * **`purchase_plans`** (migração `0004`): uma linha por obra com compras iniciadas (`project_id`, `started_at`, `budgeted_at`).
 * **`purchase_items`** (`0004`): o orçado fixado, único por `(project_id, item_key)`: etapa, material, especificação, unidade, embalagem, `budgeted_quantity`, `planned_unit_price` (opcional) e `checked`.
 * **`purchase_entries`** (`0004`): compras parciais: `quantity`, `unit_price` (só quando foi o valor informado), `total_paid`, `purchased_on`, `supplier` e `note`. Quantidades e valores usam `Numeric`. As três tabelas seguem a exclusão da obra por `ON DELETE CASCADE`, sem `relationship` em `Project`.
+* **`user_branding`** (migração `0005`): `user_id` (chave primária, FK `CASCADE`), `company_name`, `phone`, `email`, `website`, `registration`, `logo_bytes` (até 1 MB no envio, regravada em no máximo 800x400 px), `logo_content_type`, `logo_updated_at` e `updated_at`. Sem `relationship` em `User`.
 * **`projects`**: `id`, `owner_id` (FK `CASCADE`), `name` (180), `usage_type` (`RESIDENCIAL`, `COMERCIAL` ou `REFORMA`), `notes`, `technical_responsible` (180), `art_rrt_number` (80), `permit_number` (80), `address` (255), `created_at`, `updated_at`.
 * **`rooms`**: `id`, `project_id` (FK `CASCADE`), `name` (140), `surface_type` (`AMBIENTE` ou `MURO`), `width_m`, `length_m`, `ceiling_height_m`, `openings_area_m2`, `masonry_config`, `plaster_config`, `tiling_config` e `painting_config` (JSON), `created_at`, `updated_at`.
 * Migrations com Alembic: `alembic upgrade head`, executado pelo `setup.sh` e nas atualizações. O backend não altera o banco ao iniciar.
@@ -173,6 +175,7 @@ Atrás do Hub, os endereços externos recebem também o prefixo `/materiais`.
 | `GET/POST /api/projects/{id}/rooms` · `PUT/DELETE /api/projects/{id}/rooms/{room_id}` | Dono ou admin | Gestão de cômodos, com o cálculo na resposta |
 | `POST /api/projects/{id}/duplicate` | Dono ou admin | Copia a obra e os cômodos para quem pediu, sem ART/RRT e alvará |
 | `GET /api/projects/{id}/shopping-list` | Dono ou admin | Lista consolidada; aceita `loss_override_pct` (0 a 50) e `stage` (`ALVENARIA`, `REVESTIMENTO_BASE`, `PISOS_AZULEJOS` ou `PINTURA`; outro valor responde `422`) |
+| `GET/PUT /api/account/branding` · `GET/PUT/DELETE /api/account/branding/logo` | Conta conectada | Identidade no PDF da própria conta. A logo vai como bytes crus no corpo, em `image/png` ou `image/jpeg`; `413` acima de 1 MB (1.000.000 de bytes), `415` para outro tipo e `422` para conteúdo inválido |
 | `GET /api/projects/{id}/purchases` · `POST .../purchases/start` · `POST .../purchases/refresh` | Dono ou admin | Resumo Orçado × Comprado, início das compras e atualização do orçado. `409` ao iniciar duas vezes ou alterar antes de iniciar |
 | `PATCH .../purchases/items/{item_key}` · `POST .../purchases/entries` · `PUT/DELETE .../purchases/entries/{id}` | Dono ou admin | Preço previsto e conclusão manual; compras parciais (`buy_remaining` compra o que falta). Toda alteração devolve o resumo |
 | `GET /api/projects/{id}/export/csv` · `GET /api/projects/{id}/export/pdf` | Dono ou admin | Exportação da lista; aceita `loss_override_pct` e `stage`, que também vai para `details` na auditoria |
@@ -193,6 +196,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Lista no celular**: abaixo de `md`, `ShoppingListCard` substitui a linha da tabela, sem rolagem lateral.
 * **Resumo para WhatsApp**: `whatsapp.py` monta o texto, enviado em `whatsapp_text` junto da lista (`null` sem itens). O botão só copia o que já recebeu, com alternativa para navegadores que bloqueiam `navigator.clipboard`.
 * **Relatório em PDF**: cabeçalho técnico (responsável, ART/RRT, alvará e endereço), cômodos, uma tabela por etapa na ordem construtiva, observações e aviso normativo no rodapé. Data de emissão no horário de Brasília.
+* **Identidade no PDF** (`services/branding.py`): o cabeçalho usa a marca do dono da obra, mesmo quando um administrador baixa o relatório. `process_logo()` identifica PNG ou JPEG pelo conteúdo, confere as dimensões antes de decodificar (16 megapixels, 8.000 px por lado) e regrava só os pixels. Logo ilegível ou tabela ausente gera um aviso no log, e o PDF sai sem ela.
 * **Exportação em CSV**: separador `;`, UTF-8 com BOM e quantidades com vírgula decimal e sem ponto de milhar, para o Excel em português importar como número. São sempre 6 colunas; etapa sem itens gera só o cabeçalho da tabela.
 * **Chave do material (`item_key`)**: vem dos identificadores do cálculo, como `pisos-azulejos:tiles:floor:reto:2.0`, e não do texto exibido. Bloco, superfície, paginação e tamanho da caixa distinguem materiais; quantidade, perda e reserva, não. Mudar o formato desliga as compras já lançadas.
 * **Modo loja** (`purchases.py`): o orçado é uma cópia da lista e não acompanha os cômodos; `diverged` e `changes` mostram a diferença, e `/refresh` atualiza sem apagar compras. Material que saiu do cálculo fica com orçado 0 enquanto tiver compras. O desvio de valor compara o gasto com o preço previsto do que já foi comprado e, com o item concluído, com o total previsto; compra sem valor deixa o desvio do item indefinido. Os decimais saem como texto na API. A cópia de uma obra começa sem compras.
@@ -209,7 +213,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Auditoria** (`audit.py` e `audit_store.py`): `audit()` escreve no log e põe o evento numa fila em memória; uma thread grava na tabela com sessão própria, então uma falha do banco não afeta a requisição. Eventos provocáveis de fora têm teto de 20 por hora por origem (IPv4, `/64` ou conta) e 1.000 por dia no total; o excesso vira resumos em 1, 10, 100 etc. eventos descartados. A contagem usa o Redis, com memória como alternativa. A limpeza roda ao iniciar e a cada 6 horas. Um evento novo precisa de regra em `EVENT_RULES`, se for frequente, e de rótulo em `AuditLogPanel.tsx`.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **258 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **305 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis

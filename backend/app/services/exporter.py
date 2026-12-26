@@ -3,19 +3,24 @@
 import csv
 from datetime import datetime, timezone
 import io
+import logging
 from xml.sax.saxutils import escape as xml_escape
 
+from PIL import Image as PILImage
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import CondPageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import CondPageBreak, Flowable, Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from app.models.branding import UserBranding
 from app.models.project import Project
 from app.models.room import Room
 from app.schemas.calculation import ShoppingListResponse
 from app.services.aggregator import STAGE_LABELS
 from app.services.formatting import _fmt_datetime_brt, _fmt_num_pt, _fmt_qty_pt
+
+logger = logging.getLogger("calcmateriais.exporter")
 
 NORMATIVE_FOOTER_TEXT = (
     "AVISO NORMATIVO: Os quantitativos apresentados são estimativas de planejamento sujeitas às "
@@ -100,10 +105,76 @@ def _draw_footer(canvas, doc) -> None:
     canvas.restoreState()
 
 
+def _logo_flowable(branding: UserBranding) -> Image:
+    """Logo within 50 x 20 mm, keeping its proportions and never above its natural size."""
+    data = branding.logo_bytes or b""
+    # ReportLab embeds JPEG data without decoding it: this is what detects a damaged image
+    with PILImage.open(io.BytesIO(data), formats=["PNG", "JPEG"]) as image:
+        image.load()
+        width, height = image.size
+    scale = min(50 * mm / width, 20 * mm / height, 1.0)
+    return Image(io.BytesIO(data), width=width * scale, height=height * scale, hAlign="LEFT")
+
+
+def _branding_header(branding: UserBranding, with_logo: bool) -> list[Flowable]:
+    """Logo on the left, office name and contact beside it. Empty when nothing was configured."""
+    logo = _logo_flowable(branding) if with_logo else None
+    name_style = ParagraphStyle(
+        "BrandName", fontName="Helvetica-Bold", fontSize=12, leading=14.5, textColor=colors.HexColor("#0F172A")
+    )
+    contact_style = ParagraphStyle(
+        "BrandContact", fontName="Helvetica", fontSize=8.5, leading=11.5, textColor=colors.HexColor("#475569")
+    )
+    texts = []
+    if branding.company_name:
+        texts.append(Paragraph(xml_escape(branding.company_name), name_style))
+    contact = [branding.registration, branding.phone, branding.email, branding.website]
+    if any(contact):
+        texts.append(Paragraph(" • ".join(xml_escape(value) for value in contact if value), contact_style))
+    if logo and texts:
+        row, widths = [logo, texts], [logo.drawWidth + 5 * mm, 174 * mm - logo.drawWidth - 5 * mm]
+    elif logo or texts:
+        row, widths = [logo or texts], [174 * mm]
+    else:
+        return []
+    header = Table([row], colWidths=widths)
+    header.setStyle(
+        TableStyle([
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+            ("TOPPADDING", (0, 0), (-1, -1), 0),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ("LINEBELOW", (0, 0), (-1, -1), 0.75, colors.HexColor("#CBD5E1")),
+        ])
+    )
+    return [header, Spacer(1, 8)]
+
+
 def export_shopping_list_pdf(
     project: Project,
     rooms: list[Room],
     shopping_list: ShoppingListResponse,
+    branding: UserBranding | None = None,
+) -> bytes:
+    """Technical A4 report, with the owner's brand on top when there is one.
+
+    A logo that cannot be drawn is left out: it never prevents the download.
+    """
+    if branding and branding.logo_bytes:
+        try:
+            return _render_pdf(project, rooms, shopping_list, _branding_header(branding, with_logo=True))
+        except Exception as exc:
+            logger.warning("Logo ignorada no PDF (%s): project=%s", type(exc).__name__, project.id)
+    header = _branding_header(branding, with_logo=False) if branding else []
+    return _render_pdf(project, rooms, shopping_list, header)
+
+
+def _render_pdf(
+    project: Project,
+    rooms: list[Room],
+    shopping_list: ShoppingListResponse,
+    header: list[Flowable],
 ) -> bytes:
     """Render a technical A4 PDF report with technical header, room summary, one table per stage, and ABNT footer."""
     stage_label = STAGE_LABELS[shopping_list.stage] if shopping_list.stage else None
@@ -170,7 +241,7 @@ def export_shopping_list_pdf(
         textColor=colors.white,
     )
 
-    story = []
+    story: list[Flowable] = [*header]
     now_str = _fmt_datetime_brt(datetime.now(timezone.utc))
     story.append(Paragraph("CalcMateriais — Relatório de Quantitativo e Lista de Compras", title_style))
     story.append(

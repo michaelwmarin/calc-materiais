@@ -215,6 +215,7 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 - **Memória de cálculo:** cada linha da lista mostra a fórmula, a perda e o subtotal de cada cômodo.
 - **Resumo para WhatsApp:** botão que copia a lista em texto curto, com as embalagens, da obra inteira ou só da etapa escolhida.
 - **Relatórios:** PDF em seções por etapa, com responsável técnico, ART/RRT, alvará e endereço, e CSV pronto para o Excel em português. Os dois respeitam a etapa escolhida na tela.
+- **Identidade no PDF:** em "Minha conta", cada usuário informa nome, contatos e logo do escritório, exibidos no cabeçalho dos PDFs das suas obras. A logo é PNG ou JPEG de até 1 MB, regravada sem metadados e guardada no PostgreSQL, junto do backup.
 - **Modo loja (Orçado × Comprado):** ao iniciar as compras, a lista vira o orçado da obra. No celular, lance compras parciais com valor, data e loja, e acompanhe o que falta, o excesso, o total gasto e o desvio em relação ao preço previsto. Se o cálculo mudar, o orçado só é atualizado quando você pedir, e as compras são mantidas.
 
 **Contas e administração**
@@ -483,9 +484,9 @@ A restauração **substitui os dados atuais do banco** e não pede confirmação
 - Cada código 2FA vale para um único login, e trocar a senha cancela os links de redefinição pendentes.
 - Requisições de escrita vindas de outros sites são recusadas pela verificação de `Origin`.
 - Eventos de segurança, como falhas de login, bloqueios e ações administrativas, registrados no log do backend sem e-mails nem senhas: `docker compose logs backend | grep calcmateriais.audit`. Não há alerta automático.
-- Os mesmos eventos, e os de obras, cômodos, compras e exportações, ficam na tabela `audit_events` por **90 dias** e aparecem na aba Auditoria. A tabela não guarda senhas, códigos nem tokens. Em caso de muitas tentativas repetidas, ela guarda as primeiras e alguns resumos; o log do backend continua completo.
+- Os mesmos eventos, e os de obras, cômodos, compras, identidade no PDF e exportações, ficam na tabela `audit_events` por **90 dias** e aparecem na aba Auditoria. A tabela não guarda senhas, códigos nem tokens. Em caso de muitas tentativas repetidas, ela guarda as primeiras e alguns resumos; o log do backend continua completo.
 - A limpeza dos eventos antigos é automática. Para executá-la na hora: `docker compose exec backend python -m app.cli purge-audit`.
-- Ao atualizar uma instalação existente, execute `docker compose exec backend alembic upgrade head`: a migração `0003` cria essa tabela. Até lá, o sistema funciona, mas a aba Auditoria não abre. A migração `0004` cria as tabelas do modo loja (`purchase_plans`, `purchase_items` e `purchase_entries`), sem alterar dados existentes; até lá, só a aba Compras não abre.
+- Ao atualizar uma instalação existente, execute `docker compose exec backend alembic upgrade head`: a migração `0003` cria essa tabela. Até lá, o sistema funciona, mas a aba Auditoria não abre. A migração `0004` cria as tabelas do modo loja (`purchase_plans`, `purchase_items` e `purchase_entries`), sem alterar dados existentes; até lá, só a aba Compras não abre. A migração `0005` cria a tabela `user_branding`, com a identidade e a logo de cada usuário; até lá, os PDFs saem sem marca e só a seção "Identidade no PDF" não abre.
 - Conexões SMTP com STARTTLS validam o certificado do servidor de e-mail.
 - Rotas administrativas verificadas no backend, e obras acessíveis apenas ao dono e a administradores.
 
@@ -523,7 +524,7 @@ Antes de enviar mudanças, execute todas as verificações: testes do backend e 
 
 O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
 
-O backend tem 258 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
+O backend tem 305 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend

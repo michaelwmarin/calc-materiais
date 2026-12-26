@@ -1,6 +1,7 @@
 """ORM models registry."""
 
 from app.models.audit_event import AuditEvent
+from app.models.branding import UserBranding
 from app.models.project import Project
 from app.models.purchase import PurchaseEntry, PurchaseItem, PurchasePlan
 from app.models.reset_token import PasswordResetToken
@@ -18,4 +19,5 @@ __all__ = [
     "PurchasePlan",
     "PurchaseItem",
     "PurchaseEntry",
+    "UserBranding",
 ]

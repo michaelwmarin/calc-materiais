@@ -3,6 +3,8 @@ import type {
   AuditLogFilters,
   AuditLogPage,
   AuthResponse,
+  Branding,
+  BrandingPayload,
   ConstructionStage,
   ProjectDetail,
   ProjectPayload,
@@ -119,6 +121,21 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ password, code }),
     }),
+
+  // Identidade no PDF
+  getBranding: () => request<Branding>("/api/account/branding"),
+  updateBranding: (payload: BrandingPayload) =>
+    request<Branding>("/api/account/branding", { method: "PUT", body: JSON.stringify(payload) }),
+  uploadLogo: (file: File) =>
+    request<Branding>("/api/account/branding/logo", {
+      method: "PUT",
+      headers: { "Content-Type": file.type },
+      body: file,
+    }),
+  deleteLogo: () => request<Branding>("/api/account/branding/logo", { method: "DELETE" }),
+  /** A versão no endereço faz a prévia mudar assim que a logo é trocada */
+  getLogoUrl: (version: string | null) =>
+    withBasePath(`/api/account/branding/logo?v=${encodeURIComponent(version ?? "")}`),
 
   // Admin Users
   listUsers: () => request<UserAdminItem[]>("/api/users"),

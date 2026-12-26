@@ -36,6 +36,20 @@ export interface AuthResponse {
   user: UserProfile | null;
 }
 
+/** Identidade no PDF: textos vazios significam "não informado" */
+export interface BrandingPayload {
+  company_name: string | null;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  registration: string | null;
+}
+
+export interface Branding extends BrandingPayload {
+  has_logo: boolean;
+  logo_updated_at: string | null;
+}
+
 export interface TwoFactorSetupResponse {
   secret: string;
   otpauth_url: string;

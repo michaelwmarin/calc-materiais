@@ -46,6 +46,9 @@ const EVENT_LABELS: Record<string, string> = {
   purchase_created: "Compra lançada",
   purchase_updated: "Compra editada",
   purchase_deleted: "Compra excluída",
+  branding_updated: "Identidade no PDF alterada",
+  branding_logo_updated: "Logo do PDF enviada",
+  branding_logo_removed: "Logo do PDF removida",
 };
 
 const STATUS: Record<AuditStatus, { label: string; className: string }> = {
@@ -58,6 +61,7 @@ const RESOURCE_LABELS: Record<string, string> = { project: "Obra", room: "Cômod
 
 const DETAIL_LABELS: Record<string, string> = {
   fields: "campos",
+  format: "formato",
   item: "material",
   items: "materiais",
   limit: "limite",
@@ -65,6 +69,7 @@ const DETAIL_LABELS: Record<string, string> = {
   project_id: "obra",
   purchase: "compra",
   role: "perfil",
+  size: "tamanho em bytes",
   active: "ativo",
   rooms: "cômodos",
   source_project: "obra de origem",

@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Key, ShieldCheck, ShieldSlash, UserCircle } from "@phosphor-icons/react";
 import { AppShell } from "@/components/AppShell";
+import { BrandingSection } from "@/components/BrandingSection";
 import { useAuth } from "@/components/AuthProvider";
 import { api, ApiError } from "@/lib/api";
 import type { TwoFactorSetupResponse } from "@/types/domain";
@@ -109,7 +110,7 @@ export default function ContaPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Minha conta</h1>
           <p className="mt-1 text-sm text-[#475569]">
-            Gerencie seus dados de acesso, senha e proteção por autenticação em dois fatores (TOTP).
+            Gerencie sua senha, a autenticação em dois fatores (TOTP) e a identidade dos seus PDFs.
           </p>
         </div>
 
@@ -353,6 +354,8 @@ export default function ContaPage() {
             )}
           </section>
         </div>
+
+        <BrandingSection />
       </div>
     </AppShell>
   );

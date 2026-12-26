@@ -31,6 +31,7 @@ from app.schemas.project import (
 from app.schemas.room import RoomOut
 from app.services.aggregator import STAGE_LABELS, build_shopping_list
 from app.services.calculator import calculate_room
+from app.services.branding import load_report_branding
 from app.services.exporter import export_shopping_list_csv, export_shopping_list_pdf
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
@@ -348,7 +349,9 @@ def download_shopping_list_pdf(
 ) -> Response:
     project = get_owned_project(db, project_id, current_user)
     shopping_list = build_shopping_list(project, project.rooms, loss_override_pct, stage)
-    content = export_shopping_list_pdf(project, list(project.rooms), shopping_list)
+    # The brand is the owner's, even when an administrator downloads the report
+    branding = load_report_branding(db, project.owner_id)
+    content = export_shopping_list_pdf(project, list(project.rooms), shopping_list, branding)
     _audit_export("export_pdf", request, current_user, project, stage)
     filename = _export_filename(project, stage, "pdf")
     return Response(

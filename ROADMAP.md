@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 7 estão concluídos**; os itens 8 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 8 estão concluídos**; os itens 9 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -24,8 +24,8 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
    - cimento em sacos de 50 kg, argamassa colante em sacos de 20 kg e rejunte em embalagens de 5 kg e 1 kg;
    - nota com o total de cimento da obra inteira, para quem compra todas as etapas de uma vez.
 6. ✅ **Lista de compras por etapa.** *Concluído, em produção (`cc01929`).* Filtro na tela, no WhatsApp, no PDF e no CSV, com o PDF em seções e a lista em cartões no celular. Alvenaria → revestimento → impermeabilização → piso → pintura, e as demais etapas futuras. A impermeabilização chega com o item 11.
-7. ✅ **Modo "loja de materiais" (Orçado × Comprado).** *Concluído, aguardando deploy e a migração `0004` nesta VM.* Tela enxuta para celular, com checklist, quantidade e preço pagos e o desvio em relação ao cálculo.
-8. **Personalização do PDF (white-label).** Logo e dados do responsável ou escritório no cabeçalho.
+7. ✅ **Modo "loja de materiais" (Orçado × Comprado).** *Concluído, em produção (`10665a8`).* Tela enxuta para celular, com checklist, quantidade e preço pagos e o desvio em relação ao cálculo.
+8. ✅ **Personalização do PDF (white-label).** *Concluído, aguardando deploy e a migração `0005` nesta VM.* Logo, nome e contatos do escritório ou profissional no cabeçalho. O perfil é por usuário, e o PDF usa o do dono da obra. O rodapé `CalcMateriais` e o aviso normativo são mantidos.
 
 ## Fase 3 — Novos módulos de cálculo
 
