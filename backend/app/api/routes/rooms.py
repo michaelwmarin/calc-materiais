@@ -4,12 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.api.routes.projects import get_owned_project, serialize_room
+from app.api.routes.projects import get_owned_project
 from app.core.audit import audit
 from app.core.database import get_db
 from app.models.room import Room
 from app.models.user import User
 from app.schemas.room import RoomCreate, RoomOut, RoomUpdate
+from app.services.rooms import room_from_payload, serialize_room
 
 router = APIRouter(prefix="/api/projects/{project_id}/rooms", tags=["rooms"])
 
@@ -39,19 +40,7 @@ def create_room(
     db: Session = Depends(get_db),
 ) -> RoomOut:
     project = get_owned_project(db, project_id, current_user)
-    room = Room(
-        project_id=project.id,
-        name=payload.name.strip(),
-        surface_type=payload.surface_type,
-        width_m=payload.width_m,
-        length_m=payload.length_m,
-        ceiling_height_m=payload.ceiling_height_m,
-        openings_area_m2=payload.openings_area_m2,
-        masonry_config=payload.masonry_config.model_dump() if payload.masonry_config else None,
-        plaster_config=payload.plaster_config.model_dump() if payload.plaster_config else None,
-        tiling_config=payload.tiling_config.model_dump() if payload.tiling_config else None,
-        painting_config=payload.painting_config.model_dump() if payload.painting_config else None,
-    )
+    room = Room(project_id=project.id, **room_from_payload(payload))
     db.add(room)
     db.commit()
     db.refresh(room)

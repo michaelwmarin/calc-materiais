@@ -205,7 +205,7 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 **Cálculo de materiais**
 
 - **Alvenaria:** blocos cerâmicos, blocos de concreto ou tijolo maciço, com cimento, areia e cal da argamassa de assentamento.
-- **Revestimento de base:** chapisco, reboco ou emboço e contrapiso, com espessura, traço e número de faces configuráveis.
+- **Revestimento de base:** chapisco, reboco ou emboço e contrapiso, com espessura, traço e número de faces configuráveis. O contrapiso aceita ainda uma espessura de regularização e perda própria, e a memória de cálculo estima a água, que não entra na lista.
 - **Pisos e azulejos:** caixas de piso e de parede em linhas separadas, cada uma com m² por caixa e reserva técnica, argamassa colante AC-I, AC-II ou AC-III e rejunte, com paginação reta ou diagonal.
 - **Pintura:** selador, massa corrida ou acrílica e tinta em latas de 18 L e galões de 3,6 L, com desconto de vãos.
 - **Obras-modelo:** reforma de banheiro, pintura de apartamento de 2 quartos e construção de muro de 20 m.
@@ -216,7 +216,7 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 - **Resumo para WhatsApp:** botão que copia a lista em texto curto, com as embalagens, da obra inteira ou só da etapa escolhida.
 - **Relatórios:** PDF em seções por etapa, com responsável técnico, ART/RRT, alvará e endereço, e CSV pronto para o Excel em português. Os dois respeitam a etapa escolhida na tela.
 - **Identidade no PDF:** em "Minha conta", cada usuário informa nome, contatos e logo do escritório, exibidos no cabeçalho dos PDFs das suas obras. A logo é PNG ou JPEG de até 1 MB, regravada sem metadados e guardada no PostgreSQL, junto do backup.
-- **Modo loja (Orçado × Comprado):** ao iniciar as compras, a lista vira o orçado da obra. No celular, lance compras parciais com valor, data e loja, e acompanhe o que falta, o excesso, o total gasto e o desvio em relação ao preço previsto. Se o cálculo mudar, o orçado só é atualizado quando você pedir, e as compras são mantidas.
+- **Modo loja (Orçado × Comprado):** ao iniciar as compras, a lista vira o orçado da obra. No celular, lance compras parciais com valor, data e loja, e acompanhe o que falta, o excesso, o total gasto e o desvio em relação ao preço previsto. Se o cálculo mudar, o orçado só é atualizado quando você pedir, e as compras são mantidas. Tinta e selador são orçados pelo volume das latas e galões sugeridos. O orçado usa a perda salva em cada cômodo, e não o ajuste global da lista.
 
 **Contas e administração**
 
@@ -524,7 +524,7 @@ Antes de enviar mudanças, execute todas as verificações: testes e lint (`ruff
 
 O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
 
-O backend tem 306 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
+O backend tem 342 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend

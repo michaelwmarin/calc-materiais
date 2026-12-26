@@ -1,4 +1,4 @@
-import { STAGE_LABELS } from "@/lib/format";
+import { STAGE_LABELS } from "@/lib/stages";
 import type { ConstructionStage } from "@/types/domain";
 
 interface FilterChipsProps<T extends string> {

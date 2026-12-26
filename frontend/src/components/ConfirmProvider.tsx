@@ -17,6 +17,8 @@ import { ApiError } from "@/lib/api";
 export interface ConfirmRequest {
   title: string;
   message: string;
+  /** Alerta destacado abaixo da mensagem. */
+  warning?: string;
   confirmLabel: string;
   /** Rótulo do botão enquanto a ação está em andamento, como "Excluindo..." */
   busyLabel: string;
@@ -61,7 +63,7 @@ export function useConfirm(): AskConfirmation {
 }
 
 function ConfirmDialog({ request, onClose }: { request: ConfirmRequest; onClose: () => void }) {
-  const { title, message, confirmLabel, busyLabel, destructive = false, onConfirm } = request;
+  const { title, message, warning, confirmLabel, busyLabel, destructive = false, onConfirm } = request;
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   // O estado só muda na próxima renderização; a ref barra o segundo clique antes disso
@@ -119,7 +121,7 @@ function ConfirmDialog({ request, onClose }: { request: ConfirmRequest; onClose:
       role="alertdialog"
       aria-modal="true"
       aria-labelledby="confirm-title"
-      aria-describedby="confirm-message"
+      aria-describedby={warning ? "confirm-message confirm-warning" : "confirm-message"}
       aria-busy={busy}
       tabIndex={-1}
       onKeyDown={handleKeyDown}
@@ -140,6 +142,14 @@ function ConfirmDialog({ request, onClose }: { request: ConfirmRequest; onClose:
           <p id="confirm-message" className="break-words text-sm leading-relaxed text-[#475569]">
             {message}
           </p>
+          {warning && (
+            <p
+              id="confirm-warning"
+              className="break-words rounded-md border border-[#FDE68A] bg-[#FFFBEB] px-3.5 py-2.5 text-sm text-[#92400E]"
+            >
+              {warning}
+            </p>
+          )}
           {error && (
             <div
               role="alert"

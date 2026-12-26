@@ -4,13 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
-from app.api.routes.projects import serialize_room
 from app.core.audit import audit
 from app.core.database import get_db
 from app.models.project import Project
 from app.models.room import Room
 from app.models.user import User
 from app.schemas.project import ProjectDetailOut, ProjectTemplateOut, RoomTemplateOut
+from app.services.rooms import room_from_template, serialize_room
 from app.services.templates import get_template, list_room_templates, list_templates
 
 router = APIRouter(prefix="/api/templates", tags=["templates"])
@@ -55,19 +55,7 @@ def clone_project_template(
 
     created_rooms: list[Room] = []
     for r in tpl["rooms"]:
-        room = Room(
-            project_id=project.id,
-            name=r["name"],
-            surface_type=r.get("surface_type", "AMBIENTE"),
-            width_m=r.get("width_m", 0.0),
-            length_m=r.get("length_m", 1.0),
-            ceiling_height_m=r.get("ceiling_height_m", 2.7),
-            openings_area_m2=r.get("openings_area_m2", 0.0),
-            masonry_config=r.get("masonry_config"),
-            plaster_config=r.get("plaster_config"),
-            tiling_config=r.get("tiling_config"),
-            painting_config=r.get("painting_config"),
-        )
+        room = Room(project_id=project.id, **room_from_template(r))
         db.add(room)
         created_rooms.append(room)
 

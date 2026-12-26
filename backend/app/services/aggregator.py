@@ -21,9 +21,9 @@ from app.services.calculator import (
     PUTTY_PAIL_KG,
     _ceil_2dp,
     _ceil_clean,
-    calculate_room,
     format_grout_packs,
     format_paint_containers,
+    paint_containers_volume,
     split_paint_containers,
 )
 from app.services.formatting import _fmt_int_pt, _fmt_num_pt, _fmt_trimmed_pt
@@ -35,25 +35,9 @@ from app.services.memory import (
     new_parcels,
     total_demand,
 )
+from app.services.rooms import calculate_stored_room
+from app.services.stages import CEMENT_KEYS, STAGE_LABELS
 from app.services.whatsapp import build_whatsapp_text
-
-CATEGORY_ORDER = [
-    "Alvenaria",
-    "Revestimento de Base",
-    "Pisos e Azulejos",
-    "Pintura",
-]
-STAGE_BY_CATEGORY: dict[str, ConstructionStage] = {
-    "Alvenaria": "ALVENARIA",
-    "Revestimento de Base": "REVESTIMENTO_BASE",
-    "Pisos e Azulejos": "PISOS_AZULEJOS",
-    "Pintura": "PINTURA",
-}
-STAGE_LABELS: dict[ConstructionStage, str] = {stage: cat for cat, stage in STAGE_BY_CATEGORY.items()}
-CEMENT_KEYS: dict[ConstructionStage, str] = {
-    "ALVENARIA": "masonry_cement",
-    "REVESTIMENTO_BASE": "plaster_cement",
-}
 
 TILE_MATERIALS = {
     "FLOOR": "Revestimento de piso (cerâmica / porcelanato)",
@@ -61,13 +45,13 @@ TILE_MATERIALS = {
 }
 
 
-def _item_key(category: str, key: Hashable) -> str:
+def _item_key(stage: ConstructionStage, key: Hashable) -> str:
     """Stable identity of a material, built from the calculation keys and never from the texts on screen.
 
     Variants bought apart (block, floor or wall, laying pattern, box size) have different keys.
     Purchases are linked to it: changing the format orphans what was already recorded.
     """
-    parts = [STAGE_BY_CATEGORY[category], *(key if isinstance(key, tuple) else (key,))]
+    parts = [stage, *(key if isinstance(key, tuple) else (key,))]
     return ":".join(map(_key_part, parts))
 
 
@@ -129,7 +113,7 @@ def _only_stage(shopping_list: ShoppingListResponse, stage: ConstructionStage) -
     view = shopping_list.model_copy(
         update={
             "stage": stage,
-            "categories": [g for g in shopping_list.categories if STAGE_BY_CATEGORY[g.category] == stage],
+            "categories": [g for g in shopping_list.categories if g.category == STAGE_LABELS[stage]],
             "items": [i for i in shopping_list.items if i.stage == stage],
             "cement_note": None,
         }
@@ -155,18 +139,7 @@ def build_shopping_list(
     parcels = new_parcels()
 
     for room in room_list:
-        calc = calculate_room(
-            width_m=room.width_m,
-            length_m=room.length_m,
-            ceiling_height_m=room.ceiling_height_m,
-            openings_area_m2=room.openings_area_m2,
-            surface_type=room.surface_type,  # type: ignore[arg-type]
-            masonry_config=room.masonry_config,
-            plaster_config=room.plaster_config,
-            tiling_config=room.tiling_config,
-            painting_config=room.painting_config,
-            loss_override_pct=loss_override_pct,
-        )
+        calc = calculate_stored_room(room, loss_override_pct)
         total_floor += calc.geometry.floor_area_m2
         total_wall += calc.geometry.net_wall_area_m2
 
@@ -174,7 +147,9 @@ def build_shopping_list(
 
     items: list[ShoppingListItem] = []
 
-    def add_bags(category: str, key: Hashable, material: str, bag_kg: float, package: str = "sacos") -> None:
+    def add_bags(
+        stage: ConstructionStage, key: Hashable, material: str, bag_kg: float, package: str = "sacos"
+    ) -> None:
         """Material bought in closed bags or pails, from a demand in kg."""
         if rows := parcels.get(key):
             kg = total_demand(rows)
@@ -182,8 +157,9 @@ def build_shopping_list(
             label = "Barrica/saco" if package == "barricas" else "Saco"
             items.append(
                 ShoppingListItem(
-                    item_key=_item_key(category, key),
-                    category=category,
+                    item_key=_item_key(stage, key),
+                    category=STAGE_LABELS[stage],
+                    stage=stage,
                     material=material,
                     specification=f"{label} {bag_kg:.0f} kg (consumo estimado: {_fmt_num_pt(kg, 1)} kg)",
                     quantity=float(bags),
@@ -194,14 +170,15 @@ def build_shopping_list(
                 )
             )
 
-    def add_sand(category: str, key: Hashable, material: str) -> None:
+    def add_sand(stage: ConstructionStage, key: Hashable, material: str) -> None:
         if rows := parcels.get(key):
             demand = total_demand(rows)
             volume = _ceil_2dp(demand)
             items.append(
                 ShoppingListItem(
-                    item_key=_item_key(category, key),
-                    category=category,
+                    item_key=_item_key(stage, key),
+                    category=STAGE_LABELS[stage],
+                    stage=stage,
                     material=material,
                     specification="Volume estimado com perdas",
                     quantity=volume,
@@ -217,19 +194,22 @@ def build_shopping_list(
     def add_paint(key: Hashable, material: str) -> None:
         if rows := parcels.get(key):
             liters = total_demand(rows)
-            packaging = format_paint_containers(*split_paint_containers(liters)) or None
+            containers = split_paint_containers(liters)
+            packaging = format_paint_containers(*containers) or None
             rounding = "Total da obra exibido com 1 casa decimal"
             if packaging:
                 rounding += f"; o volume exato define a compra: {packaging}"
             items.append(
                 ShoppingListItem(
-                    item_key=_item_key("Pintura", key),
-                    category="Pintura",
+                    item_key=_item_key("PINTURA", key),
+                    category=STAGE_LABELS["PINTURA"],
+                    stage="PINTURA",
                     material=material,
                     specification=f"Volume estimado: {_fmt_num_pt(liters, 1)} L",
                     quantity=round(liters, 1),
                     unit="L",
                     packaging_note=packaging,
+                    package_quantity=paint_containers_volume(*containers),
                     calculation=build_item_calculation(rows, rounding),
                 )
             )
@@ -240,8 +220,9 @@ def build_shopping_list(
         count = _ceil_clean(blocks)
         items.append(
             ShoppingListItem(
-                item_key=_item_key("Alvenaria", ("blocks", key[2])),
-                category="Alvenaria",
+                item_key=_item_key("ALVENARIA", ("blocks", key[2])),
+                category=STAGE_LABELS["ALVENARIA"],
+                stage="ALVENARIA",
                 material=key[1],
                 specification="Assentamento com margem de quebra",
                 quantity=float(count),
@@ -253,15 +234,14 @@ def build_shopping_list(
                 ),
             )
         )
-    add_bags("Alvenaria", "masonry_cement", "Cimento Portland (assentamento)", CEMENT_BAG_KG)
-    add_bags("Alvenaria", "masonry_lime", "Cal hidratada (assentamento)", LIME_BAG_KG)
-    add_sand("Alvenaria", "masonry_sand", "Areia média lavada (assentamento)")
+    add_bags("ALVENARIA", "masonry_cement", "Cimento Portland (assentamento)", CEMENT_BAG_KG)
+    add_bags("ALVENARIA", "masonry_lime", "Cal hidratada (assentamento)", LIME_BAG_KG)
+    add_sand("ALVENARIA", "masonry_sand", "Areia média lavada (assentamento)")
 
     # Category 2: Revestimento de Base
-    base = "Revestimento de Base"
-    add_bags(base, "plaster_cement", "Cimento Portland (chapisco/reboco/contrapiso)", CEMENT_BAG_KG)
-    add_bags(base, "plaster_lime", "Cal hidratada (reboco/emboço)", LIME_BAG_KG)
-    add_sand(base, "plaster_sand", "Areia lavada (revestimento de base)")
+    add_bags("REVESTIMENTO_BASE", "plaster_cement", "Cimento Portland (chapisco/reboco/contrapiso)", CEMENT_BAG_KG)
+    add_bags("REVESTIMENTO_BASE", "plaster_lime", "Cal hidratada (reboco/emboço)", LIME_BAG_KG)
+    add_sand("REVESTIMENTO_BASE", "plaster_sand", "Areia lavada (revestimento de base)")
 
     # Category 3: Pisos e Azulejos
     for key in _variants(parcels, "tiles"):
@@ -279,8 +259,9 @@ def build_shopping_list(
         pattern_label = "Paginação diagonal" if pattern == "DIAGONAL" else "Paginação reta"
         items.append(
             ShoppingListItem(
-                item_key=_item_key("Pisos e Azulejos", key),
-                category="Pisos e Azulejos",
+                item_key=_item_key("PISOS_AZULEJOS", key),
+                category=STAGE_LABELS["PISOS_AZULEJOS"],
+                stage="PISOS_AZULEJOS",
                 material=TILE_MATERIALS[surface],
                 specification=(
                     f"{pattern_label} • caixa de {_fmt_num_pt(box_area, 2)} m²{reserve_spec} "
@@ -294,15 +275,16 @@ def build_shopping_list(
             )
         )
     for key in _variants(parcels, "adhesive"):
-        add_bags("Pisos e Azulejos", key, f"Argamassa colante {key[1]}", ADHESIVE_BAG_KG)
+        add_bags("PISOS_AZULEJOS", key, f"Argamassa colante {key[1]}", ADHESIVE_BAG_KG)
     if rows := parcels.get("grout"):
         grout_kg = total_demand(rows)
         kilos = _ceil_clean(grout_kg)
         packs = format_grout_packs(kilos)
         items.append(
             ShoppingListItem(
-                item_key=_item_key("Pisos e Azulejos", "grout"),
-                category="Pisos e Azulejos",
+                item_key=_item_key("PISOS_AZULEJOS", "grout"),
+                category=STAGE_LABELS["PISOS_AZULEJOS"],
+                stage="PISOS_AZULEJOS",
                 material="Rejunte cimentício / acrílico",
                 specification=f"Sacos de 5 kg e 1 kg (consumo estimado: {_fmt_num_pt(grout_kg, 1)} kg)",
                 quantity=float(kilos),
@@ -320,20 +302,16 @@ def build_shopping_list(
     add_paint("sealer", "Selador / Fundo preparador")
     for key in _variants(parcels, "putty"):
         label = "Massa acrílica" if key[1] == "MASSA_ACRILICA" else "Massa corrida PVA"
-        add_bags("Pintura", key, label, PUTTY_PAIL_KG, package="barricas")
+        add_bags("PINTURA", key, label, PUTTY_PAIL_KG, package="barricas")
     add_paint("paint", "Tinta acrílica / látex")
 
+    by_stage: dict[ConstructionStage | None, list[ShoppingListItem]] = defaultdict(list)
     for item in items:
-        item.stage = STAGE_BY_CATEGORY[item.category]
-
-    grouped: dict[str, list[ShoppingListItem]] = defaultdict(list)
-    for item in items:
-        grouped[item.category].append(item)
-
+        by_stage[item.stage].append(item)
     categories = [
-        ShoppingListCategoryGroup(category=cat, items=grouped[cat])
-        for cat in CATEGORY_ORDER
-        if grouped.get(cat)
+        ShoppingListCategoryGroup(category=label, items=by_stage[code])
+        for code, label in STAGE_LABELS.items()
+        if code in by_stage
     ]
 
     response = ShoppingListResponse(
@@ -348,14 +326,14 @@ def build_shopping_list(
         cement_note=_build_cement_note(parcels),
     )
     response.whatsapp_text = build_whatsapp_text(response)
-    for group in categories:
-        group_stage = STAGE_BY_CATEGORY[group.category]
-        response.stages.append(
-            ShoppingListStage(
-                stage=group_stage,
-                item_count=len(group.items),
-                cement_hint=_build_cement_hint(parcels, group_stage),
-                whatsapp_text=_only_stage(response, group_stage).whatsapp_text,
-            )
+    response.stages = [
+        ShoppingListStage(
+            stage=code,
+            item_count=len(by_stage[code]),
+            cement_hint=_build_cement_hint(parcels, code),
+            whatsapp_text=_only_stage(response, code).whatsapp_text,
         )
+        for code in STAGE_LABELS
+        if code in by_stage
+    ]
     return _only_stage(response, stage) if stage else response

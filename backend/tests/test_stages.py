@@ -4,7 +4,7 @@ import base64
 import csv
 import io
 import re
-from typing import Any
+from typing import Any, get_args
 import zlib
 
 from fastapi.testclient import TestClient
@@ -15,9 +15,12 @@ from app.core.audit_store import audit_store
 from app.models.audit_event import AuditEvent
 from app.models.project import Project
 from app.models.room import Room
-from app.schemas.calculation import ShoppingListResponse
-from app.services.aggregator import STAGE_LABELS, build_shopping_list
+from app.schemas.calculation import ConstructionStage, ShoppingListResponse
+from app.services import aggregator
+from app.services.aggregator import build_shopping_list
 from app.services.exporter import export_shopping_list_csv, export_shopping_list_pdf
+from app.services.stages import STAGE_LABELS, STAGES
+from app.services.units import unit_text
 
 CSV_HEADER = ["Categoria", "Material", "Especificação", "Quantidade", "Unidade", "Embalagem sugerida"]
 ORDER = ["ALVENARIA", "REVESTIMENTO_BASE", "PISOS_AZULEJOS", "PINTURA"]
@@ -256,3 +259,37 @@ def test_exports_record_the_stage(
         ("export_csv", {}),
         ("export_pdf", {}),
     ]
+
+
+def test_registry_is_the_only_list_of_stages() -> None:
+    assert [stage.code for stage in STAGES] == list(get_args(ConstructionStage)) == ORDER
+    assert list(STAGE_LABELS.values()) == ["Alvenaria", "Revestimento de Base", "Pisos e Azulejos", "Pintura"]
+
+
+def test_a_new_stage_stays_hidden_without_materials(
+    monkeypatch: pytest.MonkeyPatch, project: Project, rooms: list[Room]
+) -> None:
+    before = build_shopping_list(project, rooms)
+    labels = list(STAGE_LABELS.items())
+    labels.insert(2, ("IMPERMEABILIZACAO", "Impermeabilização"))  # type: ignore[arg-type]
+    monkeypatch.setattr(aggregator, "STAGE_LABELS", dict(labels))
+    assert build_shopping_list(project, rooms) == before
+
+
+@pytest.mark.parametrize(
+    ("unit", "one", "many"),
+    [
+        ("sacos 50 kg", "saco de 50 kg", "sacos de 50 kg"),
+        ("sacos 20 kg", "saco de 20 kg", "sacos de 20 kg"),
+        ("barricas 25 kg", "barrica de 25 kg", "barricas de 25 kg"),
+        ("caixas", "caixa", "caixas"),
+        ("barras 3 m", "barra de 3 m", "barras de 3 m"),
+        ("barra", "barra", "barras"),
+        ("rolos 10 m", "rolo de 10 m", "rolos de 10 m"),
+        ("balde 18 kg", "balde de 18 kg", "baldes de 18 kg"),
+        ("m³", "m³", "m³"),
+        ("kg", "kg", "kg"),
+    ],
+)
+def test_units_in_the_singular_and_in_the_plural(unit: str, one: str, many: str) -> None:
+    assert (unit_text(unit, 1), unit_text(unit, 2), unit_text(unit, 0.5)) == (one, many, many)

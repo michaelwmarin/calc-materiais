@@ -3,7 +3,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowsClockwise, CaretLeft, CaretRight, MagnifyingGlass } from "@phosphor-icons/react";
 import { api, ApiError } from "@/lib/api";
-import { formatDateTime, STAGE_LABELS } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
+import { STAGE_LABELS } from "@/lib/stages";
 import type {
   AuditEvent,
   AuditLogFilters,

@@ -21,6 +21,8 @@ LayingPattern = Literal["RETO", "DIAGONAL"]
 AdhesiveType = Literal["AC-I", "AC-II", "AC-III"]
 PuttyType = Literal["NENHUMA", "MASSA_CORRIDA", "MASSA_ACRILICA"]
 SurfaceType = Literal["AMBIENTE", "MURO"]
+BaseType = Literal["area", "linear", "unit", "volume"]
+# Order, labels and modules of the stages: app/services/stages.py
 ConstructionStage = Literal["ALVENARIA", "REVESTIMENTO_BASE", "PISOS_AZULEJOS", "PINTURA"]
 
 
@@ -38,6 +40,13 @@ class PlasterLayerConfig(BaseModel):
     faces: int = Field(default=1, ge=1, le=2)
 
 
+class ScreedConfig(PlasterLayerConfig):
+    """Contrapiso. The defaults add nothing, so rooms saved before these fields keep their figures."""
+
+    leveling_mm: float = Field(default=0.0, ge=0.0, le=100.0)  # average extra thickness, to level the base
+    loss_pct: float | None = Field(default=None, ge=0.0, le=50.0)  # None: the loss of the whole module
+
+
 class PlasterConfig(BaseModel):
     enabled: bool = False
     chapisco: PlasterLayerConfig = Field(
@@ -46,8 +55,8 @@ class PlasterConfig(BaseModel):
     reboco: PlasterLayerConfig = Field(
         default_factory=lambda: PlasterLayerConfig(enabled=True, thickness_mm=20.0, mix="1:6", faces=1)
     )
-    contrapiso: PlasterLayerConfig = Field(
-        default_factory=lambda: PlasterLayerConfig(enabled=False, thickness_mm=40.0, mix="1:4", faces=1)
+    contrapiso: ScreedConfig = Field(
+        default_factory=lambda: ScreedConfig(enabled=False, thickness_mm=40.0, mix="1:4", faces=1)
     )
     loss_pct: float = Field(default=10.0, ge=0.0, le=50.0)
 
@@ -111,16 +120,19 @@ class MasonryResult(BaseModel):
 class PlasterLayerResult(BaseModel):
     name: str
     area_m2: float
-    thickness_mm: float
+    thickness_mm: float  # with the leveling
+    leveling_mm: float = 0.0
+    loss_pct: float
     mix: MortarMix
     volume_m3: Rounded4
     cement_kg: Rounded2
     sand_m3: Rounded4
     lime_kg: Rounded2
+    water_liters: Rounded2 = 0.0  # estimated only for the contrapiso, and never bought
 
 
 class PlasterResult(BaseModel):
-    loss_pct: float
+    loss_pct: float  # of the module; the contrapiso may have its own
     layers: list[PlasterLayerResult]
     total_volume_m3: Rounded4
     cement_kg: Rounded2
@@ -180,6 +192,7 @@ class CalculationTerm(BaseModel):
     """One `base x consumption` product, e.g. the walls of a room or a single mortar layer."""
 
     label: str
+    base_type: BaseType = "area"
     base_quantity: float
     base_unit: str
     consumption: float
@@ -187,18 +200,29 @@ class CalculationTerm(BaseModel):
     expression: str  # PT-BR text, e.g. "46,00 m² × 25 un/m²"
 
 
-class CalculationParcel(BaseModel):
-    """Share of one room in an item: sum of the terms, plus its own loss."""
+class CalculationPart(BaseModel):
+    """Slice of a parcel shown apart, such as the contrapiso among the mortars of a room."""
 
-    room_id: str
-    room_name: str
-    terms: list[CalculationTerm]
+    label: str
     loss_pct: float
+    subtotal: float
+    formula: str
+
+
+class CalculationParcel(BaseModel):
+    """Share of one room, or of another source, in an item: sum of the terms, plus its own loss."""
+
+    room_id: str | None  # None: the demand does not come from a room
+    room_name: str  # or the name of the other source
+    terms: list[CalculationTerm]
+    loss_pct: float  # with parts, each one has its own
     net_quantity: float  # before loss
     subtotal: float  # with loss, before the final rounding
     unit: str
     formula: str
+    parts: list[CalculationPart] = []  # add up to the subtotal; empty when there is nothing to split
     reserve_boxes: int = 0  # whole boxes of tiles on top of the subtotal
+    water_liters: Rounded2 = 0.0  # estimate for the mortar, not part of the demand
 
 
 class ItemCalculation(BaseModel):
@@ -207,6 +231,7 @@ class ItemCalculation(BaseModel):
     unit: str  # unit of the demand (kg, m²...), which may differ from the purchase unit
     rounding: str
     reserve: str | None = None  # calculated boxes + reserve = total; None without a reserve
+    water_note: str | None = None  # PT-BR estimate of the water; None when there is none
     parcels: list[CalculationParcel]
 
 
@@ -218,6 +243,7 @@ class ShoppingListItem(BaseModel):
     quantity: float
     unit: str
     packaging_note: str | None = None
+    package_quantity: float | None = None  # what the packages hold, when it is more than `quantity`
     stage: ConstructionStage | None = None
     calculation: ItemCalculation | None = None
 

@@ -20,6 +20,7 @@ import { RoomFormModal } from "@/components/RoomFormModal";
 import { ShoppingListPanel } from "@/components/ShoppingListPanel";
 import { api, ApiError } from "@/lib/api";
 import { formatNumber, USAGE_LABELS } from "@/lib/format";
+import { differingGlobalLoss, type GlobalLoss } from "@/lib/loss";
 import type { ProjectDetail, ProjectPayload, RoomItem, RoomPayload } from "@/types/domain";
 
 interface TileBoxesProps {
@@ -53,6 +54,8 @@ export default function ObraDetalhePage() {
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"rooms" | "shopping" | "purchases">("rooms");
   const [shoppingRefreshKey, setShoppingRefreshKey] = useState(0);
+  // Fica aqui, e não na aba da lista, para o modo loja avisar que não usa este ajuste
+  const [globalLoss, setGlobalLoss] = useState<GlobalLoss>({ enabled: false, pct: 10 });
 
   const [editProjectOpen, setEditProjectOpen] = useState(false);
   const [roomModalOpen, setRoomModalOpen] = useState(false);
@@ -293,6 +296,7 @@ export default function ObraDetalhePage() {
                 <div className="space-y-4">
                   {project.rooms.map((room) => {
                     const { geometry, masonry, plaster, tiling, painting } = room.calculation;
+                    const screed = plaster?.layers.find((l) => l.loss_pct !== plaster.loss_pct);
                     return (
                       <article
                         key={room.id}
@@ -368,7 +372,8 @@ export default function ObraDetalhePage() {
                               <div className="font-mono-metric text-[#334155]">
                                 Volume total:{" "}
                                 <strong>{formatNumber(plaster.total_volume_m3, 3)} m³</strong> (perda{" "}
-                                {formatNumber(plaster.loss_pct)}%)
+                                {formatNumber(plaster.loss_pct)}%
+                                {screed && `; ${screed.name} ${formatNumber(screed.loss_pct)}%`})
                               </div>
                               <div className="font-mono-metric text-[#334155]">
                                 Insumos:{" "}
@@ -447,9 +452,18 @@ export default function ObraDetalhePage() {
                 </div>
               )
             ) : activeTab === "shopping" ? (
-              <ShoppingListPanel projectId={projectId} refreshKey={shoppingRefreshKey} />
+              <ShoppingListPanel
+                projectId={projectId}
+                refreshKey={shoppingRefreshKey}
+                globalLoss={globalLoss}
+                onGlobalLossChange={setGlobalLoss}
+              />
             ) : (
-              <PurchasePanel projectId={projectId} refreshKey={shoppingRefreshKey} />
+              <PurchasePanel
+                projectId={projectId}
+                refreshKey={shoppingRefreshKey}
+                ignoredLossPct={differingGlobalLoss(project.rooms, globalLoss)}
+              />
             )}
           </>
         )}

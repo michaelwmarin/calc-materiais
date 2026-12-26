@@ -9,66 +9,138 @@ from collections.abc import Hashable
 
 from app.models.room import Room
 from app.schemas.calculation import (
+    BaseType,
     CalculationParcel,
+    CalculationPart,
     CalculationTerm,
     ItemCalculation,
     PaintingConfig,
+    PlasterLayerResult,
+    PlasterResult,
     RoomCalculationSummary,
     TilingConfig,
 )
-from app.services.calculator import BLOCK_SPECS, MORTAR_MIX_SPECS
+from app.services.calculator import BLOCK_SPECS, MORTAR_MIX_SPECS, SCREED_NAME, SCREED_WATER_L_PER_KG
 from app.services.formatting import _fmt_num_pt, _fmt_trimmed_pt
 
 # Demands of one material across the project, keyed by material (and variant, when it has one)
 ParcelsByMaterial = dict[Hashable, list[CalculationParcel]]
 
+BASE_UNITS: dict[BaseType, str] = {"area": "m²", "linear": "m", "unit": "un", "volume": "m³"}
 
-def _term(
-    label: str, area_m2: float, consumption: float, unit: str, detail: str | None = None
+
+def _base_text(quantity: float, base_type: BaseType) -> str:
+    # Two decimals for measures, or up to four when they really have them (partial wall tiling)
+    exact_at_two = abs(quantity - round(quantity, 2)) < 1e-6
+    if base_type == "unit" or not exact_at_two:
+        return _fmt_trimmed_pt(quantity, 4)
+    return _fmt_num_pt(quantity, 2)
+
+
+def make_term(
+    label: str,
+    base: float,
+    consumption: float,
+    unit: str,
+    detail: str | None = None,
+    base_type: BaseType = "area",
 ) -> CalculationTerm:
     """`detail` is the readable consumption; without it, `consumption` is shown as is."""
-    # Two decimals, or up to four when the area really has them (partial wall tiling)
-    exact_at_two = abs(area_m2 - round(area_m2, 2)) < 1e-6
-    area_text = _fmt_num_pt(area_m2, 2) if exact_at_two else _fmt_trimmed_pt(area_m2, 4)
-    expression = f"{area_text} m²"
+    base_unit = BASE_UNITS[base_type]
+    expression = f"{_base_text(base, base_type)} {base_unit}"
     if detail is None:
-        detail = f"{_fmt_trimmed_pt(consumption, 4)} {unit}/m²"
+        detail = f"{_fmt_trimmed_pt(consumption, 4)} {unit}/{base_unit}"
     if detail:
         expression += f" × {detail}"
     return CalculationTerm(
         label=label,
-        base_quantity=area_m2,
-        base_unit="m²",
+        base_type=base_type,
+        base_quantity=base,
+        base_unit=base_unit,
         consumption=round(consumption, 8),
-        consumption_unit=f"{unit}/m²",
+        consumption_unit=f"{unit}/{base_unit}",
         expression=expression,
     )
 
 
-def _parcel(
-    room: Room,
-    terms: list[CalculationTerm],
-    loss_pct: float,
-    subtotal: float,
-    unit: str,
-    reserve_boxes: int,
-) -> CalculationParcel:
+def _with_loss(terms: list[CalculationTerm], loss_pct: float) -> str:
     if len(terms) == 1:
         demand = terms[0].expression
     else:
         demand = "(" + " + ".join(f"{t.label}: {t.expression}" for t in terms) + ")"
-    factor = _fmt_trimmed_pt(1.0 + loss_pct / 100.0, 4)
+    return f"{demand} × {_fmt_trimmed_pt(1.0 + loss_pct / 100.0, 4)}"
+
+
+def _result(subtotal: float, unit: str) -> str:
+    return f" = {_fmt_trimmed_pt(subtotal, 4)} {unit}"
+
+
+def make_parcel(
+    source: str,
+    terms: list[CalculationTerm],
+    loss_pct: float,
+    subtotal: float,
+    unit: str,
+    *,
+    room_id: str | None = None,
+    reserve_boxes: int = 0,
+) -> CalculationParcel:
+    """`source` names the room or, without `room_id`, whatever else the demand comes from."""
     return CalculationParcel(
-        room_id=room.id,
-        room_name=room.name,
+        room_id=room_id,
+        room_name=source,
         terms=terms,
         loss_pct=loss_pct,
         net_quantity=round(sum(t.base_quantity * t.consumption for t in terms), 6),
         subtotal=subtotal,
         unit=unit,
-        formula=f"{demand} × {factor} = {_fmt_trimmed_pt(subtotal, 4)} {unit}",
+        formula=_with_loss(terms, loss_pct) + _result(subtotal, unit),
         reserve_boxes=reserve_boxes,
     )
+
+
+def _layer_term(layer: PlasterLayerResult, per_m3: float, unit: str) -> CalculationTerm:
+    thickness = _fmt_trimmed_pt(layer.thickness_mm, 2)
+    if layer.leveling_mm:
+        base = _fmt_trimmed_pt(layer.thickness_mm - layer.leveling_mm, 2)
+        thickness = f"({base} + {_fmt_trimmed_pt(layer.leveling_mm, 2)})"
+    detail = f"{thickness} mm × {_fmt_trimmed_pt(per_m3, 4)} {unit}/m³"
+    return make_term(layer.name, layer.area_m2, layer.thickness_mm / 1000.0 * per_m3, unit, detail)
+
+
+def _plaster_parcel(
+    room: Room, plaster: PlasterResult, mix_field: str, amount_field: str, unit: str
+) -> CalculationParcel:
+    """One material of the base coat, with the contrapiso apart from the mortars of the walls."""
+    groups = []  # layers, their terms and how much they take
+    for is_screed in (False, True):
+        layers = [
+            layer
+            for layer in plaster.layers
+            if (layer.name == SCREED_NAME) == is_screed and getattr(MORTAR_MIX_SPECS[layer.mix], mix_field) > 0
+        ]
+        if layers:
+            terms = [_layer_term(la, getattr(MORTAR_MIX_SPECS[la.mix], mix_field), unit) for la in layers]
+            groups.append((layers, terms, sum(getattr(layer, amount_field) for layer in layers)))
+
+    loss_pct = groups[0][0][0].loss_pct if len(groups) == 1 else plaster.loss_pct
+    subtotal = getattr(plaster, amount_field)
+    all_terms = [term for _, terms, _ in groups for term in terms]
+    parcel = make_parcel(room.name, all_terms, loss_pct, subtotal, unit, room_id=room.id)
+    if len(groups) > 1:
+        parcel.parts = [
+            CalculationPart(
+                label=" e ".join(layer.name for layer in layers),
+                loss_pct=layers[0].loss_pct,
+                subtotal=amount,
+                formula=_with_loss(terms, layers[0].loss_pct) + _result(amount, unit),
+            )
+            for layers, terms, amount in groups
+        ]
+        if any(part.loss_pct != loss_pct for part in parcel.parts):
+            demands = (_with_loss(terms, layers[0].loss_pct) for layers, terms, _ in groups)
+            parcel.formula = " + ".join(demands) + _result(subtotal, unit)
+    return parcel
 
 
 def add_room_parcels(parcels: ParcelsByMaterial, room: Room, calc: RoomCalculationSummary) -> None:
@@ -83,7 +155,11 @@ def add_room_parcels(parcels: ParcelsByMaterial, room: Room, calc: RoomCalculati
         reserve_boxes: int = 0,
     ) -> None:
         if subtotal > 0:
-            parcels[key].append(_parcel(room, terms, loss_pct, subtotal, unit, reserve_boxes))
+            parcels[key].append(
+                make_parcel(
+                    room.name, terms, loss_pct, subtotal, unit, room_id=room.id, reserve_boxes=reserve_boxes
+                )
+            )
 
     if masonry := calc.masonry:
         area = masonry.net_wall_area_m2
@@ -93,32 +169,23 @@ def add_room_parcels(parcels: ParcelsByMaterial, room: Room, calc: RoomCalculati
         def mortar(per_m3: float, unit: str) -> list[CalculationTerm]:
             volume = f"{_fmt_trimmed_pt(spec.mortar_m3_per_m2, 4)} m³/m²"
             detail = f"{volume} × {_fmt_trimmed_pt(per_m3, 4)} {unit}/m³"
-            return [_term("Paredes", area, spec.mortar_m3_per_m2 * per_m3, unit, detail)]
+            return [make_term("Paredes", area, spec.mortar_m3_per_m2 * per_m3, unit, detail)]
 
-        blocks = [_term("Paredes", area, spec.units_per_m2, "un")]
+        blocks = [make_term("Paredes", area, spec.units_per_m2, "un")]
         add(("blocks", masonry.block_label, masonry.block_type), blocks, masonry.loss_pct, masonry.blocks_exact, "un")
         add("masonry_cement", mortar(mix.cement_kg_per_m3, "kg"), masonry.loss_pct, masonry.cement_kg, "kg")
         add("masonry_lime", mortar(mix.lime_kg_per_m3, "kg"), masonry.loss_pct, masonry.lime_kg, "kg")
         add("masonry_sand", mortar(mix.sand_m3_per_m3, "m³"), masonry.loss_pct, masonry.sand_m3, "m³")
 
     if plaster := calc.plaster:
-
-        def layers(mix_field: str, unit: str) -> list[CalculationTerm]:
-            terms = []
-            for layer in plaster.layers:
-                per_m3 = getattr(MORTAR_MIX_SPECS[layer.mix], mix_field)
-                if per_m3 > 0:
-                    detail = (
-                        f"{_fmt_trimmed_pt(layer.thickness_mm, 2)} mm"
-                        f" × {_fmt_trimmed_pt(per_m3, 4)} {unit}/m³"
-                    )
-                    consumption = layer.thickness_mm / 1000.0 * per_m3
-                    terms.append(_term(layer.name, layer.area_m2, consumption, unit, detail))
-            return terms
-
-        add("plaster_cement", layers("cement_kg_per_m3", "kg"), plaster.loss_pct, plaster.cement_kg, "kg")
-        add("plaster_lime", layers("lime_kg_per_m3", "kg"), plaster.loss_pct, plaster.lime_kg, "kg")
-        add("plaster_sand", layers("sand_m3_per_m3", "m³"), plaster.loss_pct, plaster.sand_m3, "m³")
+        if plaster.cement_kg > 0:
+            cement = _plaster_parcel(room, plaster, "cement_kg_per_m3", "cement_kg", "kg")
+            cement.water_liters = sum(layer.water_liters for layer in plaster.layers)
+            parcels["plaster_cement"].append(cement)
+        if plaster.lime_kg > 0:
+            parcels["plaster_lime"].append(_plaster_parcel(room, plaster, "lime_kg_per_m3", "lime_kg", "kg"))
+        if plaster.sand_m3 > 0:
+            parcels["plaster_sand"].append(_plaster_parcel(room, plaster, "sand_m3_per_m3", "sand_m3", "m³"))
 
     if (tiling := calc.tiling) and tiling.net_area_m2 > 0:
         tiling_cfg = TilingConfig.model_validate(room.tiling_config or {})
@@ -126,7 +193,7 @@ def add_room_parcels(parcels: ParcelsByMaterial, room: Room, calc: RoomCalculati
         loss = tiling.loss_pct
         add(
             ("tiles", "FLOOR", tiling.laying_pattern, tiling.box_area_m2),
-            [_term("Piso", tiling.floor_area_m2, 1.0, "m²", "")],
+            [make_term("Piso", tiling.floor_area_m2, 1.0, "m²", "")],
             loss,
             tiling.floor_area_with_loss_m2,
             "m²",
@@ -134,15 +201,15 @@ def add_room_parcels(parcels: ParcelsByMaterial, room: Room, calc: RoomCalculati
         )
         add(
             ("tiles", "WALL", tiling.laying_pattern, tiling.wall_box_area_m2),
-            [_term("Paredes", tiling.wall_area_m2, 1.0, "m²", "")],
+            [make_term("Paredes", tiling.wall_area_m2, 1.0, "m²", "")],
             loss,
             tiling.wall_area_with_loss_m2,
             "m²",
             tiling.wall_reserve_boxes,
         )
-        adhesive = [_term("Área revestida", area, tiling_cfg.adhesive_consumption_kg_m2, "kg")]
+        adhesive = [make_term("Área revestida", area, tiling_cfg.adhesive_consumption_kg_m2, "kg")]
         add(("adhesive", tiling.adhesive_type), adhesive, loss, tiling.adhesive_kg, "kg")
-        grout = [_term("Área revestida", area, tiling_cfg.grout_consumption_kg_m2, "kg")]
+        grout = [make_term("Área revestida", area, tiling_cfg.grout_consumption_kg_m2, "kg")]
         add("grout", grout, loss, tiling.grout_kg, "kg")
 
     if (painting := calc.painting) and painting.paintable_area_m2 > 0:
@@ -152,11 +219,11 @@ def add_room_parcels(parcels: ParcelsByMaterial, room: Room, calc: RoomCalculati
 
         def coated(coats: int, yield_m2_per_l: float) -> list[CalculationTerm]:
             detail = f"{coats} {'demão' if coats == 1 else 'demãos'} ÷ {_fmt_trimmed_pt(yield_m2_per_l, 4)} m²/L"
-            return [_term("Área pintada", area, coats / yield_m2_per_l, "L", detail)]
+            return [make_term("Área pintada", area, coats / yield_m2_per_l, "L", detail)]
 
         add("sealer", coated(1, painting_cfg.sealer_yield_m2_per_l), loss, painting.sealer_liters, "L")
         if painting.putty_type != "NENHUMA":
-            putty = [_term("Área pintada", area, painting_cfg.putty_consumption_kg_m2, "kg")]
+            putty = [make_term("Área pintada", area, painting_cfg.putty_consumption_kg_m2, "kg")]
             add(("putty", painting.putty_type), putty, loss, painting.putty_kg, "kg")
         add("paint", coated(painting.coats, painting_cfg.paint_yield_m2_per_l), loss, painting.paint_liters, "L")
 
@@ -174,6 +241,17 @@ def total_demand(parcels: list[CalculationParcel]) -> float:
     return total
 
 
+def _describe_water(parcels: list[CalculationParcel]) -> str | None:
+    liters = sum(parcel.water_liters for parcel in parcels)
+    if not liters:
+        return None
+    return (
+        f"Água estimada do contrapiso: {_fmt_num_pt(liters, 1)} L na obra"
+        f" ({_fmt_trimmed_pt(SCREED_WATER_L_PER_KG, 2)} L por kg de cimento e cal, já com a perda)."
+        " Só para referência: não entra na lista de compras."
+    )
+
+
 def build_item_calculation(
     parcels: list[CalculationParcel], rounding: str, reserve: str | None = None
 ) -> ItemCalculation:
@@ -183,6 +261,7 @@ def build_item_calculation(
         unit=parcels[0].unit,
         rounding=rounding,
         reserve=reserve,
+        water_note=_describe_water(parcels),
         parcels=parcels,
     )
 

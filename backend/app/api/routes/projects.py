@@ -1,6 +1,5 @@
 """Project (Obra) CRUD, shopping list, and CSV/PDF export routes."""
 
-from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 import re
 
@@ -14,14 +13,7 @@ from app.core.database import get_db
 from app.models.project import Project
 from app.models.room import Room
 from app.models.user import User
-from app.schemas.calculation import (
-    ConstructionStage,
-    MasonryConfig,
-    PaintingConfig,
-    PlasterConfig,
-    ShoppingListResponse,
-    TilingConfig,
-)
+from app.schemas.calculation import ConstructionStage, ShoppingListResponse
 from app.schemas.fields import PROJECT_NAME_MAX
 from app.schemas.project import (
     ProjectCreate,
@@ -29,46 +21,15 @@ from app.schemas.project import (
     ProjectSummaryOut,
     ProjectUpdate,
 )
-from app.schemas.room import RoomOut
-from app.services.aggregator import STAGE_LABELS, build_shopping_list
+from app.services.aggregator import build_shopping_list
 from app.services.branding import load_report_branding
-from app.services.calculator import calculate_room
 from app.services.exporter import export_shopping_list_csv, export_shopping_list_pdf
+from app.services.rooms import copy_room_values, serialize_room
+from app.services.stages import STAGE_LABELS
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 COPY_SUFFIX = " (Cópia)"
-
-
-def serialize_room(room: Room) -> RoomOut:
-    calc = calculate_room(
-        width_m=room.width_m,
-        length_m=room.length_m,
-        ceiling_height_m=room.ceiling_height_m,
-        openings_area_m2=room.openings_area_m2,
-        surface_type=room.surface_type,  # type: ignore[arg-type]
-        masonry_config=room.masonry_config,
-        plaster_config=room.plaster_config,
-        tiling_config=room.tiling_config,
-        painting_config=room.painting_config,
-    )
-    return RoomOut(
-        id=room.id,
-        project_id=room.project_id,
-        name=room.name,
-        surface_type=room.surface_type,  # type: ignore[arg-type]
-        width_m=room.width_m,
-        length_m=room.length_m,
-        ceiling_height_m=room.ceiling_height_m,
-        openings_area_m2=room.openings_area_m2,
-        masonry_config=MasonryConfig.model_validate(room.masonry_config) if room.masonry_config else None,
-        plaster_config=PlasterConfig.model_validate(room.plaster_config) if room.plaster_config else None,
-        tiling_config=TilingConfig.model_validate(room.tiling_config) if room.tiling_config else None,
-        painting_config=PaintingConfig.model_validate(room.painting_config) if room.painting_config else None,
-        calculation=calc,
-        created_at=room.created_at,
-        updated_at=room.updated_at,
-    )
 
 
 def get_owned_project(db: Session, project_id: str, user: User) -> Project:
@@ -266,16 +227,7 @@ def duplicate_project(
     for position, room in enumerate(source.rooms):
         copy.rooms.append(
             Room(
-                name=room.name,
-                surface_type=room.surface_type,
-                width_m=room.width_m,
-                length_m=room.length_m,
-                ceiling_height_m=room.ceiling_height_m,
-                openings_area_m2=room.openings_area_m2,
-                masonry_config=deepcopy(room.masonry_config),
-                plaster_config=deepcopy(room.plaster_config),
-                tiling_config=deepcopy(room.tiling_config),
-                painting_config=deepcopy(room.painting_config),
+                **copy_room_values(room),
                 # Rooms are listed by creation time: keep the original order
                 created_at=now + timedelta(microseconds=position),
             )

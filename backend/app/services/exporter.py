@@ -17,8 +17,8 @@ from app.models.branding import UserBranding
 from app.models.project import Project
 from app.models.room import Room
 from app.schemas.calculation import ShoppingListResponse
-from app.services.aggregator import STAGE_LABELS
 from app.services.formatting import _fmt_datetime_brt, _fmt_num_pt, _fmt_qty_pt
+from app.services.stages import STAGE_LABELS
 
 logger = logging.getLogger("calcmateriais.exporter")
 

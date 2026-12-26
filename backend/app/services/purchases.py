@@ -17,7 +17,8 @@ from app.schemas.purchase import (
     PurchaseTotals,
     to_cents,
 )
-from app.services.aggregator import STAGE_LABELS, build_shopping_list
+from app.services.aggregator import build_shopping_list
+from app.services.stages import STAGE_LABELS
 
 ZERO = Decimal(0)
 _THOUSANDTH = Decimal("0.001")
@@ -25,8 +26,10 @@ _STAGE_ORDER = {stage: position for position, stage in enumerate(STAGE_LABELS)}
 
 
 def _budgeted(item: ShoppingListItem) -> Decimal:
-    # str(): the shortest text of the float is the quantity shown in the list
-    return Decimal(str(item.quantity)).quantize(_THOUSANDTH)
+    """What has to be bought: for liquids, the closed cans and gallons and not the calculated volume."""
+    quantity = item.quantity if item.package_quantity is None else item.package_quantity
+    # str(): the shortest text of the float is the quantity shown on screen
+    return Decimal(str(quantity)).quantize(_THOUSANDTH)
 
 
 def current_items(project: Project) -> list[ShoppingListItem]:

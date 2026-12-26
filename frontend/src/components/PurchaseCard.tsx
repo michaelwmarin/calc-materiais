@@ -1,7 +1,8 @@
 import { useId, useState } from "react";
 import { CaretDown, CaretUp, PencilSimple, Plus, Trash } from "@phosphor-icons/react";
 import { ApiError } from "@/lib/api";
-import { formatDay, formatMoney, formatQuantity, STAGE_LABELS } from "@/lib/format";
+import { formatDay, formatMoney, formatQuantity } from "@/lib/format";
+import { STAGE_LABELS } from "@/lib/stages";
 import type { PurchaseEntry, PurchaseItem, PurchaseStatus } from "@/types/domain";
 
 const STATUS: Record<PurchaseStatus, { label: string; badge: string; bar: string }> = {
@@ -107,6 +108,11 @@ export function PurchaseCard({
         {item.packaging_note && (
           <div className="mt-0.5 text-xs font-semibold text-[#0F766E]">
             Compra sugerida: {item.packaging_note}
+          </div>
+        )}
+        {item.unit === "L" && item.packaging_note && (
+          <div className="mt-0.5 text-xs text-[#64748B]">
+            O orçado é o volume dessas embalagens fechadas.
           </div>
         )}
         {!item.in_budget && (

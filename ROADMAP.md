@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 8 estão concluídos**; os itens 9 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 8 e 10 estão concluídos**; os itens 9 e 11 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -32,9 +32,15 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 ### 3A — Baseados em cômodos (`rooms`)
 
 9. **Rodapés, soleiras e peitoris.** Perímetro com desconto de vãos e margem de corte para esquadria. Inclui a compra em barras de comprimento fechado.
-10. **Contrapiso e regularização.** Cimento, areia e água por área e espessura média. **Já existe em parte:** o contrapiso é uma camada de "Revestimento de Base". Evoluir essa mesma camada, sem criar um módulo paralelo, que contaria o material em dobro.
+10. ✅ **Contrapiso e regularização.** *Concluído no Lote 8B, aguardando deploy nesta VM.* A camada de contrapiso de "Revestimento de Base" ganhou espessura média de regularização e perda própria, opcionais. Cimento e areia continuam somados aos do reboco na lista; a memória de cálculo mostra a parcela do contrapiso à parte e a água estimada, que não é item de compra. Sem os campos novos, os números são os mesmos de antes.
 11. **Impermeabilização de áreas molhadas.** Banheiro, cozinha, lavanderia e área externa: piso e rodapé elevado (em cm), demãos de argamassa polimérica ou manta asfáltica, primer e tela de reforço.
 12. **Forro e drywall.** Teto e perímetro: placas, guias, montantes, tabicas, tirantes, parafusos, massa e fita. Inclui a compra de perfis em barras de comprimento fechado.
+
+**Também no Lote 8B**, como preparação para os próximos módulos e sem mudar o banco:
+
+- **Base técnica:** etapas da obra em um registro único, campos do cômodo em uma lista única, unidades no singular e no plural (já com barra, rolo e balde) e memória de cálculo que aceita metro, unidade e volume, além de itens sem cômodo. O formulário de cômodo foi dividido em componentes.
+- **Tinta e selador no modo loja:** o orçado é o volume das latas e galões sugeridos, para a compra exata não aparecer como excesso.
+- **Perda global:** ao iniciar as compras ou atualizar o orçado, a tela avisa que o ajuste temporário da lista não é usado.
 
 ### 3B — Elementos fora de `rooms`
 

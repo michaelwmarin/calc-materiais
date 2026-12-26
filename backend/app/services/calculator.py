@@ -24,6 +24,7 @@ from app.schemas.calculation import (
     PlasterResult,
     RoomCalculationSummary,
     RoomGeometryResult,
+    ScreedConfig,
     SurfaceType,
     TilingConfig,
     TilingResult,
@@ -36,6 +37,8 @@ ADHESIVE_BAG_KG = 20.0
 PUTTY_PAIL_KG = 25.0
 PAINT_CAN_LITERS = 18.0
 PAINT_GALLON_LITERS = 3.6
+SCREED_NAME = "Contrapiso"
+SCREED_WATER_L_PER_KG = 0.5  # usual water per kg of binder (cement + lime), an estimate for the site
 GROUT_LARGE_KG = 5  # grout is sold in 5 kg and 1 kg packs
 GALLONS_PER_CAN_SWAP = 4  # from 4 gallons on, one 18 L can is bought instead
 
@@ -117,6 +120,11 @@ def split_paint_containers(liters: float) -> tuple[int, int]:
         cans += 1
         gallons = 0
     return (cans, gallons)
+
+
+def paint_containers_volume(cans_18l: int, gallons_3_6l: int) -> float:
+    """Liters in the closed containers, e.g. 7.2 for two gallons."""
+    return round(cans_18l * PAINT_CAN_LITERS + gallons_3_6l * PAINT_GALLON_LITERS, 1)
 
 
 def format_paint_containers(cans_18l: int, gallons_3_6l: int) -> str:
@@ -216,20 +224,30 @@ def _compute_plaster_layer(
     name: str,
     area_m2: float,
     layer: PlasterLayerConfig,
-    loss_factor: float,
+    loss_pct: float,
 ) -> PlasterLayerResult:
     mix = MORTAR_MIX_SPECS[layer.mix]
-    volume_m3 = area_m2 * (layer.thickness_mm / 1000.0) * loss_factor
+    volume_m3 = area_m2 * (layer.thickness_mm / 1000.0) * (1.0 + loss_pct / 100.0)
     return PlasterLayerResult(
         name=name,
         area_m2=round(area_m2, 2),
         thickness_mm=layer.thickness_mm,
+        loss_pct=round(loss_pct, 2),
         mix=layer.mix,
         volume_m3=_exact(volume_m3),
         cement_kg=_exact(volume_m3 * mix.cement_kg_per_m3),
         sand_m3=_exact(volume_m3 * mix.sand_m3_per_m3),
         lime_kg=_exact(volume_m3 * mix.lime_kg_per_m3),
     )
+
+
+def _compute_screed(floor_area_m2: float, config: ScreedConfig, loss_pct: float) -> PlasterLayerResult:
+    """Contrapiso: a mortar layer thickened by the leveling, plus the water to mix it."""
+    total = config.model_copy(update={"thickness_mm": config.thickness_mm + config.leveling_mm})
+    layer = _compute_plaster_layer(SCREED_NAME, floor_area_m2, total, loss_pct)
+    layer.leveling_mm = config.leveling_mm
+    layer.water_liters = _exact((layer.cement_kg + layer.lime_kg) * SCREED_WATER_L_PER_KG)
+    return layer
 
 
 def calculate_plaster(
@@ -239,21 +257,20 @@ def calculate_plaster(
 ) -> PlasterResult:
     """Module B: Chapisco, reboco/emboço, and contrapiso mortar quantities."""
     loss_pct = config.loss_pct if loss_override_pct is None else loss_override_pct
-    loss_factor = 1.0 + (loss_pct / 100.0)
     layers: list[PlasterLayerResult] = []
 
     if config.chapisco.enabled and geometry.net_wall_area_m2 > 0:
         wall_area = geometry.net_wall_area_m2 * config.chapisco.faces
-        layers.append(_compute_plaster_layer("Chapisco", wall_area, config.chapisco, loss_factor))
+        layers.append(_compute_plaster_layer("Chapisco", wall_area, config.chapisco, loss_pct))
 
     if config.reboco.enabled and geometry.net_wall_area_m2 > 0:
         wall_area = geometry.net_wall_area_m2 * config.reboco.faces
-        layers.append(_compute_plaster_layer("Reboco/Emboço", wall_area, config.reboco, loss_factor))
+        layers.append(_compute_plaster_layer("Reboco/Emboço", wall_area, config.reboco, loss_pct))
 
     if config.contrapiso.enabled and geometry.floor_area_m2 > 0:
-        layers.append(
-            _compute_plaster_layer("Contrapiso", geometry.floor_area_m2, config.contrapiso, loss_factor)
-        )
+        own_loss = config.contrapiso.loss_pct if loss_override_pct is None else None
+        screed_loss = loss_pct if own_loss is None else own_loss
+        layers.append(_compute_screed(geometry.floor_area_m2, config.contrapiso, screed_loss))
 
     total_volume = sum(layer.volume_m3 for layer in layers)
     total_cement = sum(layer.cement_kg for layer in layers)

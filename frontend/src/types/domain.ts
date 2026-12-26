@@ -1,3 +1,7 @@
+import type { ConstructionStage } from "@/lib/stages";
+
+export type { ConstructionStage };
+
 export type UserRole = "admin" | "user";
 export type UsageType = "RESIDENCIAL" | "COMERCIAL" | "REFORMA";
 export type SurfaceType = "AMBIENTE" | "MURO";
@@ -79,11 +83,18 @@ export interface PlasterLayerConfig {
   faces: number;
 }
 
+export interface ScreedConfig extends PlasterLayerConfig {
+  /** Espessura média extra, para nivelar a base. */
+  leveling_mm: number;
+  /** null: segue a perda geral do módulo. */
+  loss_pct: number | null;
+}
+
 export interface PlasterConfig {
   enabled: boolean;
   chapisco: PlasterLayerConfig;
   reboco: PlasterLayerConfig;
-  contrapiso: PlasterLayerConfig;
+  contrapiso: ScreedConfig;
   loss_pct: number;
 }
 
@@ -146,11 +157,14 @@ export interface PlasterLayerResult {
   name: string;
   area_m2: number;
   thickness_mm: number;
+  leveling_mm: number;
+  loss_pct: number;
   mix: MortarMix;
   volume_m3: number;
   cement_kg: number;
   sand_m3: number;
   lime_kg: number;
+  water_liters: number;
 }
 
 export interface PlasterResult {
@@ -276,10 +290,9 @@ export interface ProjectTemplate {
   modules: string[];
 }
 
-export type ConstructionStage = "ALVENARIA" | "REVESTIMENTO_BASE" | "PISOS_AZULEJOS" | "PINTURA";
-
 export interface CalculationTerm {
   label: string;
+  base_type: "area" | "linear" | "unit" | "volume";
   base_quantity: number;
   base_unit: string;
   consumption: number;
@@ -287,8 +300,16 @@ export interface CalculationTerm {
   expression: string;
 }
 
+export interface CalculationPart {
+  label: string;
+  loss_pct: number;
+  subtotal: number;
+  formula: string;
+}
+
 export interface CalculationParcel {
-  room_id: string;
+  /** null: a demanda não vem de um cômodo, e room_name traz o nome da origem. */
+  room_id: string | null;
   room_name: string;
   terms: CalculationTerm[];
   loss_pct: number;
@@ -296,7 +317,9 @@ export interface CalculationParcel {
   subtotal: number;
   unit: string;
   formula: string;
+  parts?: CalculationPart[];
   reserve_boxes?: number;
+  water_liters?: number;
 }
 
 export interface ItemCalculation {
@@ -305,6 +328,7 @@ export interface ItemCalculation {
   unit: string;
   rounding: string;
   reserve?: string | null;
+  water_note?: string | null;
   parcels: CalculationParcel[];
 }
 
@@ -316,6 +340,7 @@ export interface ShoppingListItem {
   quantity: number;
   unit: string;
   packaging_note: string | null;
+  package_quantity?: number | null;
   stage?: ConstructionStage | null;
   calculation?: ItemCalculation | null;
 }

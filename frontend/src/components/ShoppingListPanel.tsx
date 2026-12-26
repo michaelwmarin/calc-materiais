@@ -7,23 +7,29 @@ import { ShoppingListCard, ShoppingListRow } from "@/components/ShoppingListRow"
 import { StageFilter } from "@/components/StageFilter";
 import { api, ApiError } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
+import type { GlobalLoss } from "@/lib/loss";
 import type { ConstructionStage, ShoppingListCategoryGroup, ShoppingListResponse } from "@/types/domain";
 
 interface ShoppingListPanelProps {
   projectId: string;
   refreshKey: number;
+  globalLoss: GlobalLoss;
+  onGlobalLossChange: (value: GlobalLoss) => void;
 }
 
 function itemKey(group: ShoppingListCategoryGroup, index: number): string {
   return `${group.category}-${group.items[index].material}-${index}`;
 }
 
-export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelProps) {
+export function ShoppingListPanel({
+  projectId,
+  refreshKey,
+  globalLoss,
+  onGlobalLossChange,
+}: ShoppingListPanelProps) {
   const [data, setData] = useState<ShoppingListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [useGlobalLoss, setUseGlobalLoss] = useState(false);
-  const [globalLossPct, setGlobalLossPct] = useState(10);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [showManualCopy, setShowManualCopy] = useState(false);
   const [stage, setStage] = useState<ConstructionStage | null>(null);
@@ -38,7 +44,7 @@ export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelPr
     });
   };
 
-  const effectiveOverride = useGlobalLoss ? globalLossPct : null;
+  const effectiveOverride = globalLoss.enabled ? globalLoss.pct : null;
 
   const fetchList = useCallback(async () => {
     setLoading(true);
@@ -83,26 +89,26 @@ export function ShoppingListPanel({ projectId, refreshKey }: ShoppingListPanelPr
           <label className="inline-flex items-center gap-2 text-sm text-[#334155] cursor-pointer">
             <input
               type="checkbox"
-              checked={useGlobalLoss}
-              onChange={(e) => setUseGlobalLoss(e.target.checked)}
+              checked={globalLoss.enabled}
+              onChange={(e) => onGlobalLossChange({ ...globalLoss, enabled: e.target.checked })}
               className="h-4 w-4 accent-[#C2410C]"
             />
             Aplicar % global sobre toda a obra
           </label>
-          {useGlobalLoss && (
+          {globalLoss.enabled && (
             <div className="flex items-center gap-3">
               <input
                 type="range"
                 min={0}
                 max={35}
                 step={1}
-                value={globalLossPct}
-                onChange={(e) => setGlobalLossPct(Number(e.target.value))}
+                value={globalLoss.pct}
+                onChange={(e) => onGlobalLossChange({ ...globalLoss, pct: Number(e.target.value) })}
                 className="w-32 accent-[#C2410C]"
                 aria-label="Percentual de perda global"
               />
               <span className="rounded bg-[#FFF7ED] px-2.5 py-1 text-xs font-bold font-mono-metric text-[#C2410C]">
-                {globalLossPct}%
+                {globalLoss.pct}%
               </span>
             </div>
           )}

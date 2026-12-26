@@ -20,6 +20,8 @@ import type {
 interface PurchasePanelProps {
   projectId: string;
   refreshKey: number;
+  /** Ajuste global da lista que difere da perda salva nos cômodos; null quando não há. */
+  ignoredLossPct: number | null;
 }
 
 type Situation = "pending" | "done";
@@ -82,7 +84,7 @@ function SummaryBar({ totals }: { totals: PurchaseTotals }) {
   );
 }
 
-export function PurchasePanel({ projectId, refreshKey }: PurchasePanelProps) {
+export function PurchasePanel({ projectId, refreshKey, ignoredLossPct }: PurchasePanelProps) {
   const askConfirmation = useConfirm();
   const [data, setData] = useState<PurchaseSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -104,6 +106,11 @@ export function PurchasePanel({ projectId, refreshKey }: PurchasePanelProps) {
     void load();
   }, [load, refreshKey]);
 
+  const lossWarning =
+    ignoredLossPct === null
+      ? null
+      : `A lista está com um ajuste temporário de ${ignoredLossPct}% de perda. Ele não vale aqui: o orçado usa a perda salva em cada cômodo. Para comprar com outra perda, edite os cômodos antes.`;
+
   const closeForm = useCallback(() => setForm(null), []);
 
   async function start() {
@@ -121,6 +128,7 @@ export function PurchasePanel({ projectId, refreshKey }: PurchasePanelProps) {
   function confirmRefresh() {
     askConfirmation({
       title: "Atualizar orçado",
+      warning: lossWarning ?? undefined,
       message:
         "O orçado passa a seguir o cálculo atual da obra. As compras lançadas são mantidas, com os preços previstos dos materiais que continuam. Materiais que saíram do cálculo e não têm compras somem da lista.",
       confirmLabel: "Atualizar orçado",
@@ -173,6 +181,15 @@ export function PurchasePanel({ projectId, refreshKey }: PurchasePanelProps) {
             Ao iniciar as compras, a lista de materiais atual vira o orçado da obra, com a perda de cada
             cômodo. Depois, lance o que comprou e compare quantidades e valores, mesmo que o cálculo mude.
           </p>
+          {lossWarning && (
+            <div
+              role="note"
+              className="mx-auto flex max-w-lg gap-2 rounded-md border border-[#FDE68A] bg-[#FFFBEB] p-3 text-left text-sm text-[#92400E]"
+            >
+              <WarningCircle size={18} className="mt-0.5 shrink-0" />
+              <p className="min-w-0">{lossWarning}</p>
+            </div>
+          )}
           <button
             type="button"
             onClick={() => void start()}

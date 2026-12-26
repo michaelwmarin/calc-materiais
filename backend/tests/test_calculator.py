@@ -8,6 +8,7 @@ from app.schemas.calculation import (
     PaintingConfig,
     PlasterConfig,
     PlasterLayerConfig,
+    ScreedConfig,
     TilingConfig,
 )
 from app.services.calculator import (
@@ -99,7 +100,7 @@ class TestPlasterModule:
             enabled=True,
             chapisco=PlasterLayerConfig(enabled=True, thickness_mm=5.0, mix="1:3", faces=1),
             reboco=PlasterLayerConfig(enabled=True, thickness_mm=20.0, mix="1:6", faces=1),
-            contrapiso=PlasterLayerConfig(enabled=True, thickness_mm=40.0, mix="1:4", faces=1),
+            contrapiso=ScreedConfig(enabled=True, thickness_mm=40.0, mix="1:4", faces=1),
             loss_pct=10.0,
         )
         res = calculate_plaster(geo, cfg)
@@ -114,14 +115,14 @@ class TestPlasterModule:
             enabled=True,
             chapisco=PlasterLayerConfig(enabled=False),
             reboco=PlasterLayerConfig(enabled=True, thickness_mm=20.0, mix="1:6", faces=1),
-            contrapiso=PlasterLayerConfig(enabled=False),
+            contrapiso=ScreedConfig(enabled=False),
             loss_pct=10.0,
         )
         cfg_two = PlasterConfig(
             enabled=True,
             chapisco=PlasterLayerConfig(enabled=False),
             reboco=PlasterLayerConfig(enabled=True, thickness_mm=20.0, mix="1:6", faces=2),
-            contrapiso=PlasterLayerConfig(enabled=False),
+            contrapiso=ScreedConfig(enabled=False),
             loss_pct=10.0,
         )
         r1 = calculate_plaster(geo, cfg_one)

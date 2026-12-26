@@ -21,7 +21,7 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **306 testes**, em SQLite na memória |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **342 testes**, em SQLite na memória |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
 
@@ -98,6 +98,11 @@ calc-materiais/
 │   │   └── services/
 │   │       ├── calculator.py            # Motor de cálculo, _ceil_clean() e embalagens de tinta
 │   │       ├── aggregator.py            # Lista de compras consolidada por categoria
+│   │       ├── memory.py                # Memória de cálculo: parcelas, partes e água do contrapiso
+│   │       ├── stages.py                # Registro único das etapas da obra
+│   │       ├── rooms.py                 # Lista única dos campos do cômodo, cópia e serialização
+│   │       ├── units.py                 # Unidades de compra no singular e no plural
+│   │       ├── whatsapp.py              # Texto da lista para WhatsApp
 │   │       ├── purchases.py             # Orçado × Comprado: orçado fixado, resumo e desvios
 │   │       ├── branding.py              # Tratamento da logo e marca do dono da obra
 │   │       ├── exporter.py              # PDF (ReportLab) e CSV
@@ -105,7 +110,7 @@ calc-materiais/
 │   │       ├── accounts.py              # Criação de contas pelo painel e pelo cadastro público
 │   │       ├── templates.py             # 3 obras-modelo e 5 modelos de cômodo
 │   │       └── email.py                 # Configuração e envio SMTP
-│   └── tests/                           # 13 arquivos de teste pytest
+│   └── tests/                           # 16 arquivos de teste pytest
 ├── frontend/src/
 │   ├── app/
 │   │   ├── page.tsx                     # Redireciona para /obras
@@ -127,10 +132,13 @@ calc-materiais/
 │   │   ├── PurchasePanel.tsx            # Modo loja: resumo, filtros e cartões (PurchaseCard, PurchaseFormModal)
 │   │   ├── AuditLogPanel.tsx            # Aba Auditoria: filtros, tabela ou cartões e paginação
 │   │   ├── RoomFormModal.tsx            # Cômodo e configuração dos 4 módulos
+│   │   ├── room-form/                   # Partes do formulário: medidas, modelos, um arquivo por módulo e padrões
 │   │   └── ProjectFormModal.tsx, Modal.tsx
 │   ├── lib/api.ts                       # Wrapper fetch e endereços de exportação
 │   ├── lib/basePath.ts                  # withBasePath() para o prefixo de URL
 │   ├── lib/format.ts                    # Formatação numérica e rótulos
+│   ├── lib/stages.ts                    # Etapas da obra: espelho de stages.py
+│   ├── lib/loss.ts                      # Ajuste global de perda, comum à lista e ao modo loja
 │   └── types/domain.ts                  # Tipos da API
 ├── infra/nginx/entrypoint.sh            # Gera a configuração do Nginx conforme o BASE_PATH
 ├── scripts/check.sh                     # Testes, tipos, lint e build, no local e no CI
@@ -188,18 +196,21 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Arredondamento de embalagens**: `_ceil_clean()` arredonda para cima depois de eliminar o ruído de ponto flutuante (IEEE-754), que somaria uma unidade indevida. É usado em sacos, caixas, barricas, rejunte e galões, e na areia, para cima em 2 casas (`_ceil_2dp()`). Vão para o valor mais próximo as áreas das superfícies (2 casas, antes do cálculo) e os litros exibidos de tinta e selador (1 casa; as embalagens usam o volume exato).
 * **Precisão**: os resultados por cômodo guardam o valor sem arredondar, e a API os mostra com 2 a 4 casas (tipos `Rounded2` a `Rounded4` em `calculation.py`). Só o total da obra é arredondado.
 * **Piso e parede**: linhas separadas na lista. `box_area_m2` é a caixa do piso; `wall_box_area_m2`, quando ausente, herda esse valor, e `floor_reserve_boxes`/`wall_reserve_boxes` valem 0, o que mantém os cômodos antigos. A reserva é somada em caixas inteiras depois do arredondamento e aparece à parte na memória (`reserve`).
+* **Contrapiso**: camada de `plaster_config`, com `leveling_mm` (0 a 100 mm, somado à espessura) e `loss_pct` próprio (0 a 50%). Os padrões, 0 e `null` (perda do módulo), mantêm os números dos cômodos antigos. Cimento e areia são somados aos do reboco. Na memória, `parts` separa o contrapiso das paredes, e `water_liters`/`water_note` estimam a água (0,5 L por kg de cimento e cal), que não vai para a lista, o CSV, o PDF nem o WhatsApp.
 * **Rejunte e cimento**: `format_grout_packs()` divide o rejunte em sacos de 5 kg e 1 kg. O cimento é arredondado por etapa, e `cement_note` informa o total da obra na tela, no WhatsApp e no PDF; o CSV não traz a nota.
 * **Embalagens de tinta e selador**: latas de 18 L e galões de 3,6 L para o restante; 4 galões ou mais viram mais uma lata. O texto, com plural correto e sem termos zerados, vem de `format_paint_containers()` e é o mesmo na API (`paint_packaging`), na tela, no PDF e no CSV.
 * **Lista de compras**: `aggregator.py` soma as quantidades da obra antes de converter em embalagens, com perda global opcional. Blocos seguem a mesma regra: `blocks_exact` é somado e só o total da obra é arredondado; `blocks_count` vale para o cômodo isolado. O total da lista pode ser menor que a soma das embalagens exibidas em cada cômodo.
-* **Memória de cálculo**: `memory.py` gera uma parcela por cômodo (área, consumo, perda, subtotal e fórmula), e a lista soma essas parcelas. Cada `ShoppingListItem` leva `stage` e `calculation`, opcionais, com o total antes de arredondar e o critério usado. Novos módulos devem usar a mesma estrutura.
+* **Memória de cálculo**: `memory.py` gera uma parcela por cômodo (área, consumo, perda, subtotal e fórmula), e a lista soma essas parcelas. Cada `ShoppingListItem` leva `stage` e `calculation`, opcionais, com o total antes de arredondar e o critério usado. Novos módulos devem usar a mesma estrutura: `make_term()` aceita base em m², m, un ou m³, e `make_parcel()` aceita origem sem cômodo (`room_id` nulo).
 * **Filtro por etapa**: `build_shopping_list(..., stage=)` filtra categorias, itens e textos sem mudar as quantidades; sem `stage`, a lista vem completa. `stages` descreve sempre todas as etapas da obra, com o texto de WhatsApp de cada uma, e por isso a tela troca de etapa sem nova requisição. A nota do cimento só vale para a obra inteira; nas etapas com cimento, `cement_hint` avisa na tela que a outra também usa.
+* **Etapa nova**: exige um código em `ConstructionStage`, uma entrada em `STAGES` (`stages.py`), na posição construtiva, e outra em `frontend/src/lib/stages.ts`. Ela só aparece nas obras com itens nela.
+* **Campo novo no cômodo**: entra na coluna do modelo e nos esquemas de `schemas/room.py`; criação, duplicação, obras-modelo, cálculo e resposta da API usam `ROOM_FIELDS` (`services/rooms.py`), e `test_rooms.py` acusa o que faltar.
 * **Lista no celular**: abaixo de `md`, `ShoppingListCard` substitui a linha da tabela, sem rolagem lateral.
 * **Resumo para WhatsApp**: `whatsapp.py` monta o texto, enviado em `whatsapp_text` junto da lista (`null` sem itens). O botão só copia o que já recebeu, com alternativa para navegadores que bloqueiam `navigator.clipboard`.
 * **Relatório em PDF**: cabeçalho técnico (responsável, ART/RRT, alvará e endereço), cômodos, uma tabela por etapa na ordem construtiva, observações e aviso normativo no rodapé. Data de emissão no horário de Brasília.
 * **Identidade no PDF** (`services/branding.py`): o cabeçalho usa a marca do dono da obra, mesmo quando um administrador baixa o relatório. `process_logo()` identifica PNG ou JPEG pelo conteúdo, confere as dimensões antes de decodificar (16 megapixels, 8.000 px por lado) e regrava só os pixels. Logo ilegível ou tabela ausente gera um aviso no log, e o PDF sai sem ela.
 * **Exportação em CSV**: separador `;`, UTF-8 com BOM e quantidades com vírgula decimal e sem ponto de milhar, para o Excel em português importar como número. São sempre 6 colunas; etapa sem itens gera só o cabeçalho da tabela.
 * **Chave do material (`item_key`)**: vem dos identificadores do cálculo, como `pisos-azulejos:tiles:floor:reto:2.0`, e não do texto exibido. Bloco, superfície, paginação e tamanho da caixa distinguem materiais; quantidade, perda e reserva, não. Mudar o formato desliga as compras já lançadas.
-* **Modo loja** (`purchases.py`): o orçado é uma cópia da lista e não acompanha os cômodos; `diverged` e `changes` mostram a diferença, e `/refresh` atualiza sem apagar compras. Material que saiu do cálculo fica com orçado 0 enquanto tiver compras. O desvio de valor compara o gasto com o preço previsto do que já foi comprado e, com o item concluído, com o total previsto; compra sem valor deixa o desvio do item indefinido. Os decimais saem como texto na API. A cópia de uma obra começa sem compras.
+* **Modo loja** (`purchases.py`): o orçado é uma cópia da lista, com a perda salva em cada cômodo (a tela avisa quando há ajuste global diferente), e não acompanha os cômodos. Tinta e selador usam `package_quantity`, o volume das embalagens fechadas. `diverged` e `changes` mostram a diferença, e `/refresh` atualiza sem apagar compras. Material que saiu do cálculo fica com orçado 0 enquanto tiver compras. O desvio de valor compara o gasto com o preço previsto do que já foi comprado e, com o item concluído, com o total previsto; compra sem valor deixa o desvio do item indefinido. Os decimais saem como texto na API. A cópia de uma obra começa sem compras.
 * **Formatação PT-BR**: `formatting.py` formata inteiros, decimais, quantidades e datas em Python puro, com fallback de fuso quando `tzdata` não está instalado.
 * **Obras-modelo**: Reforma de Banheiro (`reforma-banheiro`), Pintura de Apartamento 2 Quartos (`pintura-apartamento-2-quartos`) e Construção de Muro 20m (`construcao-muro-20m`).
 * **Modelos de cômodo**: catálogo estático em `templates.py`, usado em "Usar modelo" no formulário de novo cômodo. Só preenche os campos; nada é salvo até a confirmação. Um modelo não deve definir valor que o formulário não mostre.
@@ -213,7 +224,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Auditoria** (`audit.py` e `audit_store.py`): `audit()` escreve no log e põe o evento numa fila em memória; uma thread grava na tabela com sessão própria, então uma falha do banco não afeta a requisição. Eventos provocáveis de fora têm teto de 20 por hora por origem (IPv4, `/64` ou conta) e 1.000 por dia no total; o excesso vira resumos em 1, 10, 100 etc. eventos descartados. A contagem usa o Redis, com memória como alternativa. A limpeza roda ao iniciar e a cada 6 horas. Um evento novo precisa de regra em `EVENT_RULES`, se for frequente, e de rótulo em `AuditLogPanel.tsx`.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **306 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **342 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis

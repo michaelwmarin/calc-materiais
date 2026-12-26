@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from app.services.stages import MODULE_LABELS
+
 PROJECT_TEMPLATES: dict[str, dict[str, Any]] = {
     "reforma-banheiro": {
         "slug": "reforma-banheiro",
@@ -218,13 +220,6 @@ def get_template(slug: str) -> dict[str, Any] | None:
 # They only prefill the room form, so every value must be visible and editable there: partial tile
 # height, for instance, has no field. Painting does not subtract tiled walls, so rooms tiled up to
 # the ceiling paint the ceiling only.
-
-MODULE_LABELS = {
-    "masonry_config": "Alvenaria",
-    "plaster_config": "Revestimento de Base",
-    "tiling_config": "Pisos e Azulejos",
-    "painting_config": "Pintura",
-}
 
 
 def _base_coat() -> dict[str, Any]:

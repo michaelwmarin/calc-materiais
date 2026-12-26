@@ -238,6 +238,28 @@ def test_buy_what_remains(started: Api) -> None:
     assert started.buy(BLOCKS, 409, buy_remaining=True)["detail"] == "Não falta comprar nada deste material."
 
 
+@pytest.mark.parametrize(
+    ("material", "calculated", "budgeted", "packages"),
+    [("paint", 5.8, "7.2", "2 galões de 3,6 L"), ("sealer", 2.9, "3.6", "1 galão de 3,6 L")],
+)
+def test_liquids_are_budgeted_by_the_closed_packages(
+    api: Api, material: str, calculated: float, budgeted: str, packages: str
+) -> None:
+    """Buying exactly the suggested cans meets the budget instead of exceeding it."""
+    api.change_room(0, length_m=29.0, painting_config={"enabled": True, "putty_type": "NENHUMA", "loss_pct": 0.0})
+    key = f"pintura:{material}"
+    shopping = api.client.get(f"{api.base}/shopping-list", headers=api.headers).json()
+    listed = next(i for i in shopping["items"] if i["item_key"] == key)
+    assert (listed["quantity"], listed["package_quantity"]) == (calculated, float(budgeted))
+
+    item = _item(api.call("POST", "/start", code=201), key)
+    assert (item["budgeted"], item["packaging_note"]) == (budgeted, packages)
+    summary = api.buy(key, quantity=budgeted)
+    item = _item(summary, key)
+    assert (item["status"], item["excess"], item["remaining"]) == ("COMPRADO", "0", "0")
+    assert summary["totals"]["over_count"] == 0 and not summary["diverged"]
+
+
 def test_planned_price_and_deviations(started: Api) -> None:
     started.call("PATCH", f"/items/{BLOCKS}", planned_unit_price="1.20")  # 625 -> 750.00
     summary = started.call("PATCH", f"/items/{CEMENT}", planned_unit_price="40")  # 2 -> 80.00

@@ -1,16 +1,9 @@
-import type { ConstructionStage, UsageType } from "@/types/domain";
+import type { UsageType } from "@/types/domain";
 
 export const USAGE_LABELS: Record<UsageType, string> = {
   RESIDENCIAL: "Residencial",
   COMERCIAL: "Comercial",
   REFORMA: "Reforma",
-};
-
-export const STAGE_LABELS: Record<ConstructionStage, string> = {
-  ALVENARIA: "Alvenaria",
-  REVESTIMENTO_BASE: "Revestimento de Base",
-  PISOS_AZULEJOS: "Pisos e Azulejos",
-  PINTURA: "Pintura",
 };
 
 export function formatNumber(value: number, maxDecimals = 2): string {

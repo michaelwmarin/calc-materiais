@@ -1,0 +1,19 @@
+import type { RoomItem } from "@/types/domain";
+
+/** Ajuste temporário da lista: não é salvo e vale enquanto a página da obra está aberta. */
+export interface GlobalLoss {
+  enabled: boolean;
+  pct: number;
+}
+
+/** O percentual global em uso, só quando ele muda a perda de algum cálculo dos cômodos. */
+export function differingGlobalLoss(rooms: RoomItem[], { enabled, pct }: GlobalLoss): number | null {
+  if (!enabled) return null;
+  const saved = rooms.flatMap(({ calculation: { masonry, plaster, tiling, painting } }) => [
+    masonry?.loss_pct,
+    ...(plaster?.layers.map((layer) => layer.loss_pct) ?? []),
+    tiling?.loss_pct,
+    painting?.loss_pct,
+  ]);
+  return saved.some((loss) => loss !== undefined && loss !== pct) ? pct : null;
+}

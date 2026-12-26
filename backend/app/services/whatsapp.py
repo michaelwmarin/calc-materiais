@@ -2,14 +2,7 @@
 
 from app.schemas.calculation import ShoppingListItem, ShoppingListResponse
 from app.services.formatting import _fmt_qty_pt
-
-# Purchase unit as read in a sentence: (singular, plural)
-_UNIT_TEXT = {
-    "sacos 50 kg": ("saco de 50 kg", "sacos de 50 kg"),
-    "sacos 20 kg": ("saco de 20 kg", "sacos de 20 kg"),
-    "barricas 25 kg": ("barrica de 25 kg", "barricas de 25 kg"),
-    "caixas": ("caixa", "caixas"),
-}
+from app.services.units import unit_text
 
 
 def _bold(text: str) -> str:
@@ -18,8 +11,7 @@ def _bold(text: str) -> str:
 
 
 def _item_line(item: ShoppingListItem) -> str:
-    singular, plural = _UNIT_TEXT.get(item.unit, (item.unit, item.unit))
-    quantity = f"{_fmt_qty_pt(item.quantity)} {singular if item.quantity == 1 else plural}"
+    quantity = f"{_fmt_qty_pt(item.quantity)} {unit_text(item.unit, item.quantity)}"
     if item.packaging_note:
         quantity = f"{item.packaging_note} (total: {quantity})"
     material = item.material

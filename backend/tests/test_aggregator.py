@@ -211,7 +211,7 @@ def _shopping_quantities(monkeypatch: pytest.MonkeyPatch, noise) -> dict[str, fl
             putty_type="MASSA_CORRIDA", putty_kg=noise(75.0),
         ),
     )
-    monkeypatch.setattr(aggregator, "calculate_room", lambda **_: calc)
+    monkeypatch.setattr(aggregator, "calculate_stored_room", lambda *_: calc)
     room = Room(id="r", project_id="p", name="R", surface_type="AMBIENTE")
     project = Project(id="p", owner_id="u1", name="Obra", usage_type="RESIDENCIAL")
     return {i.material: i.quantity for i in build_shopping_list(project, [room]).items}
