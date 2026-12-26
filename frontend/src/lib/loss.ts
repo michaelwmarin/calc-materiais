@@ -24,6 +24,12 @@ export function differingGlobalLoss({ rooms, elements }: ProjectDetail, { enable
       drywall_ceiling?.loss_pct,
     ];
   });
-  saved.push(...elements.map((element) => element.calculation.loss_pct));
+  for (const element of elements) {
+    if (element.element_type === "TELHADO") {
+      saved.push(...element.calculation.materials.map((material) => material.loss_pct));
+    } else {
+      saved.push(element.calculation.loss_pct);
+    }
+  }
   return saved.some((loss) => loss !== undefined && loss !== pct) ? pct : null;
 }

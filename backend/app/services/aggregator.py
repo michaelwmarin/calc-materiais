@@ -39,6 +39,7 @@ from app.services.memory import (
     new_parcels,
     total_demand,
 )
+from app.services.roof import ROOF_NOTE, is_roof_key, roof_products
 from app.services.rooms import calculate_stored_room
 from app.services.rounding import _ceil_2dp, _ceil_clean
 from app.services.stages import CEMENT_KEYS, STAGE_LABELS
@@ -79,8 +80,9 @@ def _count_boxes(count: int) -> str:
     return f"{_fmt_int_pt(count)} {'caixa' if count == 1 else 'caixas'}"
 
 
-def _describe_units(demand: float, count: int) -> str:
-    return f"{_fmt_trimmed_pt(demand, 4)} → {_fmt_int_pt(count)} un, arredondado para cima no total da obra"
+def _describe_units(demand: float, count: int, unit: str = "un") -> str:
+    name = unit_text(unit.split(" ")[0], count)
+    return f"{_fmt_trimmed_pt(demand, 4)} → {_fmt_int_pt(count)} {name}, arredondado para cima no total da obra"
 
 
 def _count_cement_bags(bags: int) -> str:
@@ -135,6 +137,7 @@ def _only_stage(shopping_list: ShoppingListResponse, stage: ConstructionStage) -
             "items": [i for i in shopping_list.items if i.stage == stage],
             "cement_note": None,
             "structural_note": shopping_list.structural_note if stage == "CONCRETO" else None,
+            "roof_note": shopping_list.roof_note if stage == "TELHADO" else None,
         }
     )
     view.whatsapp_text = build_whatsapp_text(view)
@@ -248,7 +251,9 @@ def build_shopping_list(
                 )
             )
 
-    def add_units(stage: ConstructionStage, key: Hashable, material: str, specification: str) -> None:
+    def add_units(
+        stage: ConstructionStage, key: Hashable, material: str, specification: str, unit: str = "un"
+    ) -> None:
         """Material counted one by one."""
         if rows := parcels.get(key):
             demand = total_demand(rows)
@@ -261,10 +266,38 @@ def build_shopping_list(
                     material=material,
                     specification=specification,
                     quantity=float(count),
-                    unit="un",
-                    calculation=build_item_calculation(rows, _describe_units(demand, count)),
+                    unit=unit,
+                    calculation=build_item_calculation(rows, _describe_units(demand, count, unit)),
                 )
             )
+
+    def add_measured(
+        stage: ConstructionStage,
+        key: tuple,
+        material: str,
+        specification: str = "Comprimento total, já com a perda",
+        unit: str = "m",
+    ) -> None:
+        """Material sold by the meter or by the m²."""
+        demand = total_demand(parcels[key])
+        amount = _ceil_2dp(demand)
+        rounding = (
+            f"Vendido por {'metro' if unit == 'm' else unit}:"
+            f" {_fmt_trimmed_pt(demand, 4)} → {_fmt_num_pt(amount, 2)} {unit},"
+            " arredondado para cima em 2 casas no total da obra"
+        )
+        items.append(
+            ShoppingListItem(
+                item_key=_item_key(stage, key),
+                category=STAGE_LABELS[stage],
+                stage=stage,
+                material=material,
+                specification=specification,
+                quantity=amount,
+                unit=unit,
+                calculation=build_item_calculation(parcels[key], rounding),
+            )
+        )
 
     def add_paint(key: Hashable, material: str, stage: ConstructionStage = "PINTURA") -> None:
         """Liquid bought in 18 L cans and 3.6 L gallons."""
@@ -335,6 +368,16 @@ def build_shopping_list(
     add_bags("ALVENARIA", "masonry_cement", "Cimento Portland (assentamento)", CEMENT_BAG_KG)
     add_bags("ALVENARIA", "masonry_lime", "Cal hidratada (assentamento)", LIME_BAG_KG)
     add_sand("ALVENARIA", "masonry_sand", "Areia média lavada (assentamento)")
+
+    # Telhado e Cobertura
+    for key, product in roof_products([k for k in parcels if is_roof_key(k)]):
+        if product.kind == "BAR":
+            size_text = f"{_fmt_measure_pt(product.size)} m"
+            add_packages("TELHADO", key, product.material, "barra", product.size, "m", size_text)
+        elif product.kind == "UNIT":
+            add_units("TELHADO", key, product.material, product.specification, product.unit)
+        else:
+            add_measured("TELHADO", key, product.material, product.specification, product.unit)
 
     # Revestimento de Base
     add_bags("REVESTIMENTO_BASE", "plaster_cement", "Cimento Portland (chapisco/reboco/contrapiso)", CEMENT_BAG_KG)
@@ -430,31 +473,10 @@ def build_shopping_list(
         add_packages("FORRO_DRYWALL", key, "Massa para juntas de drywall", "balde", key[1], "kg")
 
     # Rodapés, Soleiras e Peitoris
-    def add_linear(key: tuple, material: str) -> None:
-        """Material sold by the meter."""
-        demand = total_demand(parcels[key])
-        meters = _ceil_2dp(demand)
-        rounding = (
-            f"Vendido por metro: {_fmt_trimmed_pt(demand, 4)} → {_fmt_num_pt(meters, 2)} m,"
-            " arredondado para cima em 2 casas no total da obra"
-        )
-        items.append(
-            ShoppingListItem(
-                item_key=_item_key("RODAPES_SOLEIRAS", key),
-                category=STAGE_LABELS["RODAPES_SOLEIRAS"],
-                stage="RODAPES_SOLEIRAS",
-                material=material,
-                specification="Comprimento total, já com a perda",
-                quantity=meters,
-                unit="m",
-                calculation=build_item_calculation(parcels[key], rounding),
-            )
-        )
-
     for key in _variants(parcels, "baseboard"):
         material = f"Rodapé de {_fmt_trimmed_pt(key[2], 2)} cm de altura"
         if key[1] == "METRO":
-            add_linear(key, material)
+            add_measured("RODAPES_SOLEIRAS", key, material)
             continue
         demand, bar = total_demand(parcels[key]), key[3]
         bars = _ceil_clean(demand / bar)
@@ -481,7 +503,7 @@ def build_shopping_list(
         for key in _variants(parcels, prefix):
             depth = f"{_fmt_trimmed_pt(key[2], 2)} cm"
             if key[1] == "METRO":
-                add_linear(key, f"{name} de {depth} de largura")
+                add_measured("RODAPES_SOLEIRAS", key, f"{name} de {depth} de largura")
                 continue
             add_units("RODAPES_SOLEIRAS", key, f"{name} de {_fmt_measure_pt(key[3])} m × {depth}", detail)
 
@@ -512,6 +534,7 @@ def build_shopping_list(
         items=items,
         cement_note=_build_cement_note(parcels),
         structural_note=STRUCTURAL_NOTE if "CONCRETO" in by_stage else None,
+        roof_note=ROOF_NOTE if "TELHADO" in by_stage else None,
     )
     response.whatsapp_text = build_whatsapp_text(response)
     response.stages = [

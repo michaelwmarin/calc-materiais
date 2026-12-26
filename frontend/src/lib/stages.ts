@@ -2,6 +2,7 @@
 export const STAGE_LABELS = {
   CONCRETO: "Concreto e Estrutura",
   ALVENARIA: "Alvenaria",
+  TELHADO: "Telhado e Cobertura",
   REVESTIMENTO_BASE: "Revestimento de Base",
   IMPERMEABILIZACAO: "Impermeabilização",
   PISOS_AZULEJOS: "Pisos e Azulejos",

@@ -245,7 +245,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  updateElement: (projectId: string, elementId: string, payload: Omit<ElementPayload, "element_type">) =>
+  updateElement: (projectId: string, elementId: string, payload: ElementPayload) =>
     request<ElementItem>(`/api/projects/${projectId}/elements/${elementId}`, {
       method: "PUT",
       body: JSON.stringify(payload),

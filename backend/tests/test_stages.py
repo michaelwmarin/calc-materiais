@@ -28,7 +28,7 @@ ROOM_ORDER = [
     "ALVENARIA", "REVESTIMENTO_BASE", "IMPERMEABILIZACAO", "PISOS_AZULEJOS", "FORRO_DRYWALL", "RODAPES_SOLEIRAS",
     "PINTURA",
 ]
-ORDER = ["CONCRETO", *ROOM_ORDER]
+ORDER = ["CONCRETO", "ALVENARIA", "TELHADO", *ROOM_ORDER[1:]]
 WALL = {
     "name": "Muro", "surface_type": "MURO", "width_m": 0.14, "length_m": 25.0, "ceiling_height_m": 1.0,
     "openings_area_m2": 0.0,
@@ -168,24 +168,30 @@ def test_pdf_has_one_section_per_stage(project: Project, rooms: list[Room]) -> N
     assert "Cimento da obra inteira" in text and "AVISO NORMATIVO" in text and "Somente a etapa" not in text
 
 
-def test_the_elements_open_the_list_and_have_their_own_table(project: Project, rooms: list[Room]) -> None:
+def test_the_elements_have_their_own_tables(project: Project, rooms: list[Room]) -> None:
     project.elements.append(ProjectElement(
         id="e", element_type="CONCRETO", name="Sapatas", config={"quantity": 4, "height_m": 0.5},
+    ))
+    project.elements.append(ProjectElement(
+        id="r", element_type="TELHADO", name="Telhado da casa", config={"system": "FIBROCIMENTO"},
     ))
     shopping = build_shopping_list(project, rooms)
     assert [s.stage for s in shopping.stages] == ORDER
     lines = _pdf_lines(export_shopping_list_pdf(project, rooms, shopping))
     titles = [line for line in lines if re.match(r"\d\.", line)]
-    assert titles[:5] == [
+    assert titles[:7] == [
         "1. Cômodos e Superfícies (2)",
         "1.1 Elementos de concreto, fora dos cômodos (1)",
+        "1.2 Telhados, fora dos cômodos (1)",
         "2. Lista de Compras por Etapa",
         "2.1 Concreto e Estrutura",
         "2.2 Alvenaria",
+        "2.3 Telhado e Cobertura",
     ]
     text = " ".join(lines)
     assert "0,80 × 0,80 × 0,50 m × 4 un" in text and "1,28" in text
     assert text.count("Não substitui o projeto estrutural") == 1
+    assert "10,00 × 6,00 m" in text and "77,55" in text and text.count("Não inclui tesouras") == 1
 
 
 def test_pdf_of_one_stage_names_the_filter(project: Project, rooms: list[Room]) -> None:
@@ -226,7 +232,7 @@ def test_csv_keeps_the_six_columns_with_and_without_a_filter(project: Project, r
         return rows
 
     full = table(build_shopping_list(project, rooms))
-    assert list(dict.fromkeys(row[0] for row in full)) == list(STAGE_LABELS.values())[1:]
+    assert list(dict.fromkeys(row[0] for row in full)) == [STAGE_LABELS[s] for s in ROOM_ORDER]
     joined = [row for stage in STAGE_LABELS for row in table(build_shopping_list(project, rooms, stage=stage))]
     assert joined == full
     # Only the column titles when the project has nothing in the stage
@@ -258,7 +264,7 @@ def test_api_filters_by_stage(client: TestClient, admin_headers: dict[str, str],
     assert everything["stage"] is None and [s["stage"] for s in everything["stages"]] == ROOM_ORDER
     assert {i["stage"] for i in get("/shopping-list?stage=PINTURA").json()["items"]} == {"PINTURA"}
 
-    assert {row[0] for row in _csv_table(get("/export/csv").content)} == set(STAGE_LABELS.values()) - {"Concreto e Estrutura"}
+    assert {row[0] for row in _csv_table(get("/export/csv").content)} == {STAGE_LABELS[s] for s in ROOM_ORDER}
     filtered = get("/export/csv?stage=PISOS_AZULEJOS&loss_override_pct=20")
     assert {row[0] for row in _csv_table(filtered.content)} == {"Pisos e Azulejos"}
     assert 'filename="calcmateriais-casa-pisos-e-azulejos.csv"' in filtered.headers["content-disposition"].lower()
@@ -267,7 +273,7 @@ def test_api_filters_by_stage(client: TestClient, admin_headers: dict[str, str],
     assert sections == ["2. Lista de Compras por Etapa", "2.1 Pintura"]
 
 
-@pytest.mark.parametrize("stage", ["TELHADO", "alvenaria", "", "PINTURA' OR 1=1"])
+@pytest.mark.parametrize("stage", ["COBERTURA", "alvenaria", "", "PINTURA' OR 1=1"])
 def test_api_refuses_an_unknown_stage(
     client: TestClient, admin_headers: dict[str, str], saved: str, stage: str
 ) -> None:
@@ -295,8 +301,8 @@ def test_exports_record_the_stage(
 def test_registry_is_the_only_list_of_stages() -> None:
     assert [stage.code for stage in STAGES] == list(get_args(ConstructionStage)) == ORDER
     assert list(STAGE_LABELS.values()) == [
-        "Concreto e Estrutura", "Alvenaria", "Revestimento de Base", "Impermeabilização", "Pisos e Azulejos",
-        "Forro e Drywall", "Rodapés, Soleiras e Peitoris", "Pintura",
+        "Concreto e Estrutura", "Alvenaria", "Telhado e Cobertura", "Revestimento de Base", "Impermeabilização",
+        "Pisos e Azulejos", "Forro e Drywall", "Rodapés, Soleiras e Peitoris", "Pintura",
     ]
 
 
@@ -305,7 +311,7 @@ def test_a_new_stage_stays_hidden_without_materials(
 ) -> None:
     before = build_shopping_list(project, rooms)
     labels = list(STAGE_LABELS.items())
-    labels.insert(2, ("TELHADO", "Telhado"))  # type: ignore[arg-type]
+    labels.insert(2, ("COBERTURA", "Cobertura"))  # type: ignore[arg-type]
     monkeypatch.setattr(aggregator, "STAGE_LABELS", dict(labels))
     assert build_shopping_list(project, rooms) == before
 
@@ -321,6 +327,9 @@ def test_a_new_stage_stays_hidden_without_materials(
         ("barra", "barra", "barras"),
         ("chapas 1,20 × 1,80 m", "chapa de 1,20 × 1,80 m", "chapas de 1,20 × 1,80 m"),
         ("un", "un", "un"),
+        ("telhas", "telha", "telhas"),
+        ("peças", "peça", "peças"),
+        ("parafusos", "parafuso", "parafusos"),
         ("rolos 10 m", "rolo de 10 m", "rolos de 10 m"),
         ("balde 18 kg", "balde de 18 kg", "baldes de 18 kg"),
         ("caixas 18 kg", "caixa de 18 kg", "caixas de 18 kg"),

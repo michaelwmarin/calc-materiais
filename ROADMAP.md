@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11 e 14 estão concluídos**, e o item 12 está concluído em parte (forro); os itens 13 e 15 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11, 13 e 14 estão concluídos**, e o item 12 está concluído em parte (forro). Com isso, o escopo principal da Fase 3 está fechado; os itens 15 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -49,12 +49,19 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 
 ### 3B — Elementos fora de `rooms`
 
-13. **Telhado e cobertura.** Área real pela inclinação (%), telhas cerâmicas, de fibrocimento ou metálicas, madeiramento básico (ripas, caibros e terças), cumeeiras e rufos.
-14. ✅ **Concreto básico.** *Concluído no Lote 12, aguardando deploy e a migração `0007` nesta VM.* Sapatas, blocos, pilares, vigas (baldrame, vergas e contravergas), lajes, radier, lastro e calçadas, ou o volume direto, com quantidade de peças. O concreto é virado em obra (traços `1:2:3`, `1:2,5:3,5` e `1:3:4`, ou consumos próprios) ou usinado, em passos de 0,5 m³. Não calcula aço, armadura nem formas. A etapa "Concreto e Estrutura" fica antes de Alvenaria. **Rollback:** vale o mesmo cuidado do item 11, descrito no `README.md`.
+13. ✅ **Telhado e cobertura.** *Concluído no Lote 13, aguardando deploy nesta VM; sem migração.* Área real pela inclinação (%), com beiral e 1, 2 ou 4 águas, ou área inclinada direta. Telhas cerâmicas, de fibrocimento ou metálicas e termoacústicas, com cumeeira, parafusos, ripas, caibros, terças, calhas e rufos opcionais. Usa a tabela `project_elements`, e a etapa "Telhado e Cobertura" fica entre Alvenaria e Revestimento de Base. **Rollback:** vale o mesmo cuidado do item 11, descrito no `README.md`.
+14. ✅ **Concreto básico.** *Concluído, em produção (`0ab0ac1`, `0007_project_elements`).* Sapatas, blocos, pilares, vigas (baldrame, vergas e contravergas), lajes, radier, lastro e calçadas, ou o volume direto, com quantidade de peças. O concreto é virado em obra (traços `1:2:3`, `1:2,5:3,5` e `1:3:4`, ou consumos próprios) ou usinado, em passos de 0,5 m³. Não calcula aço, armadura nem formas. A etapa "Concreto e Estrutura" fica antes de Alvenaria. **Rollback:** vale o mesmo cuidado do item 11, descrito no `README.md`.
 
-**Preparação no banco (Lote 12):** a migração `0007` cria a tabela `project_elements`, com o tipo do elemento e uma configuração em JSON. O item 13 (telhado) pode usá-la sem nova migração: falta criar o tipo, o cálculo e a etapa.
+**Preparação no banco (Lote 12):** a migração `0007` cria a tabela `project_elements`, com o tipo do elemento e uma configuração em JSON. Os itens 13 (telhado) e 14 (concreto) a usam, cada um com o seu tipo.
 
-> O módulo de concreto calcula apenas quantidades de material. **Ele não substitui o projeto estrutural**, e esse aviso aparece no formulário, na lista, no PDF, no CSV e no WhatsApp.
+**Fechamento da Fase 3 — backlog futuro, sem data:**
+
+- paredes de drywall (guias e montantes) e os acessórios do forro listados no item 12;
+- tela de reforço na impermeabilização;
+- dimensionamento de aço e armadura no concreto;
+- cálculo estrutural de tesouras, flecha e vento no telhado.
+
+> O módulo de concreto calcula apenas quantidades de material. **Ele não substitui o projeto estrutural**, e esse aviso aparece no formulário, na lista, no PDF, no CSV e no WhatsApp. O telhado segue a mesma regra, com aviso próprio.
 
 ## Fase 4 — Visualização e versões
 

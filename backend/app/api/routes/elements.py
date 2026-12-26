@@ -1,6 +1,8 @@
 """CRUD routes of the elements outside the rooms, scoped to a Project (Obra)."""
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
@@ -11,7 +13,7 @@ from app.models.element import ProjectElement
 from app.models.project import Project
 from app.models.user import User
 from app.schemas.element import ElementCreate, ElementOut, ElementUpdate
-from app.services.elements import known_elements, serialize_element
+from app.services.elements import known_elements, serialize_element, validate_config
 
 router = APIRouter(prefix="/api/projects/{project_id}/elements", tags=["elements"])
 
@@ -63,10 +65,17 @@ def update_element(
     db: Session = Depends(get_db),
 ) -> ElementOut:
     element = _get_element(get_owned_project(db, project_id, current_user), element_id)
+    if payload.element_type is not None and payload.element_type != element.element_type:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="O tipo do elemento não pode mudar.")
+    if payload.config is not None:
+        try:
+            element.config = validate_config(element.element_type, payload.config).model_dump()
+        except ValidationError as exc:
+            # The same answer as for a body that FastAPI refuses by itself
+            errors = [{**error, "loc": ("body", "config", *error["loc"])} for error in exc.errors(include_url=False)]
+            raise RequestValidationError(errors) from exc
     if payload.name is not None:
         element.name = payload.name
-    if payload.config is not None:
-        element.config = payload.config.model_dump()
     db.commit()
     db.refresh(element)
     _audit_element("element_updated", request, current_user, element)

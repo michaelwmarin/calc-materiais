@@ -5,10 +5,18 @@ from typing import Any, get_args
 
 from app.models.element import ProjectElement
 from app.models.project import Project
-from app.schemas.element import ConcreteConfig, ElementOut, ElementType
+from app.schemas.element import (
+    ConcreteConfig,
+    ConcreteElementOut,
+    ElementOut,
+    ElementType,
+    RoofElementOut,
+)
+from app.schemas.roof import RoofConfig
 from app.services.concrete import CONCRETE_WATER_L_PER_KG, calculate_concrete, describe_measures, mix_spec
 from app.services.formatting import _fmt_trimmed_pt
 from app.services.memory import ParcelsByMaterial, make_parcel, make_term
+from app.services.roof import calculate_roof, roof_demands
 
 _COPIED_FIELDS = ("element_type", "name", "config")
 
@@ -22,17 +30,26 @@ def copy_element_values(element: ProjectElement) -> dict[str, Any]:
     return {field: deepcopy(getattr(element, field)) for field in _COPIED_FIELDS}
 
 
+def validate_config(element_type: str, config: dict[str, Any]) -> ConcreteConfig | RoofConfig:
+    schema = RoofConfig if element_type == "TELHADO" else ConcreteConfig
+    return schema.model_validate(config)
+
+
 def serialize_element(element: ProjectElement) -> ElementOut:
-    config = ConcreteConfig.model_validate(element.config)
-    return ElementOut(
-        id=element.id,
-        project_id=element.project_id,
-        element_type=element.element_type,  # type: ignore[arg-type]
-        name=element.name,
-        config=config,
-        calculation=calculate_concrete(config),
-        created_at=element.created_at,
-        updated_at=element.updated_at,
+    config = validate_config(element.element_type, element.config)
+    common: dict[str, Any] = {
+        "id": element.id,
+        "project_id": element.project_id,
+        "name": element.name,
+        "created_at": element.created_at,
+        "updated_at": element.updated_at,
+    }
+    if isinstance(config, RoofConfig):
+        return RoofElementOut(
+            **common, element_type="TELHADO", config=config, calculation=calculate_roof(config)
+        )
+    return ConcreteElementOut(
+        **common, element_type="CONCRETO", config=config, calculation=calculate_concrete(config)
     )
 
 
@@ -40,7 +57,19 @@ def add_element_parcels(
     parcels: ParcelsByMaterial, element: ProjectElement, loss_override_pct: float | None = None
 ) -> None:
     """Append what one element demands of each material; its name takes the place of the room."""
-    config = ConcreteConfig.model_validate(element.config)
+    config = validate_config(element.element_type, element.config)
+    if isinstance(config, RoofConfig):
+        for demand in roof_demands(config, loss_override_pct):
+            parcels[demand.key].append(
+                make_parcel(element.name, [demand.term], demand.loss_pct, demand.demand, demand.unit)
+            )
+        return
+    _add_concrete(parcels, element, config, loss_override_pct)
+
+
+def _add_concrete(
+    parcels: ParcelsByMaterial, element: ProjectElement, config: ConcreteConfig, loss_override_pct: float | None
+) -> None:
     result = calculate_concrete(config, loss_override_pct)
     volume = f"{_fmt_trimmed_pt(result.volume_m3, 4)} m³"
     if measures := describe_measures(config):

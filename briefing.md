@@ -6,7 +6,7 @@
 
 ## 1. Visão Geral
 
-**CalcMateriais** é uma plataforma web para estimar materiais de construção em oito etapas (concreto, alvenaria, revestimento de base, impermeabilização, pisos e azulejos, forro de drywall, rodapés com soleiras e peitoris, e pintura), com consumos de referência **TCPO/SINAPI**, margens de perda ajustáveis, lista de compras consolidada por embalagem e exportação em PDF e CSV com referência às normas **ABNT NBR 15575** e **ABNT NBR 16280**. Administradores contam com um painel para gerenciar contas e configurar o SMTP. É um módulo da suíte **CalcObra** e opera sozinho (standalone) ou atrás do proxy reverso do Hub, em `/materiais`.
+**CalcMateriais** é uma plataforma web para estimar materiais de construção em nove etapas (concreto, alvenaria, telhado, revestimento de base, impermeabilização, pisos e azulejos, forro de drywall, rodapés com soleiras e peitoris, e pintura), com consumos de referência **TCPO/SINAPI**, margens de perda ajustáveis, lista de compras consolidada por embalagem e exportação em PDF e CSV com referência às normas **ABNT NBR 15575** e **ABNT NBR 16280**. Administradores contam com um painel para gerenciar contas e configurar o SMTP. É um módulo da suíte **CalcObra** e opera sozinho (standalone) ou atrás do proxy reverso do Hub, em `/materiais`.
 
 O repositório está configurado com licença MIT. Identificadores de exemplo e configurações distribuídas são sanitizados. O briefing não registra segredos, credenciais, domínios internos ou dados pessoais.
 
@@ -21,7 +21,7 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **541 testes**, em SQLite na memória |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **610 testes**, em SQLite na memória |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
 
@@ -91,7 +91,8 @@ calc-materiais/
 │   │   ├── schemas/
 │   │   │   ├── fields.py                # Regras de nome e senha compartilhadas
 │   │   │   ├── calculation.py           # Configuração e resultado dos módulos, dos vãos e da lista
-│   │   │   ├── element.py               # Elementos fora dos cômodos: tipos, configuração e resultado
+│   │   │   ├── element.py               # Elementos fora dos cômodos: tipos e concreto
+│   │   │   ├── roof.py                  # Telhado: configuração, geometria e resultado
 │   │   │   └── auth.py, user.py, project.py, room.py, setting.py, audit.py, purchase.py, branding.py
 │   │   ├── api/
 │   │   │   ├── deps.py                  # Sessão, cookie e require_admin
@@ -103,6 +104,7 @@ calc-materiais/
 │   │       ├── drywall.py               # Forro de drywall: chapas, estrutura, contorno e juntas
 │   │       ├── concrete.py              # Concreto sem aço: volumes, traços, usinado e aviso estrutural
 │   │       ├── elements.py              # Elementos fora dos cômodos: cópia, serialização e parcelas
+│   │       ├── roof.py                  # Telhado: demandas, produtos e aviso
 │   │       ├── mortar.py                # Traços e camadas de argamassa, comuns aos módulos
 │   │       ├── rounding.py              # _ceil_clean() e demais arredondamentos
 │   │       ├── aggregator.py            # Lista de compras consolidada por categoria
@@ -118,7 +120,7 @@ calc-materiais/
 │   │       ├── accounts.py              # Criação de contas pelo painel e pelo cadastro público
 │   │       ├── templates.py             # 3 obras-modelo e 5 modelos de cômodo
 │   │       └── email.py                 # Configuração e envio SMTP
-│   └── tests/                           # 20 arquivos de teste pytest
+│   └── tests/                           # 21 arquivos de teste pytest
 ├── frontend/src/
 │   ├── app/
 │   │   ├── page.tsx                     # Redireciona para /obras
@@ -141,7 +143,7 @@ calc-materiais/
 │   │   ├── AuditLogPanel.tsx            # Aba Auditoria: filtros, tabela ou cartões e paginação
 │   │   ├── RoomFormModal.tsx            # Cômodo e configuração dos módulos
 │   │   ├── room-form/                   # Partes do formulário: medidas, vãos, modelos, um arquivo por módulo e padrões
-│   │   ├── ElementsPanel.tsx            # Aba Fora dos Cômodos: seção Concreto
+│   │   ├── ElementsPanel.tsx            # Aba Fora dos Cômodos: seções Concreto e Telhado
 │   │   ├── ElementFormModal.tsx         # Elemento novo ou em edição; os campos ficam em element-form/
 │   │   ├── FinishesSummary.tsx          # Rodapés, soleiras e peitoris no cartão do cômodo
 │   │   ├── WaterproofingSummary.tsx     # Impermeabilização no cartão do cômodo
@@ -152,6 +154,7 @@ calc-materiais/
 │   ├── lib/format.ts                    # Formatação numérica e rótulos
 │   ├── lib/stages.ts                    # Etapas da obra: espelho de stages.py
 │   ├── lib/concrete.ts                  # Concreto: rótulos, limites, padrões e prévia do volume
+│   ├── lib/roof.ts                      # Telhado: rótulos, limites, padrões e prévia da área
 │   ├── lib/loss.ts                      # Ajuste global de perda, comum à lista e ao modo loja
 │   └── types/domain.ts                  # Tipos da API
 ├── infra/nginx/entrypoint.sh            # Gera a configuração do Nginx conforme o BASE_PATH
@@ -172,8 +175,8 @@ calc-materiais/
 * **`user_branding`** (migração `0005`): `user_id` (chave primária, FK `CASCADE`), `company_name`, `phone`, `email`, `website`, `registration`, `logo_bytes` (até 1 MB no envio, regravada em no máximo 800x400 px), `logo_content_type`, `logo_updated_at` e `updated_at`. Sem `relationship` em `User`.
 * **`projects`**: `id`, `owner_id` (FK `CASCADE`), `name` (180), `usage_type` (`RESIDENCIAL`, `COMERCIAL` ou `REFORMA`), `notes`, `technical_responsible` (180), `art_rrt_number` (80), `permit_number` (80), `address` (255), `created_at`, `updated_at`.
 * **`rooms`**: `id`, `project_id` (FK `CASCADE`), `name` (140), `surface_type` (`AMBIENTE` ou `MURO`), `width_m`, `length_m`, `ceiling_height_m`, `openings_area_m2`, `masonry_config`, `plaster_config`, `tiling_config`, `painting_config` e `extras_config` (JSON; a última, da migração `0006`, é nula nos cômodos antigos), `created_at`, `updated_at`.
-* **`project_elements`** (migração `0007`): elementos da obra fora dos cômodos: `id`, `project_id` (FK `CASCADE`, com índice), `element_type` (hoje só `CONCRETO`), `name` (140), `config` (JSON validado pelo tipo), `created_at`, `updated_at`. Um tipo desconhecido é ignorado na leitura e mantido no banco e na duplicação, para o rollback de uma versão futura.
-* Migrations com Alembic: `alembic upgrade head`, executado pelo `setup.sh` e nas atualizações. O backend não altera o banco ao iniciar. A `0006` deve ser aplicada **antes** de subir o código que a usa: sem a coluna, toda leitura de `rooms` responde 500, embora login e `/api/health` continuem normais. O código anterior funciona com ela, e o rollback não exige `downgrade`, que apagaria os vãos e acabamentos salvos. A `0007` segue a mesma ordem: sem `project_elements`, o código do Lote 12 responde 500 em tudo que lê obras, e criar uma obra responde 500 depois de já tê-la gravado; o código de `9df4ee1` funciona com a tabela, com resultados idênticos.
+* **`project_elements`** (migração `0007`): elementos da obra fora dos cômodos: `id`, `project_id` (FK `CASCADE`, com índice), `element_type` (`CONCRETO` ou `TELHADO`), `name` (140), `config` (JSON validado pelo tipo), `created_at`, `updated_at`. Um tipo desconhecido é ignorado na leitura e mantido no banco e na duplicação, para o rollback de uma versão futura.
+* Migrations com Alembic: `alembic upgrade head`, executado pelo `setup.sh` e nas atualizações. O backend não altera o banco ao iniciar. A `0006` deve ser aplicada **antes** de subir o código que a usa: sem a coluna, toda leitura de `rooms` responde 500, embora login e `/api/health` continuem normais. O código anterior funciona com ela, e o rollback não exige `downgrade`, que apagaria os vãos e acabamentos salvos. A `0007` segue a mesma ordem: sem `project_elements`, o código a partir de `0ab0ac1` responde 500 em tudo que lê obras, e criar uma obra responde 500 depois de já tê-la gravado; o código de `9df4ee1` funciona com a tabela, com resultados idênticos.
 
 ## 5. Rotas da API (prefixo `/api`)
 
@@ -196,7 +199,7 @@ Atrás do Hub, os endereços externos recebem também o prefixo `/materiais`.
 | `GET/POST /api/projects` | Auth | Obras do próprio usuário, inclusive para o administrador |
 | `GET/PUT/DELETE /api/projects/{id}` | Dono ou admin | Gestão da obra. `403` para obra de outro usuário |
 | `GET/POST /api/projects/{id}/rooms` · `PUT/DELETE /api/projects/{id}/rooms/{room_id}` | Dono ou admin | Gestão de cômodos, com o cálculo na resposta |
-| `GET/POST /api/projects/{id}/elements` · `PUT/DELETE /api/projects/{id}/elements/{element_id}` | Dono ou admin | Gestão dos elementos fora dos cômodos, com o cálculo na resposta. O tipo não muda na edição |
+| `GET/POST /api/projects/{id}/elements` · `PUT/DELETE /api/projects/{id}/elements/{element_id}` | Dono ou admin | Gestão dos elementos fora dos cômodos, com o cálculo na resposta. O tipo não muda na edição (`409`), e a configuração é validada pelo tipo salvo (`422`) |
 | `POST /api/projects/{id}/duplicate` | Dono ou admin | Copia a obra, os cômodos e os elementos para quem pediu, sem ART/RRT e alvará |
 | `GET /api/projects/{id}/shopping-list` | Dono ou admin | Lista consolidada; aceita `loss_override_pct` (0 a 50) e `stage` (um código de `ConstructionStage`, como `ALVENARIA` ou `FORRO_DRYWALL`; outro valor responde `422`) |
 | `GET/PUT /api/account/branding` · `GET/PUT/DELETE /api/account/branding/logo` | Conta conectada | Identidade no PDF da própria conta. A logo vai como bytes crus no corpo, em `image/png` ou `image/jpeg`; `413` acima de 1 MB (1.000.000 de bytes), `415` para outro tipo e `422` para conteúdo inválido |
@@ -220,8 +223,10 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Forro de drywall** (`drywall.py`, em `extras_config.drywall_ceiling`, nulo com o módulo desligado): usa a área do teto e o perímetro inteiro, sem descontar vãos; muro não calcula. Uma só `loss_pct` (padrão de 10%) vale para todos os itens, e a perda global a substitui. `finishing` liga fita e massa. Tipo e tamanho da chapa, perfil do contorno, comprimento das barras, rolo e balde entram no `item_key`; coeficientes e perda, não. Tirantes e parafusos são comprados por unidade. Paredes, união F530, fixação na laje, parafuso metal-metal e isolamento não são calculados.
 * **Concreto básico** (`concrete.py`, em `project_elements.config`): sapata, pilar, viga, laje (área ou comprimento × largura) ou volume direto, vezes `quantity` inteira, até 10.000 m³ por elemento. `OBRA` gera cimento, areia e brita pelo `mix` (o `CUSTOM` usa `cement_kg_m3`, `sand_m3_m3` e `gravel_m3_m3`); `USINADO` gera só m³, em passos de 0,5 no total da obra. Uma `loss_pct` (padrão de 5%), que a perda global substitui. A água (0,6 L por kg de cimento) fica só na memória. As chaves `concreto:concrete-cement`, `concrete-sand`, `concrete-gravel` e `ready-mix` não dependem de medida, traço nem perda.
 * **Aviso estrutural**: `STRUCTURAL_NOTE` vai em `structural_note` na lista inteira ou filtrada por `CONCRETO`, e daí para a tela, o WhatsApp, o PDF e o CSV, em uma linha após a tabela. `frontend/src/lib/concrete.ts` repete o texto no formulário.
-* **Tipo novo de elemento** (telhado): um código em `ElementType`, a configuração em `schemas/element.py`, que hoje aceita só a do concreto, o cálculo em `services/elements.py`, uma seção em `ElementsPanel.tsx` e a etapa. Não precisa de migração.
-* **Rollback e etapas novas**: `purchase_items.stage` é validado contra `ConstructionStage`. Uma versão que não conhece a etapa gravada responde 500 em `GET /purchases` daquela obra; o restante funciona. Isso vale para `RODAPES_SOLEIRAS` antes de `b026cc0`, para `IMPERMEABILIZACAO` antes de `45062ef` e para `FORRO_DRYWALL` antes de `9df4ee1` e para `CONCRETO` antes do Lote 12. O procedimento está no `README.md`.
+* **Telhado** (`schemas/roof.py` e `services/roof.py`, com `element_type` `TELHADO`): um `system` por elemento (obrigatório; define os padrões de inclinação, perda e espaçamento das terças). A área é a projeção com beiral nos 4 lados × `sqrt(1 + (slope_pct / 100)²)`, ou `area_m2` já inclinada, até 20.000 m². `ridge_length_m` nulo usa a cumeeira sugerida; `wood_loss_pct` e `trim_loss_pct` nulos usam `loss_pct`, e a perda global substitui as três. As chapas são contadas pela área útil, sem a sobreposição, e somadas em chapas.
+* **Materiais do telhado**: `roof_demands()` gera as demandas e `roof_product()` diz como cada chave é comprada (unidade, barra ou medida); a lista e o cartão usam os dois. O `item_key` leva sistema, tamanho da chapa, modelo e largura útil da metálica, peça e comprimento da barra; coeficientes e perda, não. `ROOF_NOTE` segue o mesmo caminho do aviso estrutural, em `roof_note`.
+* **Tipo novo de elemento**: um código em `ElementType`, a configuração e o par de esquemas em `schemas/element.py`, o cálculo em `services/elements.py`, um formulário em `element-form/`, uma seção em `ElementsPanel.tsx` e a etapa. Não precisa de migração.
+* **Rollback e etapas novas**: `purchase_items.stage` é validado contra `ConstructionStage`. Uma versão que não conhece a etapa gravada responde 500 em `GET /purchases` daquela obra; o restante funciona. Isso vale para `RODAPES_SOLEIRAS` antes de `b026cc0`, para `IMPERMEABILIZACAO` antes de `45062ef`, para `FORRO_DRYWALL` antes de `9df4ee1`, para `CONCRETO` antes de `0ab0ac1` e para `TELHADO` antes do Lote 13. Com telhado salvo, `0ab0ac1` o ignora (404 ao editar ou excluir), mantém a linha, inclusive ao duplicar, e a remove com a obra. O procedimento está no `README.md`.
 * **Módulo novo por cômodo**: vira um campo opcional de `ExtrasConfig` (`calculation.py`), sem migração. Com o campo ausente, os resultados devem ser os mesmos de antes.
 * **Rejunte e cimento**: `format_grout_packs()` divide o rejunte em sacos de 5 kg e 1 kg. O cimento é arredondado por etapa, e `cement_note` informa o total da obra na tela, no WhatsApp e no PDF; o CSV não traz a nota.
 * **Embalagens de tinta e selador**: latas de 18 L e galões de 3,6 L para o restante; 4 galões ou mais viram mais uma lata. O texto, com plural correto e sem termos zerados, vem de `format_paint_containers()` e é o mesmo na API (`paint_packaging`), na tela, no PDF e no CSV.
@@ -250,7 +255,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Auditoria** (`audit.py` e `audit_store.py`): `audit()` escreve no log e põe o evento numa fila em memória; uma thread grava na tabela com sessão própria, então uma falha do banco não afeta a requisição. Eventos provocáveis de fora têm teto de 20 por hora por origem (IPv4, `/64` ou conta) e 1.000 por dia no total; o excesso vira resumos em 1, 10, 100 etc. eventos descartados. A contagem usa o Redis, com memória como alternativa. A limpeza roda ao iniciar e a cada 6 horas. Um evento novo precisa de regra em `EVENT_RULES`, se for frequente, e de rótulo em `AuditLogPanel.tsx`.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **541 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **610 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis

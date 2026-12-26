@@ -18,9 +18,11 @@ from app.models.project import Project
 from app.models.room import Room
 from app.schemas.calculation import ShoppingListResponse
 from app.schemas.element import ConcreteConfig
+from app.schemas.roof import RoofConfig
 from app.services.concrete import STRUCTURAL_NOTE, calculate_concrete, describe_measures
 from app.services.elements import known_elements
 from app.services.formatting import _fmt_datetime_brt, _fmt_num_pt, _fmt_qty_pt, _fmt_trimmed_pt
+from app.services.roof import METAL_LABELS, ROOF_NOTE, SYSTEM_LABELS, describe_roof
 from app.services.rooms import room_openings_area
 from app.services.stages import STAGE_LABELS
 
@@ -81,8 +83,9 @@ def export_shopping_list_csv(project: Project, shopping_list: ShoppingListRespon
         ])
 
     writer.writerow([])
-    if shopping_list.structural_note:
-        writer.writerow([shopping_list.structural_note])
+    for note in (shopping_list.structural_note, shopping_list.roof_note):
+        if note:
+            writer.writerow([note])
     writer.writerow([NORMATIVE_FOOTER_TEXT])
     return output.getvalue().encode("utf-8-sig")
 
@@ -345,26 +348,36 @@ def _render_pdf(
     room_table.setStyle(summary_table_style)
     story.append(room_table)
 
-    if elements := known_elements(project):
+    def add_elements(title: str, headers: list[str], rows: list[list[str]], note: str) -> None:
+        """One table for each type of element that the project has, with its warning."""
         story.append(CondPageBreak(35 * mm))
-        story.append(Paragraph(f"1.1 Elementos de concreto, fora dos cômodos ({len(elements)})", stage_style))
-        element_rows = [
-            [Paragraph(title, header_cell_style) for title in ("Elemento", "Fornecimento", "Medidas", "Volume (m³)")]
-        ]
-        for element in elements:
-            concrete = ConcreteConfig.model_validate(element.config)
-            supply = "Usinado" if concrete.supply == "USINADO" else "Virado em obra"
-            element_rows.append([
-                Paragraph(xml_escape(element.name), cell_style),
-                Paragraph(supply, cell_style),
-                Paragraph(describe_measures(concrete) or "Volume informado", cell_style),
-                Paragraph(_fmt_trimmed_pt(calculate_concrete(concrete).volume_m3, 4), cell_style),
-            ])
-        element_table = Table(element_rows, colWidths=[64 * mm, 32 * mm, 54 * mm, 24 * mm], repeatRows=1)
-        element_table.setStyle(summary_table_style)
-        story.append(element_table)
-        story.append(Spacer(1, 4))
-        story.append(Paragraph(f"<b>{xml_escape(STRUCTURAL_NOTE)}</b>", cell_style))
+        story.append(Paragraph(f"{title}, fora dos cômodos ({len(rows)})", stage_style))
+        cells = [[Paragraph(text, header_cell_style) for text in headers]]
+        cells += [[Paragraph(xml_escape(text), cell_style) for text in row] for row in rows]
+        table = Table(cells, colWidths=[64 * mm, 32 * mm, 54 * mm, 24 * mm], repeatRows=1)
+        table.setStyle(summary_table_style)
+        story.extend([table, Spacer(1, 4), Paragraph(f"<b>{xml_escape(note)}</b>", cell_style)])
+
+    concrete_rows, roof_rows = [], []
+    for element in known_elements(project):
+        if element.element_type == "TELHADO":
+            roof = RoofConfig.model_validate(element.config)
+            system = METAL_LABELS[roof.metal_model] if roof.system == "METALICA" else SYSTEM_LABELS[roof.system]
+            roof_rows.append([element.name, system, describe_roof(roof), _fmt_num_pt(roof.sloped_area_m2, 2)])
+            continue
+        concrete = ConcreteConfig.model_validate(element.config)
+        concrete_rows.append([
+            element.name,
+            "Usinado" if concrete.supply == "USINADO" else "Virado em obra",
+            describe_measures(concrete) or "Volume informado",
+            _fmt_trimmed_pt(calculate_concrete(concrete).volume_m3, 4),
+        ])
+    if concrete_rows:
+        headers = ["Elemento", "Fornecimento", "Medidas", "Volume (m³)"]
+        add_elements("1.1 Elementos de concreto", headers, concrete_rows, STRUCTURAL_NOTE)
+    if roof_rows:
+        headers = ["Telhado", "Sistema", "Projeção e inclinação", "Área incl. (m²)"]
+        add_elements(f"1.{2 if concrete_rows else 1} Telhados", headers, roof_rows, ROOF_NOTE)
 
     # Shopping list: one titled table per stage, in construction order
     story.append(CondPageBreak(50 * mm))

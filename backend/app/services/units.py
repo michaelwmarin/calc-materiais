@@ -11,6 +11,9 @@ _COUNTED = {
     "balde": "baldes",
     "lata": "latas",
     "galão": "galões",
+    "telha": "telhas",
+    "peça": "peças",
+    "parafuso": "parafusos",
 }
 _SINGULAR = {plural: singular for singular, plural in _COUNTED.items()}
 

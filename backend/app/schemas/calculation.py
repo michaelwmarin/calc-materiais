@@ -26,6 +26,7 @@ BaseType = Literal["area", "linear", "unit", "volume"]
 ConstructionStage = Literal[
     "CONCRETO",
     "ALVENARIA",
+    "TELHADO",
     "REVESTIMENTO_BASE",
     "IMPERMEABILIZACAO",
     "PISOS_AZULEJOS",
@@ -511,4 +512,5 @@ class ShoppingListResponse(BaseModel):
     stages: list[ShoppingListStage] = []  # every stage of the project, whatever the filter
     cement_note: str | None = None  # whole-project total, when more than one stage uses cement
     structural_note: str | None = None  # warning shown wherever the list has concrete
+    roof_note: str | None = None  # the same, for the roof
     whatsapp_text: str | None = None  # ready to paste; None when the list is empty

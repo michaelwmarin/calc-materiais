@@ -249,7 +249,7 @@ def test_api_refuses_invalid_values(client: TestClient, admin_headers: dict[str,
     _add(client, admin_headers, url, config, 422)
 
 
-@pytest.mark.parametrize("body", [{"name": "  "}, {"name": "x" * 141}, {"element_type": "TELHADO"}])
+@pytest.mark.parametrize("body", [{"name": "  "}, {"name": "x" * 141}, {"element_type": "OUTRO"}])
 def test_api_refuses_invalid_elements(
     client: TestClient, admin_headers: dict[str, str], url: str, body: dict[str, Any]
 ) -> None:

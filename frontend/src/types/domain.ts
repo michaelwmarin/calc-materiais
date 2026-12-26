@@ -433,7 +433,7 @@ export interface RoomItem extends RoomPayload {
   updated_at: string;
 }
 
-export type ElementType = "CONCRETO";
+export type ElementType = "CONCRETO" | "TELHADO";
 export type ConcreteShape = "SAPATA" | "PILAR" | "VIGA" | "LAJE" | "VOLUME";
 export type ConcreteSupply = "OBRA" | "USINADO";
 export type ConcreteMix = "1:2:3" | "1:2,5:3,5" | "1:3:4" | "CUSTOM";
@@ -468,20 +468,95 @@ export interface ConcreteResult {
   water_liters: number;
 }
 
-/** Elemento da obra fora dos cômodos. */
-export interface ElementPayload {
-  element_type: ElementType;
+export type RoofSystem = "CERAMICA" | "FIBROCIMENTO" | "METALICA";
+export type RoofBase = "PROJECAO" | "AREA";
+export type MetalModel = "SIMPLES" | "TERMOACUSTICA";
+export type MetalSale = "M2" | "METRO";
+export type SaleUnit = "BARRA" | "METRO";
+
+export interface RoofConfig {
+  system: RoofSystem;
+  base: RoofBase;
+  length_m: number;
+  width_m: number;
+  eave_m: number;
+  waters: 1 | 2 | 4;
+  slope_pct: number;
+  area_m2: number;
+  loss_pct: number;
+  tiles_un_m2: number;
+  sheet_width_m: number;
+  sheet_length_m: number;
+  side_overlap_m: number;
+  end_overlap_m: number;
+  metal_model: MetalModel;
+  metal_sale: MetalSale;
+  metal_width_m: number;
+  ridge_enabled: boolean;
+  /** null: o comprimento sugerido pelas medidas. */
+  ridge_length_m: number | null;
+  ridge_un_m: number;
+  ridge_piece_m: number;
+  ridge_sale: SaleUnit;
+  ridge_bar_m: number;
+  fixers_enabled: boolean;
+  fixers_un_sheet: number;
+  fixers_un_m2: number;
+  battens_enabled: boolean;
+  batten_spacing_m: number;
+  batten_bar_m: number;
+  rafters_enabled: boolean;
+  rafter_spacing_m: number;
+  rafter_bar_m: number;
+  purlins_enabled: boolean;
+  purlin_spacing_m: number;
+  purlin_bar_m: number;
+  /** null: a perda do telhado. */
+  wood_loss_pct: number | null;
+  gutter_enabled: boolean;
+  gutter_length_m: number;
+  flashing_enabled: boolean;
+  flashing_length_m: number;
+  trim_sale: SaleUnit;
+  trim_bar_m: number;
+  /** null: a perda do telhado. */
+  trim_loss_pct: number | null;
+}
+
+export interface RoofResult {
+  projected_area_m2: number | null;
+  slope_factor: number | null;
+  sloped_area_m2: number;
+  ridge_length_m: number;
+  /** Quantidades com a perda, arredondadas só para este telhado. */
+  materials: { material: string; text: string; loss_pct: number }[];
+}
+
+export interface ConcretePayload {
+  element_type: "CONCRETO";
   name: string;
   config: ConcreteConfig;
 }
 
-export interface ElementItem extends ElementPayload {
+export interface RoofPayload {
+  element_type: "TELHADO";
+  name: string;
+  config: RoofConfig;
+}
+
+/** Elemento da obra fora dos cômodos. */
+export type ElementPayload = ConcretePayload | RoofPayload;
+
+interface SavedElement {
   id: string;
   project_id: string;
-  calculation: ConcreteResult;
   created_at: string;
   updated_at: string;
 }
+
+export type ConcreteElement = ConcretePayload & SavedElement & { calculation: ConcreteResult };
+export type RoofElement = RoofPayload & SavedElement & { calculation: RoofResult };
+export type ElementItem = ConcreteElement | RoofElement;
 
 export interface ProjectPayload {
   name: string;
@@ -608,8 +683,9 @@ export interface ShoppingListResponse {
   items: ShoppingListItem[];
   stages: ShoppingListStage[];
   cement_note?: string | null;
-  /** Só vem com concreto na lista inteira. */
+  /** Só vêm com concreto ou telhado na obra. */
   structural_note?: string | null;
+  roof_note?: string | null;
   whatsapp_text?: string | null;
 }
 

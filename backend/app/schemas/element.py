@@ -1,17 +1,18 @@
 """Elements outside the rooms: settings, results and CRUD schemas.
 
-A new type takes a code in `ElementType`, its settings in `config` and a branch in app/services/elements.py.
+A new type takes a code in `ElementType`, its settings in `config`, its pair of schemas here and its functions in app/services/elements.py.
 """
 
 from datetime import datetime
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.calculation import LossPct, Rounded2, Rounded3, Rounded4
 from app.schemas.fields import RoomName
+from app.schemas.roof import RoofConfig, RoofResult
 
-ElementType = Literal["CONCRETO"]
+ElementType = Literal["CONCRETO", "TELHADO"]
 
 ConcreteShape = Literal["SAPATA", "PILAR", "VIGA", "LAJE", "VOLUME"]
 ConcreteSupply = Literal["OBRA", "USINADO"]
@@ -72,21 +73,41 @@ class ConcreteResult(BaseModel):
     water_liters: Rounded2 = 0.0  # an estimate, never bought
 
 
-class ElementCreate(BaseModel):
-    element_type: ElementType
+class ConcreteElementCreate(BaseModel):
+    element_type: Literal["CONCRETO"]
     name: RoomName
     config: ConcreteConfig
 
 
+class RoofElementCreate(BaseModel):
+    element_type: Literal["TELHADO"]
+    name: RoomName
+    config: RoofConfig
+
+
+ElementCreate = Annotated[ConcreteElementCreate | RoofElementCreate, Field(discriminator="element_type")]
+
+
 class ElementUpdate(BaseModel):
-    # Optional, but an explicit null is invalid. The type of an element does not change
+    # Optional, but an explicit null is invalid. The type does not change: it is only checked, when sent
+    element_type: ElementType = Field(default=None)
     name: RoomName = Field(default=None)
-    config: ConcreteConfig = Field(default=None)
+    config: dict[str, Any] = Field(default=None)  # validated by the type of the saved element
 
 
-class ElementOut(ElementCreate):
+class _SavedElement(BaseModel):
     id: str
     project_id: str
-    calculation: ConcreteResult
     created_at: datetime
     updated_at: datetime
+
+
+class ConcreteElementOut(_SavedElement, ConcreteElementCreate):
+    calculation: ConcreteResult
+
+
+class RoofElementOut(_SavedElement, RoofElementCreate):
+    calculation: RoofResult
+
+
+ElementOut = Annotated[ConcreteElementOut | RoofElementOut, Field(discriminator="element_type")]
