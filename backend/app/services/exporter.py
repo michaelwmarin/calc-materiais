@@ -17,7 +17,10 @@ from app.models.branding import UserBranding
 from app.models.project import Project
 from app.models.room import Room
 from app.schemas.calculation import ShoppingListResponse
-from app.services.formatting import _fmt_datetime_brt, _fmt_num_pt, _fmt_qty_pt
+from app.schemas.element import ConcreteConfig
+from app.services.concrete import STRUCTURAL_NOTE, calculate_concrete, describe_measures
+from app.services.elements import known_elements
+from app.services.formatting import _fmt_datetime_brt, _fmt_num_pt, _fmt_qty_pt, _fmt_trimmed_pt
 from app.services.rooms import room_openings_area
 from app.services.stages import STAGE_LABELS
 
@@ -78,6 +81,8 @@ def export_shopping_list_csv(project: Project, shopping_list: ShoppingListRespon
         ])
 
     writer.writerow([])
+    if shopping_list.structural_note:
+        writer.writerow([shopping_list.structural_note])
     writer.writerow([NORMATIVE_FOOTER_TEXT])
     return output.getvalue().encode("utf-8-sig")
 
@@ -328,18 +333,38 @@ def _render_pdf(
             Paragraph(_fmt_num_pt(room_openings_area(r), 2), cell_style),
         ])
     room_table = Table(room_rows, colWidths=[64 * mm, 32 * mm, 54 * mm, 24 * mm], repeatRows=1)
-    room_table.setStyle(
-        TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0F172A")),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
-            ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#CBD5E1")),
-            ("TOPPADDING", (0, 0), (-1, -1), 4),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-            ("LEFTPADDING", (0, 0), (-1, -1), 5),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-        ])
-    )
+    summary_table_style = TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0F172A")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+        ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#CBD5E1")),
+        ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("LEFTPADDING", (0, 0), (-1, -1), 5),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+    ])
+    room_table.setStyle(summary_table_style)
     story.append(room_table)
+
+    if elements := known_elements(project):
+        story.append(CondPageBreak(35 * mm))
+        story.append(Paragraph(f"1.1 Elementos de concreto, fora dos cômodos ({len(elements)})", stage_style))
+        element_rows = [
+            [Paragraph(title, header_cell_style) for title in ("Elemento", "Fornecimento", "Medidas", "Volume (m³)")]
+        ]
+        for element in elements:
+            concrete = ConcreteConfig.model_validate(element.config)
+            supply = "Usinado" if concrete.supply == "USINADO" else "Virado em obra"
+            element_rows.append([
+                Paragraph(xml_escape(element.name), cell_style),
+                Paragraph(supply, cell_style),
+                Paragraph(describe_measures(concrete) or "Volume informado", cell_style),
+                Paragraph(_fmt_trimmed_pt(calculate_concrete(concrete).volume_m3, 4), cell_style),
+            ])
+        element_table = Table(element_rows, colWidths=[64 * mm, 32 * mm, 54 * mm, 24 * mm], repeatRows=1)
+        element_table.setStyle(summary_table_style)
+        story.append(element_table)
+        story.append(Spacer(1, 4))
+        story.append(Paragraph(f"<b>{xml_escape(STRUCTURAL_NOTE)}</b>", cell_style))
 
     # Shopping list: one titled table per stage, in construction order
     story.append(CondPageBreak(50 * mm))

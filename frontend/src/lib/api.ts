@@ -6,6 +6,8 @@ import type {
   Branding,
   BrandingPayload,
   ConstructionStage,
+  ElementItem,
+  ElementPayload,
   ProjectDetail,
   ProjectPayload,
   ProjectSummary,
@@ -236,6 +238,20 @@ export const api = {
     request<void>(`/api/projects/${projectId}/rooms/${roomId}`, {
       method: "DELETE",
     }),
+
+  // Elementos fora dos cômodos
+  createElement: (projectId: string, payload: ElementPayload) =>
+    request<ElementItem>(`/api/projects/${projectId}/elements`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  updateElement: (projectId: string, elementId: string, payload: Omit<ElementPayload, "element_type">) =>
+    request<ElementItem>(`/api/projects/${projectId}/elements/${elementId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+  deleteElement: (projectId: string, elementId: string) =>
+    request<void>(`/api/projects/${projectId}/elements/${elementId}`, { method: "DELETE" }),
 
   // Shopping List & Export URLs
   getShoppingList: (projectId: string, lossOverridePct?: number | null) => {

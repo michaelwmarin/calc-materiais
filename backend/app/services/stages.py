@@ -19,6 +19,8 @@ class Stage:
 
 
 STAGES = (
+    # Its materials come from the elements outside the rooms (app/services/elements.py)
+    Stage("CONCRETO", "Concreto e Estrutura", cement_key="concrete_cement"),
     Stage("ALVENARIA", "Alvenaria", "masonry_config", "masonry_cement"),
     Stage("REVESTIMENTO_BASE", "Revestimento de Base", "plaster_config", "plaster_cement"),
     # The stages without `room_field` are kept in the shared `extras_config`, not exclusive to any of them

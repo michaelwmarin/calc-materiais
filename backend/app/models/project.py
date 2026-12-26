@@ -41,3 +41,9 @@ class Project(Base):
         cascade="all, delete-orphan",
         order_by="Room.created_at",
     )
+    elements = relationship(
+        "ProjectElement",
+        back_populates="project",
+        cascade="all, delete-orphan",
+        order_by="ProjectElement.created_at",
+    )

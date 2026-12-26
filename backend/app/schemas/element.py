@@ -1,0 +1,92 @@
+"""Elements outside the rooms: settings, results and CRUD schemas.
+
+A new type takes a code in `ElementType`, its settings in `config` and a branch in app/services/elements.py.
+"""
+
+from datetime import datetime
+from typing import Annotated, Literal, Self
+
+from pydantic import BaseModel, Field, model_validator
+
+from app.schemas.calculation import LossPct, Rounded2, Rounded3, Rounded4
+from app.schemas.fields import RoomName
+
+ElementType = Literal["CONCRETO"]
+
+ConcreteShape = Literal["SAPATA", "PILAR", "VIGA", "LAJE", "VOLUME"]
+ConcreteSupply = Literal["OBRA", "USINADO"]
+ConcreteMix = Literal["1:2:3", "1:2,5:3,5", "1:3:4", "CUSTOM"]
+MAX_CONCRETE_M3 = 10_000
+
+Meters = Annotated[float, Field(ge=0.01, le=500.0)]
+BulkPerM3 = Annotated[float, Field(ge=0.0, le=2.0)]
+
+
+class ConcreteConfig(BaseModel):
+    """Concrete alone, without steel. Each shape uses only its own measures; the others are just kept."""
+
+    shape: ConcreteShape = "SAPATA"
+    quantity: int = Field(default=1, ge=1, le=1000)
+    # SAPATA: length x width x height. PILAR: section (length x width) x height. VIGA: section (width x height) x length
+    length_m: Meters = 0.8
+    width_m: Meters = 0.8
+    height_m: Meters = 0.3
+    # LAJE: the area, or length x width without it, x thickness
+    area_m2: float | None = Field(default=None, ge=0.01, le=10_000.0)
+    thickness_mm: float = Field(default=100.0, ge=10.0, le=2000.0)
+    volume_m3: float = Field(default=1.0, ge=0.01, le=MAX_CONCRETE_M3)
+    supply: ConcreteSupply = "OBRA"
+    mix: ConcreteMix = "1:2:3"
+    # Only for the CUSTOM mix
+    cement_kg_m3: float = Field(default=350.0, ge=50.0, le=800.0)
+    sand_m3_m3: BulkPerM3 = 0.49
+    gravel_m3_m3: BulkPerM3 = 0.74
+    loss_pct: LossPct = 5.0
+
+    @model_validator(mode="after")
+    def _plausible_volume(self) -> Self:
+        if self.quantity * self.unit_volume_m3 > MAX_CONCRETE_M3:
+            raise ValueError("O volume do elemento passa do limite de 10.000 m³. Confira as medidas.")
+        return self
+
+    @property
+    def unit_volume_m3(self) -> float:
+        if self.shape == "VOLUME":
+            return self.volume_m3
+        if self.shape == "LAJE":
+            area = self.length_m * self.width_m if self.area_m2 is None else self.area_m2
+            return area * self.thickness_mm / 1000.0
+        return self.length_m * self.width_m * self.height_m
+
+
+class ConcreteResult(BaseModel):
+    """Demands with loss. The materials are zero for the ready-mixed concrete."""
+
+    volume_m3: Rounded4  # of every piece, before loss
+    loss_pct: float
+    volume_with_loss_m3: Rounded4
+    cement_kg: Rounded2 = 0.0
+    cement_bags_50kg: int = 0  # rounded up for this element alone
+    sand_m3: Rounded3 = 0.0
+    gravel_m3: Rounded3 = 0.0
+    water_liters: Rounded2 = 0.0  # an estimate, never bought
+
+
+class ElementCreate(BaseModel):
+    element_type: ElementType
+    name: RoomName
+    config: ConcreteConfig
+
+
+class ElementUpdate(BaseModel):
+    # Optional, but an explicit null is invalid. The type of an element does not change
+    name: RoomName = Field(default=None)
+    config: ConcreteConfig = Field(default=None)
+
+
+class ElementOut(ElementCreate):
+    id: str
+    project_id: str
+    calculation: ConcreteResult
+    created_at: datetime
+    updated_at: datetime

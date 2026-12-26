@@ -1,5 +1,6 @@
 /** Etapas da obra, na ordem construtiva: espelho de backend/app/services/stages.py. */
 export const STAGE_LABELS = {
+  CONCRETO: "Concreto e Estrutura",
   ALVENARIA: "Alvenaria",
   REVESTIMENTO_BASE: "Revestimento de Base",
   IMPERMEABILIZACAO: "Impermeabilização",

@@ -212,15 +212,16 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 - **Rodapés, soleiras e peitoris:** rodapé pelo perímetro sem as portas, por metro ou em barras de comprimento fechado; soleira por porta e peitoril por janela, em peças ou metros.
 - **Impermeabilização:** argamassa polimérica, manta asfáltica com primer ou membrana acrílica, no piso, na subida das paredes e em uma área extra, com proteção mecânica opcional. Os consumos são referências editáveis: confira a ficha técnica do fabricante.
 - **Forro de drywall:** chapas ST, RU ou RF, tabica ou cantoneira, canaleta F530, tirante com regulador, parafuso GN25 e, opcionais, fita e massa para juntas. Os consumos são referências editáveis. Não entram união F530, bucha ou pino de fixação na laje, parafuso metal-metal nem isolamento. Paredes de drywall ainda não são calculadas.
+- **Concreto básico, fora dos cômodos:** sapatas, blocos, pilares, vigas, lajes, radier e lastro pelas medidas, ou o volume direto. O concreto pode ser virado em obra, com traço editável, ou usinado. Não calcula aço, armadura nem formas. **É só uma estimativa de materiais e não substitui o projeto estrutural.**
 - **Obras-modelo:** reforma de banheiro, pintura de apartamento de 2 quartos e construção de muro de 20 m.
 - **Modelos de cômodo:** banheiro, quarto, cozinha, sala e área de serviço, que preenchem o formulário para revisão.
-- **Duplicar obra:** copia a obra e os cômodos, deixando ART/RRT e alvará em branco.
-- **Lista de compras:** soma todos os cômodos da obra, por etapa, com ajuste global da margem de perda. Pode mostrar só uma etapa e, no celular, aparece em cartões.
-- **Memória de cálculo:** cada linha da lista mostra a fórmula, a perda e o subtotal de cada cômodo.
+- **Duplicar obra:** copia a obra, os cômodos e os elementos fora deles, deixando ART/RRT e alvará em branco.
+- **Lista de compras:** soma todos os cômodos e elementos da obra, por etapa, com ajuste global da margem de perda. Pode mostrar só uma etapa e, no celular, aparece em cartões.
+- **Memória de cálculo:** cada linha da lista mostra a fórmula, a perda e o subtotal de cada cômodo ou elemento.
 - **Resumo para WhatsApp:** botão que copia a lista em texto curto, com as embalagens, da obra inteira ou só da etapa escolhida.
 - **Relatórios:** PDF em seções por etapa, com responsável técnico, ART/RRT, alvará e endereço, e CSV pronto para o Excel em português. Os dois respeitam a etapa escolhida na tela.
 - **Identidade no PDF:** em "Minha conta", cada usuário informa nome, contatos e logo do escritório, exibidos no cabeçalho dos PDFs das suas obras. A logo é PNG ou JPEG de até 1 MB, regravada sem metadados e guardada no PostgreSQL, junto do backup.
-- **Modo loja (Orçado × Comprado):** ao iniciar as compras, a lista vira o orçado da obra. No celular, lance compras parciais com valor, data e loja, e acompanhe o que falta, o excesso, o total gasto e o desvio em relação ao preço previsto. Se o cálculo mudar, o orçado só é atualizado quando você pedir, e as compras são mantidas. Tinta e selador são orçados pelo volume das latas e galões sugeridos. O orçado usa a perda salva em cada cômodo, e não o ajuste global da lista.
+- **Modo loja (Orçado × Comprado):** ao iniciar as compras, a lista vira o orçado da obra. No celular, lance compras parciais com valor, data e loja, e acompanhe o que falta, o excesso, o total gasto e o desvio em relação ao preço previsto. Se o cálculo mudar, o orçado só é atualizado quando você pedir, e as compras são mantidas. Tinta e selador são orçados pelo volume das latas e galões sugeridos. O orçado usa a perda salva em cada cômodo ou elemento, e não o ajuste global da lista.
 
 **Contas e administração**
 
@@ -235,7 +236,7 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 | Parâmetro | Valor adotado |
 | --- | --- |
 | Referência de consumo | TCPO/SINAPI |
-| Perda padrão | 10% em alvenaria, revestimento de base e paginação reta; 15% na diagonal; 5% em pintura; 10% em rodapé; nenhuma em soleiras e peitoris; 10% em impermeabilização, exceto na manta, que usa 10% de sobreposição; 10% em forro de drywall, em todos os itens |
+| Perda padrão | 10% em alvenaria, revestimento de base e paginação reta; 15% na diagonal; 5% em pintura; 10% em rodapé; nenhuma em soleiras e peitoris; 10% em impermeabilização, exceto na manta, que usa 10% de sobreposição; 10% em forro de drywall, em todos os itens; 5% em concreto |
 | Perda global | Substitui a de todos os módulos, mas não a sobreposição da manta: até 35% na tela e até 50% pela API |
 | Embalagens | Cimento 50 kg, cal e argamassa colante 20 kg, massa 25 kg, rejunte 5 kg e 1 kg, tinta 18 L e 3,6 L |
 | Reserva técnica | Caixas inteiras de piso e de parede, por cômodo, somadas depois da perda. Padrão: nenhuma |
@@ -244,8 +245,10 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 | Impermeabilização | Argamassa polimérica 3 kg/m² (caixa de 18 kg), membrana acrílica 1,3 kg/m² (balde de 18 kg), manta em rolo de 10 m² e primer 0,35 L/m² (18 L e 3,6 L). Subida de 0,30 m, sem as portas. Todos editáveis |
 | Proteção mecânica | Só sobre o piso: 30 mm, traço 1:3 e 10% de perda. Não ligue junto com o contrapiso se for a mesma camada |
 | Forro de drywall | Área do teto e perímetro inteiro. Chapa de 1,20 × 1,80 m ou 1,20 × 2,40 m; contorno e F530 em barras de 3,00 m; por m²: 1,7 m de F530, 1,5 tirante com regulador, 14 parafusos GN25, 1,5 m de fita (rolo de 50 m) e 0,45 kg de massa (balde de 15 kg). Consumos, barras e embalagens editáveis |
+| Concreto virado em obra | Consumos aproximados por m³, em cimento, areia e brita: `1:2:3` = 350 kg, 0,49 m³ e 0,74 m³; `1:2,5:3,5` = 295 kg, 0,52 m³ e 0,73 m³; `1:3:4` = 255 kg, 0,54 m³ e 0,72 m³; ou consumos próprios. Água estimada em 0,6 L por kg de cimento, só na memória de cálculo |
+| Concreto usinado | Volume com perda, arredondado para cima em passos de 0,5 m³ no total da obra. Não entra na nota do cimento. Confira o volume mínimo com a concreteira |
 | Tinta e selador | Latas de 18 L e galões de 3,6 L para o restante; 4 galões viram mais uma lata |
-| Arredondado para cima | Blocos, sacos, barricas, caixas, latas, galões, rejunte, barras, chapas, tirantes, parafusos, peças, rolos e baldes, em unidades inteiras, e areia e metros lineares, em 2 casas. Vale para o total da obra, sem somar unidades por imprecisão numérica |
+| Arredondado para cima | Blocos, sacos, barricas, caixas, latas, galões, rejunte, barras, chapas, tirantes, parafusos, peças, rolos e baldes, em unidades inteiras, areia, brita e metros lineares, em 2 casas, e concreto usinado, de 0,5 em 0,5 m³. Vale para o total da obra, sem somar unidades por imprecisão numérica |
 | Arredondado para o valor mais próximo | Áreas das superfícies, em 2 casas, antes do cálculo; litros de tinta e selador, em 1 casa, só na exibição: as latas e os galões usam o volume exato |
 
 Como a lista soma a obra inteira antes de arredondar, ela pode indicar menos embalagens que a soma dos cômodos vistos um a um. O cimento é arredondado em cada etapa, e uma nota informa o total para comprar tudo de uma vez.
@@ -493,10 +496,10 @@ A restauração **substitui os dados atuais do banco** e não pede confirmação
 - Cada código 2FA vale para um único login, e trocar a senha cancela os links de redefinição pendentes.
 - Requisições de escrita vindas de outros sites são recusadas pela verificação de `Origin`.
 - Eventos de segurança, como falhas de login, bloqueios e ações administrativas, registrados no log do backend sem e-mails nem senhas: `docker compose logs backend | grep calcmateriais.audit`. Não há alerta automático.
-- Os mesmos eventos, e os de obras, cômodos, compras, identidade no PDF e exportações, ficam na tabela `audit_events` por **90 dias** e aparecem na aba Auditoria. A tabela não guarda senhas, códigos nem tokens. Em caso de muitas tentativas repetidas, ela guarda as primeiras e alguns resumos; o log do backend continua completo.
+- Os mesmos eventos, e os de obras, cômodos, elementos, compras, identidade no PDF e exportações, ficam na tabela `audit_events` por **90 dias** e aparecem na aba Auditoria. A tabela não guarda senhas, códigos nem tokens. Em caso de muitas tentativas repetidas, ela guarda as primeiras e alguns resumos; o log do backend continua completo.
 - A limpeza dos eventos antigos é automática. Para executá-la na hora: `docker compose exec backend python -m app.cli purge-audit`.
-- Ao atualizar uma instalação existente, execute `docker compose exec backend alembic upgrade head`: a migração `0003` cria essa tabela. Até lá, o sistema funciona, mas a aba Auditoria não abre. A migração `0004` cria as tabelas do modo loja (`purchase_plans`, `purchase_items` e `purchase_entries`), sem alterar dados existentes; até lá, só a aba Compras não abre. A migração `0005` cria a tabela `user_branding`, com a identidade e a logo de cada usuário; até lá, os PDFs saem sem marca e só a seção "Identidade no PDF" não abre. A migração `0006` acrescenta a `rooms` a coluna `extras_config`, vazia nos cômodos existentes. **Ela deve ser aplicada antes de iniciar a versão nova do backend**: sem ela, as obras, os cômodos, as listas e as compras não abrem. A versão anterior funciona com a coluna já criada, portanto voltar de versão não exige desfazer a migração.
-- **Antes de voltar para uma versão anterior**, confira se há obra com compras iniciadas em uma etapa que ela não conhece: "Forro e Drywall", "Impermeabilização" ou "Rodapés, Soleiras e Peitoris". Nessas obras, a aba Compras daria erro; obras, listas e relatórios continuariam abrindo. Para evitar, ainda na versão nova, exclua as compras lançadas nessas etapas, desligue o módulo nos cômodos e clique em "Atualizar orçado". Editar um cômodo na versão anterior também apaga as configurações que ela não conhece. A consulta abaixo lista as etapas em uso:
+- Ao atualizar uma instalação existente, execute `docker compose exec backend alembic upgrade head`: a migração `0003` cria essa tabela. Até lá, o sistema funciona, mas a aba Auditoria não abre. A migração `0004` cria as tabelas do modo loja (`purchase_plans`, `purchase_items` e `purchase_entries`), sem alterar dados existentes; até lá, só a aba Compras não abre. A migração `0005` cria a tabela `user_branding`, com a identidade e a logo de cada usuário; até lá, os PDFs saem sem marca e só a seção "Identidade no PDF" não abre. A migração `0006` acrescenta a `rooms` a coluna `extras_config`, vazia nos cômodos existentes. **Ela deve ser aplicada antes de iniciar a versão nova do backend**: sem ela, as obras, os cômodos, as listas e as compras não abrem. A versão anterior funciona com a coluna já criada, portanto voltar de versão não exige desfazer a migração. A migração `0007` cria a tabela `project_elements`, sem alterar dados existentes, e segue a mesma ordem: **backup, migração e só então a versão nova do backend**. Sem a tabela, o login e a verificação de saúde continuam respondendo, mas nenhuma obra, lista ou relatório abre. A versão anterior funciona com a tabela já criada; desfazer a `0007` apagaria os elementos cadastrados.
+- **Antes de voltar para uma versão anterior**, confira se há obra com compras iniciadas em uma etapa que ela não conhece: "Concreto e Estrutura", "Forro e Drywall", "Impermeabilização" ou "Rodapés, Soleiras e Peitoris". Nessas obras, a aba Compras daria erro; obras, listas e relatórios continuariam abrindo. Para evitar, ainda na versão nova, exclua as compras lançadas nessas etapas, desligue o módulo nos cômodos (ou, no concreto, anote e exclua os elementos) e clique em "Atualizar orçado". Uma versão sem os elementos deixa de mostrar o concreto na lista e não o copia ao duplicar a obra, mas mantém os dados na tabela. Editar um cômodo na versão anterior também apaga as configurações que ela não conhece. A consulta abaixo lista as etapas em uso:
 
   ```bash
   docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select stage, count(*) from purchase_items group by stage"'
@@ -539,7 +542,7 @@ Antes de enviar mudanças, execute todas as verificações: testes e lint (`ruff
 
 O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
 
-O backend tem 484 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
+O backend tem 541 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend

@@ -40,6 +40,9 @@ const EVENT_LABELS: Record<string, string> = {
   room_created: "Cômodo criado",
   room_updated: "Cômodo editado",
   room_deleted: "Cômodo excluído",
+  element_created: "Elemento criado",
+  element_updated: "Elemento editado",
+  element_deleted: "Elemento excluído",
   export_pdf: "Exportação em PDF",
   export_csv: "Exportação em CSV",
   purchase_plan_started: "Compras iniciadas",
@@ -58,9 +61,15 @@ const STATUS: Record<AuditStatus, { label: string; className: string }> = {
   blocked: { label: "Bloqueado", className: "bg-[#FFFBEB] text-[#92400E]" },
 };
 
-const RESOURCE_LABELS: Record<string, string> = { project: "Obra", room: "Cômodo", user: "Usuário" };
+const RESOURCE_LABELS: Record<string, string> = {
+  project: "Obra",
+  room: "Cômodo",
+  element: "Elemento",
+  user: "Usuário",
+};
 
 const DETAIL_LABELS: Record<string, string> = {
+  elements: "elementos",
   fields: "campos",
   format: "formato",
   item: "material",

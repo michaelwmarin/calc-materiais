@@ -26,6 +26,7 @@ from app.schemas.calculation import (
     WaterproofingSystem,
 )
 from app.services.calculator import BLOCK_SPECS, SCREED_NAME, SCREED_WATER_L_PER_KG
+from app.services.concrete import CONCRETE_WATER_L_PER_KG
 from app.services.formatting import _fmt_measure_pt, _fmt_num_pt, _fmt_trimmed_pt
 from app.services.mortar import MORTAR_MIX_SPECS
 
@@ -358,6 +359,12 @@ def _describe_water(parcels: list[CalculationParcel]) -> str | None:
     liters = sum(parcel.water_liters for parcel in parcels)
     if not liters:
         return None
+    if parcels[0].room_id is None:
+        return (
+            f"Água estimada do concreto: {_fmt_num_pt(liters, 1)} L na obra"
+            f" ({_fmt_trimmed_pt(CONCRETE_WATER_L_PER_KG, 2)} L por kg de cimento, já com a perda)."
+            " Só para referência: não entra na lista de compras."
+        )
     return (
         f"Água estimada do contrapiso: {_fmt_num_pt(liters, 1)} L na obra"
         f" ({_fmt_trimmed_pt(SCREED_WATER_L_PER_KG, 2)} L por kg de cimento e cal, já com a perda)."

@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.element import ElementOut
 from app.schemas.fields import ProjectName
 from app.schemas.room import RoomCreate, RoomOut
 
@@ -42,12 +43,14 @@ class ProjectSummaryOut(BaseModel):
     permit_number: str | None = None
     address: str | None = None
     room_count: int = 0
+    element_count: int = 0  # outside the rooms
     created_at: datetime
     updated_at: datetime
 
 
 class ProjectDetailOut(ProjectSummaryOut):
     rooms: list[RoomOut] = Field(default_factory=list)
+    elements: list[ElementOut] = Field(default_factory=list)
 
 
 class ProjectTemplateOut(BaseModel):

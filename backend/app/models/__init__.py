@@ -2,6 +2,7 @@
 
 from app.models.audit_event import AuditEvent
 from app.models.branding import UserBranding
+from app.models.element import ProjectElement
 from app.models.project import Project
 from app.models.purchase import PurchaseEntry, PurchaseItem, PurchasePlan
 from app.models.reset_token import PasswordResetToken
@@ -13,6 +14,7 @@ __all__ = [
     "AuditEvent",
     "PasswordResetToken",
     "Project",
+    "ProjectElement",
     "PurchaseEntry",
     "PurchaseItem",
     "PurchasePlan",

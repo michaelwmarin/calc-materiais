@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit_store import audit_store
 from app.models.audit_event import AuditEvent
+from app.models.element import ProjectElement
 from app.models.project import Project
 from app.models.room import Room
 from app.schemas.calculation import ConstructionStage, ShoppingListResponse
@@ -23,10 +24,11 @@ from app.services.stages import STAGE_LABELS, STAGES
 from app.services.units import unit_text
 
 CSV_HEADER = ["Categoria", "Material", "Especificação", "Quantidade", "Unidade", "Embalagem sugerida"]
-ORDER = [
+ROOM_ORDER = [
     "ALVENARIA", "REVESTIMENTO_BASE", "IMPERMEABILIZACAO", "PISOS_AZULEJOS", "FORRO_DRYWALL", "RODAPES_SOLEIRAS",
     "PINTURA",
 ]
+ORDER = ["CONCRETO", *ROOM_ORDER]
 WALL = {
     "name": "Muro", "surface_type": "MURO", "width_m": 0.14, "length_m": 25.0, "ceiling_height_m": 1.0,
     "openings_area_m2": 0.0,
@@ -84,16 +86,16 @@ def _csv_table(content: bytes) -> list[list[str]]:
 def test_without_a_filter_every_stage_comes_in_construction_order(project: Project, rooms: list[Room]) -> None:
     shopping = build_shopping_list(project, rooms)
     assert shopping.stage is None
-    assert [s.stage for s in shopping.stages] == ORDER
+    assert [s.stage for s in shopping.stages] == ROOM_ORDER
     assert sum(s.item_count for s in shopping.stages) == len(shopping.items)
     stages = [i.stage for i in shopping.items]
     assert stages == sorted(stages, key=lambda s: ORDER.index(s or ""))
     # Only the stages the project has
-    assert [s.stage for s in build_shopping_list(project, rooms[:1]).stages] == ORDER[2:]
+    assert [s.stage for s in build_shopping_list(project, rooms[:1]).stages] == ROOM_ORDER[2:]
     assert build_shopping_list(project, []).stages == []
 
 
-@pytest.mark.parametrize("stage", ORDER)
+@pytest.mark.parametrize("stage", ROOM_ORDER)
 def test_filter_keeps_the_same_items_and_quantities(project: Project, rooms: list[Room], stage: Any) -> None:
     full = build_shopping_list(project, rooms, 12.0)
     only = build_shopping_list(project, rooms, 12.0, stage)
@@ -166,6 +168,26 @@ def test_pdf_has_one_section_per_stage(project: Project, rooms: list[Room]) -> N
     assert "Cimento da obra inteira" in text and "AVISO NORMATIVO" in text and "Somente a etapa" not in text
 
 
+def test_the_elements_open_the_list_and_have_their_own_table(project: Project, rooms: list[Room]) -> None:
+    project.elements.append(ProjectElement(
+        id="e", element_type="CONCRETO", name="Sapatas", config={"quantity": 4, "height_m": 0.5},
+    ))
+    shopping = build_shopping_list(project, rooms)
+    assert [s.stage for s in shopping.stages] == ORDER
+    lines = _pdf_lines(export_shopping_list_pdf(project, rooms, shopping))
+    titles = [line for line in lines if re.match(r"\d\.", line)]
+    assert titles[:5] == [
+        "1. Cômodos e Superfícies (2)",
+        "1.1 Elementos de concreto, fora dos cômodos (1)",
+        "2. Lista de Compras por Etapa",
+        "2.1 Concreto e Estrutura",
+        "2.2 Alvenaria",
+    ]
+    text = " ".join(lines)
+    assert "0,80 × 0,80 × 0,50 m × 4 un" in text and "1,28" in text
+    assert text.count("Não substitui o projeto estrutural") == 1
+
+
 def test_pdf_of_one_stage_names_the_filter(project: Project, rooms: list[Room]) -> None:
     shopping = build_shopping_list(project, rooms, stage="REVESTIMENTO_BASE")
     lines = _pdf_lines(export_shopping_list_pdf(project, rooms, shopping))
@@ -204,7 +226,7 @@ def test_csv_keeps_the_six_columns_with_and_without_a_filter(project: Project, r
         return rows
 
     full = table(build_shopping_list(project, rooms))
-    assert list(dict.fromkeys(row[0] for row in full)) == list(STAGE_LABELS.values())
+    assert list(dict.fromkeys(row[0] for row in full)) == list(STAGE_LABELS.values())[1:]
     joined = [row for stage in STAGE_LABELS for row in table(build_shopping_list(project, rooms, stage=stage))]
     assert joined == full
     # Only the column titles when the project has nothing in the stage
@@ -233,10 +255,10 @@ def test_api_filters_by_stage(client: TestClient, admin_headers: dict[str, str],
         return resp
 
     everything = get("/shopping-list").json()
-    assert everything["stage"] is None and [s["stage"] for s in everything["stages"]] == ORDER
+    assert everything["stage"] is None and [s["stage"] for s in everything["stages"]] == ROOM_ORDER
     assert {i["stage"] for i in get("/shopping-list?stage=PINTURA").json()["items"]} == {"PINTURA"}
 
-    assert {row[0] for row in _csv_table(get("/export/csv").content)} == set(STAGE_LABELS.values())
+    assert {row[0] for row in _csv_table(get("/export/csv").content)} == set(STAGE_LABELS.values()) - {"Concreto e Estrutura"}
     filtered = get("/export/csv?stage=PISOS_AZULEJOS&loss_override_pct=20")
     assert {row[0] for row in _csv_table(filtered.content)} == {"Pisos e Azulejos"}
     assert 'filename="calcmateriais-casa-pisos-e-azulejos.csv"' in filtered.headers["content-disposition"].lower()
@@ -273,7 +295,7 @@ def test_exports_record_the_stage(
 def test_registry_is_the_only_list_of_stages() -> None:
     assert [stage.code for stage in STAGES] == list(get_args(ConstructionStage)) == ORDER
     assert list(STAGE_LABELS.values()) == [
-        "Alvenaria", "Revestimento de Base", "Impermeabilização", "Pisos e Azulejos",
+        "Concreto e Estrutura", "Alvenaria", "Revestimento de Base", "Impermeabilização", "Pisos e Azulejos",
         "Forro e Drywall", "Rodapés, Soleiras e Peitoris", "Pintura",
     ]
 

@@ -27,7 +27,9 @@ from app.services.calculator import (
     paint_containers_volume,
     split_paint_containers,
 )
+from app.services.concrete import STRUCTURAL_NOTE, ready_mix_order
 from app.services.drywall import BOARD_AREAS_M2
+from app.services.elements import add_element_parcels, known_elements
 from app.services.formatting import _fmt_int_pt, _fmt_measure_pt, _fmt_num_pt, _fmt_trimmed_pt
 from app.services.memory import (
     ParcelsByMaterial,
@@ -132,6 +134,7 @@ def _only_stage(shopping_list: ShoppingListResponse, stage: ConstructionStage) -
             "categories": [g for g in shopping_list.categories if g.category == STAGE_LABELS[stage]],
             "items": [i for i in shopping_list.items if i.stage == stage],
             "cement_note": None,
+            "structural_note": shopping_list.structural_note if stage == "CONCRETO" else None,
         }
     )
     view.whatsapp_text = build_whatsapp_text(view)
@@ -160,6 +163,9 @@ def build_shopping_list(
         total_wall += calc.geometry.net_wall_area_m2
 
         add_room_parcels(parcels, room, calc)
+
+    for element in known_elements(project):
+        add_element_parcels(parcels, element, loss_override_pct)
 
     items: list[ShoppingListItem] = []
 
@@ -283,6 +289,32 @@ def build_shopping_list(
                     calculation=build_item_calculation(rows, rounding),
                 )
             )
+
+    # Concreto e Estrutura
+    add_bags("CONCRETO", "concrete_cement", "Cimento Portland (concreto)", CEMENT_BAG_KG)
+    add_sand("CONCRETO", "concrete_sand", "Areia média lavada (concreto)")
+    add_sand("CONCRETO", "concrete_gravel", "Brita (concreto)")
+    if rows := parcels.get("ready_mix"):
+        demand = total_demand(rows)
+        volume = ready_mix_order(demand)
+        items.append(
+            ShoppingListItem(
+                item_key=_item_key("CONCRETO", "ready_mix"),
+                category=STAGE_LABELS["CONCRETO"],
+                stage="CONCRETO",
+                material="Concreto usinado",
+                specification=(
+                    f"Volume estimado com perdas: {_fmt_num_pt(demand, 2)} m³ • resistência conforme o projeto"
+                ),
+                quantity=volume,
+                unit="m³",
+                calculation=build_item_calculation(
+                    rows,
+                    f"Pedido em passos de 0,5 m³: {_fmt_trimmed_pt(demand, 4)} → {_fmt_num_pt(volume, 1)} m³,"
+                    " arredondado para cima no total da obra",
+                ),
+            )
+        )
 
     # Alvenaria
     for key in _variants(parcels, "blocks"):
@@ -479,6 +511,7 @@ def build_shopping_list(
         categories=categories,
         items=items,
         cement_note=_build_cement_note(parcels),
+        structural_note=STRUCTURAL_NOTE if "CONCRETO" in by_stage else None,
     )
     response.whatsapp_text = build_whatsapp_text(response)
     response.stages = [

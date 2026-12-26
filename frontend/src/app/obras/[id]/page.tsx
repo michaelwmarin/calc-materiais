@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import {
   ArrowLeft,
   Calculator,
+  Cube,
   PencilSimple,
   Plus,
   ShoppingCartSimple,
@@ -15,6 +16,7 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { DrywallCeilingSummary } from "@/components/DrywallCeilingSummary";
+import { ElementsPanel } from "@/components/ElementsPanel";
 import { FinishesSummary } from "@/components/FinishesSummary";
 import { ProjectFormModal } from "@/components/ProjectFormModal";
 import { PurchasePanel } from "@/components/PurchasePanel";
@@ -24,7 +26,7 @@ import { WaterproofingSummary } from "@/components/WaterproofingSummary";
 import { api, ApiError } from "@/lib/api";
 import { formatNumber, USAGE_LABELS } from "@/lib/format";
 import { differingGlobalLoss, type GlobalLoss } from "@/lib/loss";
-import type { ProjectDetail, ProjectPayload, RoomItem, RoomPayload } from "@/types/domain";
+import type { ElementItem, ProjectDetail, ProjectPayload, RoomItem, RoomPayload } from "@/types/domain";
 
 interface TileBoxesProps {
   label: string;
@@ -55,7 +57,7 @@ export default function ObraDetalhePage() {
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"rooms" | "shopping" | "purchases">("rooms");
+  const [activeTab, setActiveTab] = useState<"rooms" | "elements" | "shopping" | "purchases">("rooms");
   const [shoppingRefreshKey, setShoppingRefreshKey] = useState(0);
   // Fica aqui, e não na aba da lista, para o modo loja avisar que não usa este ajuste
   const [globalLoss, setGlobalLoss] = useState<GlobalLoss>({ enabled: false, pct: 10 });
@@ -146,8 +148,18 @@ export default function ObraDetalhePage() {
     });
   }
 
+  function handleElementsChange(update: (elements: ElementItem[]) => ElementItem[]) {
+    setProject((prev) => {
+      if (!prev) return prev;
+      const elements = update(prev.elements);
+      return { ...prev, elements, element_count: elements.length };
+    });
+    setShoppingRefreshKey((k) => k + 1);
+  }
+
   const tabs = [
     { id: "rooms", label: `Cômodos e Cálculos (${project?.rooms.length ?? 0})`, icon: Calculator },
+    { id: "elements", label: `Fora dos Cômodos (${project?.elements.length ?? 0})`, icon: Cube },
     { id: "shopping", label: "Lista de Compras e Relatórios", icon: ShoppingCartSimple },
     { id: "purchases", label: "Compras / Modo loja", icon: Storefront },
   ] as const;
@@ -462,6 +474,12 @@ export default function ObraDetalhePage() {
                   })}
                 </div>
               )
+            ) : activeTab === "elements" ? (
+              <ElementsPanel
+                projectId={projectId}
+                elements={project.elements}
+                onChange={handleElementsChange}
+              />
             ) : activeTab === "shopping" ? (
               <ShoppingListPanel
                 projectId={projectId}
@@ -473,7 +491,7 @@ export default function ObraDetalhePage() {
               <PurchasePanel
                 projectId={projectId}
                 refreshKey={shoppingRefreshKey}
-                ignoredLossPct={differingGlobalLoss(project.rooms, globalLoss)}
+                ignoredLossPct={differingGlobalLoss(project, globalLoss)}
               />
             )}
           </>

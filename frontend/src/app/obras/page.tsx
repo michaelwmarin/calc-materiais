@@ -269,6 +269,8 @@ export default function ObrasPage() {
                       {project.room_count}
                     </span>{" "}
                     {project.room_count === 1 ? "cômodo" : "cômodos"} ·{" "}
+                    {project.element_count > 0 &&
+                      `${project.element_count} ${project.element_count === 1 ? "elemento" : "elementos"} · `}
                     {formatDate(project.updated_at)}
                   </div>
                   <div className="flex items-center gap-4">

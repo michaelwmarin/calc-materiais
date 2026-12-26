@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FileCsv, FilePdf, Info, SlidersHorizontal } from "@phosphor-icons/react";
+import { FileCsv, FilePdf, Info, SlidersHorizontal, WarningCircle } from "@phosphor-icons/react";
 import { CopyWhatsAppButton } from "@/components/CopyWhatsAppButton";
 import { ShoppingListCard, ShoppingListRow } from "@/components/ShoppingListRow";
 import { StageFilter } from "@/components/StageFilter";
@@ -71,6 +71,8 @@ export function ShoppingListPanel({
     (group) => !activeStage || group.items[0]?.stage === activeStage,
   );
   const cementText = stageSummary ? stageSummary.cement_hint : data?.cement_note;
+
+  const structuralNote = !activeStage || activeStage === "CONCRETO" ? data?.structural_note : null;
 
   // Só copia a lista que está na tela: nada durante o recálculo ou depois de um erro
   const whatsappText = loading || error ? null : ((stageSummary ?? data)?.whatsapp_text ?? null);
@@ -176,7 +178,7 @@ export function ShoppingListPanel({
         <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-white p-10 text-center text-sm text-[#475569]">
           Nenhum item calculado ainda. Adicione cômodos e habilite ao menos um módulo de cálculo
           (Alvenaria, Revestimento, Impermeabilização, Pisos/Azulejos, Forro de Drywall,
-          Rodapés ou Pintura).
+          Rodapés ou Pintura), ou cadastre um elemento de concreto em Fora dos Cômodos.
         </div>
       ) : (
         <>
@@ -200,6 +202,13 @@ export function ShoppingListPanel({
               </div>
             </div>
           </div>
+
+          {structuralNote && (
+            <p className="flex items-start gap-3 rounded-lg border border-[#FDE68A] bg-[#FFFBEB] p-4 text-sm text-[#92400E]">
+              <WarningCircle size={18} className="mt-0.5 shrink-0" />
+              {structuralNote}
+            </p>
+          )}
 
           <div className="space-y-4">
             {groups.map((group) => (

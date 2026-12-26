@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11 estão concluídos**, e o item 12 está concluído em parte (forro); os itens 13 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11 e 14 estão concluídos**, e o item 12 está concluído em parte (forro); os itens 13 e 15 a 18 estão planejados, sem data definida. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 9. ✅ **Rodapés, soleiras e peitoris.** *Concluído, em produção (`b026cc0`).* Lista opcional de portas e janelas no cômodo, que pode substituir a área de vãos informada à mão. Rodapé pelo perímetro sem as portas, com perda, comprado por metro ou em barras calculadas pelo total da obra. Soleiras por porta e peitoris por janela, em peças ou metros.
 10. ✅ **Contrapiso e regularização.** *Concluído, em produção (`cfe8cd0`).* A camada de contrapiso de "Revestimento de Base" ganhou espessura média de regularização e perda própria, opcionais. Cimento e areia continuam somados aos do reboco na lista; a memória de cálculo mostra a parcela do contrapiso à parte e a água estimada, que não é item de compra. Sem os campos novos, os números são os mesmos de antes.
 11. ✅ **Impermeabilização de áreas molhadas.** *Concluído, em produção (`45062ef`).* Um sistema por cômodo: argamassa polimérica, manta asfáltica com primer ou membrana acrílica, com consumos e embalagens editáveis. Calcula o piso, a subida nas paredes sem as portas e uma área extra, além da proteção mecânica opcional. Usa a coluna `rooms.extras_config`, sem migração, e a etapa fica entre Revestimento de Base e Pisos e Azulejos. A tela de reforço não foi incluída. **Rollback:** uma versão anterior não abre o modo loja das obras com itens desta etapa no orçado; o que fazer antes está no `README.md`.
-12. 🟡 **Forro e drywall.** *Parcial: forro concluído no Lote 11, aguardando deploy nesta VM; sem migração.*
+12. 🟡 **Forro e drywall.** *Forro concluído, em produção (`9df4ee1`), sem migração; paredes de drywall pendentes.*
     - **Feito (forro):** estrutura F530 pela área do teto e pelo perímetro. Chapas ST, RU ou RF em dois tamanhos, tabica ou cantoneira, canaleta F530, tirante com regulador, parafuso GN25 e, opcionais, fita e massa para juntas. Consumos, perda, barras e embalagens são editáveis, e tudo é arredondado no total da obra. Usa `rooms.extras_config`, e a etapa "Forro e Drywall" fica entre Pisos e Azulejos e Rodapés.
     - **Evolução futura:** paredes de drywall (guias e montantes) e acessórios que o forro ainda não calcula: união F530, bucha ou pino de fixação na laje, parafuso metal-metal e isolamento termoacústico (lã de vidro ou de rocha).
     - **Rollback:** vale o mesmo cuidado do item 11, descrito no `README.md`.
@@ -50,9 +50,11 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 ### 3B — Elementos fora de `rooms`
 
 13. **Telhado e cobertura.** Área real pela inclinação (%), telhas cerâmicas, de fibrocimento ou metálicas, madeiramento básico (ripas, caibros e terças), cumeeiras e rufos.
-14. **Concreto básico.** Sapatas, vigas baldrame, vergas, contravergas, calçadas e pisos externos, com traços configuráveis.
+14. ✅ **Concreto básico.** *Concluído no Lote 12, aguardando deploy e a migração `0007` nesta VM.* Sapatas, blocos, pilares, vigas (baldrame, vergas e contravergas), lajes, radier, lastro e calçadas, ou o volume direto, com quantidade de peças. O concreto é virado em obra (traços `1:2:3`, `1:2,5:3,5` e `1:3:4`, ou consumos próprios) ou usinado, em passos de 0,5 m³. Não calcula aço, armadura nem formas. A etapa "Concreto e Estrutura" fica antes de Alvenaria. **Rollback:** vale o mesmo cuidado do item 11, descrito no `README.md`.
 
-> O módulo de concreto calculará apenas quantidades de material. **Ele não substitui o projeto estrutural**, e esse aviso deve aparecer na tela e nos relatórios.
+**Preparação no banco (Lote 12):** a migração `0007` cria a tabela `project_elements`, com o tipo do elemento e uma configuração em JSON. O item 13 (telhado) pode usá-la sem nova migração: falta criar o tipo, o cálculo e a etapa.
+
+> O módulo de concreto calcula apenas quantidades de material. **Ele não substitui o projeto estrutural**, e esse aviso aparece no formulário, na lista, no PDF, no CSV e no WhatsApp.
 
 ## Fase 4 — Visualização e versões
 

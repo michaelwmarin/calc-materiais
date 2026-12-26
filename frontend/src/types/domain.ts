@@ -433,6 +433,56 @@ export interface RoomItem extends RoomPayload {
   updated_at: string;
 }
 
+export type ElementType = "CONCRETO";
+export type ConcreteShape = "SAPATA" | "PILAR" | "VIGA" | "LAJE" | "VOLUME";
+export type ConcreteSupply = "OBRA" | "USINADO";
+export type ConcreteMix = "1:2:3" | "1:2,5:3,5" | "1:3:4" | "CUSTOM";
+
+export interface ConcreteConfig {
+  shape: ConcreteShape;
+  quantity: number;
+  length_m: number;
+  width_m: number;
+  height_m: number;
+  /** null: a área da laje é comprimento × largura. */
+  area_m2: number | null;
+  thickness_mm: number;
+  volume_m3: number;
+  supply: ConcreteSupply;
+  mix: ConcreteMix;
+  cement_kg_m3: number;
+  sand_m3_m3: number;
+  gravel_m3_m3: number;
+  loss_pct: number;
+}
+
+/** Demandas já com a perda; os sacos valem para o elemento isolado. */
+export interface ConcreteResult {
+  volume_m3: number;
+  loss_pct: number;
+  volume_with_loss_m3: number;
+  cement_kg: number;
+  cement_bags_50kg: number;
+  sand_m3: number;
+  gravel_m3: number;
+  water_liters: number;
+}
+
+/** Elemento da obra fora dos cômodos. */
+export interface ElementPayload {
+  element_type: ElementType;
+  name: string;
+  config: ConcreteConfig;
+}
+
+export interface ElementItem extends ElementPayload {
+  id: string;
+  project_id: string;
+  calculation: ConcreteResult;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ProjectPayload {
   name: string;
   usage_type: UsageType;
@@ -453,12 +503,14 @@ export interface ProjectSummary {
   permit_number: string | null;
   address: string | null;
   room_count: number;
+  element_count: number;
   created_at: string;
   updated_at: string;
 }
 
 export interface ProjectDetail extends ProjectSummary {
   rooms: RoomItem[];
+  elements: ElementItem[];
 }
 
 export interface RoomTemplate {
@@ -556,6 +608,8 @@ export interface ShoppingListResponse {
   items: ShoppingListItem[];
   stages: ShoppingListStage[];
   cement_note?: string | null;
+  /** Só vem com concreto na lista inteira. */
+  structural_note?: string | null;
   whatsapp_text?: string | null;
 }
 

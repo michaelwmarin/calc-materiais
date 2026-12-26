@@ -33,5 +33,7 @@ def build_whatsapp_text(shopping_list: ShoppingListResponse) -> str | None:
         lines += map(_item_line, group.items)
     if shopping_list.cement_note:
         lines += ["", shopping_list.cement_note]
+    if shopping_list.structural_note:
+        lines += ["", shopping_list.structural_note]
     lines += ["", "Quantidades já com a margem de perda."]
     return "\n".join(lines)

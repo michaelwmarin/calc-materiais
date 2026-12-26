@@ -235,7 +235,7 @@ export function fillExtras(saved: ExtrasConfig | null): FormExtras {
 type Limits = Readonly<Record<string, { min: number; max: number } | undefined>>;
 
 /** Troca pelo padrão o número fora do limite: só pode estar em um campo que ficou oculto. */
-function cleanGroup<T extends object>(group: T, defaults: T, limits: Limits = FINISH_LIMITS): T {
+export function cleanGroup<T extends object>(group: T, defaults: T, limits: Limits = FINISH_LIMITS): T {
   const entries = Object.entries(group).map(([key, value]) => {
     const limit = limits[key];
     const invalid = limit && !(value >= limit.min && value <= limit.max);

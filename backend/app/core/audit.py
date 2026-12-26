@@ -73,10 +73,10 @@ def audit(
     details = "".join(f" {key}={value}" for key, value in fields.items())
     logger.log(level, "event=%s ip=%s%s", event, ip, details)
     try:
-        ids = {k: str(fields.pop(k)) for k in ("admin", "user", "project", "room") if fields.get(k)}
+        ids = {k: str(fields.pop(k)) for k in ("admin", "user", "project", "room", "element") if fields.get(k)}
         actor = ids.get("admin") or ids.get("user")
-        resource = next((k for k in ("room", "project") if k in ids), "user" if "admin" in ids else None)
-        if resource == "room":
+        resource = next((k for k in ("room", "element", "project") if k in ids), "user" if "admin" in ids else None)
+        if resource in ("room", "element"):
             fields["project_id"] = ids["project"]
         audit_store.enqueue(
             AuditRecord(

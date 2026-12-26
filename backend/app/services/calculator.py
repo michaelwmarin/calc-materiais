@@ -7,7 +7,7 @@ Covers the construction stages based on standard Brazilian TCPO/SINAPI consumpti
 4. Pintura (sealer, putty, paint broken into 18 L cans and 3.6 L gallons)
 
 Openings, baseboards, thresholds and window sills are in `finishes.py`; waterproofing, in `waterproofing.py`;
-the drywall ceiling, in `drywall.py`.
+the drywall ceiling, in `drywall.py`; the concrete, which belongs to no room, in `concrete.py`.
 """
 
 from dataclasses import dataclass

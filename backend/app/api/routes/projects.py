@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.api.deps import get_current_user
 from app.core.audit import audit
 from app.core.database import get_db
+from app.models.element import ProjectElement
 from app.models.project import Project
 from app.models.room import Room
 from app.models.user import User
@@ -23,6 +24,7 @@ from app.schemas.project import (
 )
 from app.services.aggregator import build_shopping_list
 from app.services.branding import load_report_branding
+from app.services.elements import copy_element_values, known_elements, serialize_element
 from app.services.exporter import export_shopping_list_csv, export_shopping_list_pdf
 from app.services.rooms import copy_room_values, serialize_room
 from app.services.stages import STAGE_LABELS
@@ -35,7 +37,7 @@ COPY_SUFFIX = " (Cópia)"
 def get_owned_project(db: Session, project_id: str, user: User) -> Project:
     stmt = (
         select(Project)
-        .options(selectinload(Project.rooms))
+        .options(selectinload(Project.rooms), selectinload(Project.elements))
         .where(Project.id == project_id)
     )
     project = db.scalar(stmt)
@@ -44,6 +46,26 @@ def get_owned_project(db: Session, project_id: str, user: User) -> Project:
     if project.owner_id != user.id and user.role != "admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sem permissão para esta obra.")
     return project
+
+
+def _project_detail(project: Project) -> ProjectDetailOut:
+    elements = [serialize_element(e) for e in known_elements(project)]
+    return ProjectDetailOut(
+        id=project.id,
+        name=project.name,
+        usage_type=project.usage_type,  # type: ignore[arg-type]
+        notes=project.notes,
+        technical_responsible=project.technical_responsible,
+        art_rrt_number=project.art_rrt_number,
+        permit_number=project.permit_number,
+        address=project.address,
+        room_count=len(project.rooms),
+        element_count=len(elements),
+        rooms=[serialize_room(r) for r in project.rooms],
+        elements=elements,
+        created_at=project.created_at,
+        updated_at=project.updated_at,
+    )
 
 
 def _slugify_filename(name: str) -> str:
@@ -58,7 +80,7 @@ def list_projects(
 ) -> list[ProjectSummaryOut]:
     stmt = (
         select(Project)
-        .options(selectinload(Project.rooms))
+        .options(selectinload(Project.rooms), selectinload(Project.elements))
         .where(Project.owner_id == current_user.id)
         .order_by(Project.updated_at.desc())
     )
@@ -74,6 +96,7 @@ def list_projects(
             permit_number=p.permit_number,
             address=p.address,
             room_count=len(p.rooms),
+            element_count=len(known_elements(p)),
             created_at=p.created_at,
             updated_at=p.updated_at,
         )
@@ -104,20 +127,7 @@ def create_project(
     db.commit()
     db.refresh(project)
     audit("project_created", request, user=current_user.id, project=project.id, label=project.name)
-    return ProjectDetailOut(
-        id=project.id,
-        name=project.name,
-        usage_type=project.usage_type,  # type: ignore[arg-type]
-        notes=project.notes,
-        technical_responsible=project.technical_responsible,
-        art_rrt_number=project.art_rrt_number,
-        permit_number=project.permit_number,
-        address=project.address,
-        room_count=0,
-        rooms=[],
-        created_at=project.created_at,
-        updated_at=project.updated_at,
-    )
+    return _project_detail(project)
 
 
 @router.get("/{project_id}", response_model=ProjectDetailOut)
@@ -127,20 +137,7 @@ def get_project(
     db: Session = Depends(get_db),
 ) -> ProjectDetailOut:
     project = get_owned_project(db, project_id, current_user)
-    return ProjectDetailOut(
-        id=project.id,
-        name=project.name,
-        usage_type=project.usage_type,  # type: ignore[arg-type]
-        notes=project.notes,
-        technical_responsible=project.technical_responsible,
-        art_rrt_number=project.art_rrt_number,
-        permit_number=project.permit_number,
-        address=project.address,
-        room_count=len(project.rooms),
-        rooms=[serialize_room(r) for r in project.rooms],
-        created_at=project.created_at,
-        updated_at=project.updated_at,
-    )
+    return _project_detail(project)
 
 
 @router.put("/{project_id}", response_model=ProjectDetailOut)
@@ -171,20 +168,7 @@ def update_project(
         fields=",".join(sorted(data)),
     )
     project = get_owned_project(db, project_id, current_user)
-    return ProjectDetailOut(
-        id=project.id,
-        name=project.name,
-        usage_type=project.usage_type,  # type: ignore[arg-type]
-        notes=project.notes,
-        technical_responsible=project.technical_responsible,
-        art_rrt_number=project.art_rrt_number,
-        permit_number=project.permit_number,
-        address=project.address,
-        room_count=len(project.rooms),
-        rooms=[serialize_room(r) for r in project.rooms],
-        created_at=project.created_at,
-        updated_at=project.updated_at,
-    )
+    return _project_detail(project)
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -210,7 +194,7 @@ def duplicate_project(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ProjectDetailOut:
-    """Copy a project and its rooms into the current user's own projects."""
+    """Copy a project, its rooms and its other elements into the current user's own projects."""
     source = get_owned_project(db, project_id, current_user)
     copy = Project(
         owner_id=current_user.id,
@@ -232,6 +216,10 @@ def duplicate_project(
                 created_at=now + timedelta(microseconds=position),
             )
         )
+    for position, element in enumerate(source.elements):
+        copy.elements.append(
+            ProjectElement(**copy_element_values(element), created_at=now + timedelta(microseconds=position))
+        )
     db.add(copy)
     db.commit()
     audit(
@@ -242,6 +230,7 @@ def duplicate_project(
         label=copy.name,
         source_project=source.id,
         rooms=len(copy.rooms),
+        elements=len(copy.elements),
     )
     return get_project(copy.id, current_user, db)
 

@@ -121,7 +121,7 @@ def test_projects_rooms_exports_and_logout_are_recorded(
     )
     assert updated.details == {"fields": "name"}
     assert by_type["project_duplicated"].resource_id == copy
-    assert by_type["project_duplicated"].details == {"source_project": project, "rooms": 1}
+    assert by_type["project_duplicated"].details == {"source_project": project, "rooms": 1, "elements": 0}
     deleted = by_type["room_deleted"]
     assert (deleted.resource_type, deleted.resource_id, deleted.resource_label) == (
         "room",

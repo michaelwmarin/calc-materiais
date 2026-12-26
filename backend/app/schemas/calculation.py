@@ -24,6 +24,7 @@ SurfaceType = Literal["AMBIENTE", "MURO"]
 BaseType = Literal["area", "linear", "unit", "volume"]
 # Order, labels and modules of the stages: app/services/stages.py
 ConstructionStage = Literal[
+    "CONCRETO",
     "ALVENARIA",
     "REVESTIMENTO_BASE",
     "IMPERMEABILIZACAO",
@@ -509,4 +510,5 @@ class ShoppingListResponse(BaseModel):
     stage: ConstructionStage | None = None  # filter applied to categories, items and texts
     stages: list[ShoppingListStage] = []  # every stage of the project, whatever the filter
     cement_note: str | None = None  # whole-project total, when more than one stage uses cement
+    structural_note: str | None = None  # warning shown wherever the list has concrete
     whatsapp_text: str | None = None  # ready to paste; None when the list is empty

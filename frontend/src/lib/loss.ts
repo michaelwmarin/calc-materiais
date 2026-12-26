@@ -1,4 +1,4 @@
-import type { RoomItem } from "@/types/domain";
+import type { ProjectDetail } from "@/types/domain";
 
 /** Ajuste temporário da lista: não é salvo e vale enquanto a página da obra está aberta. */
 export interface GlobalLoss {
@@ -6,8 +6,8 @@ export interface GlobalLoss {
   pct: number;
 }
 
-/** O percentual global em uso, só quando ele muda a perda de algum cálculo dos cômodos. */
-export function differingGlobalLoss(rooms: RoomItem[], { enabled, pct }: GlobalLoss): number | null {
+/** O percentual global em uso, só quando ele muda a perda de algum cálculo da obra. */
+export function differingGlobalLoss({ rooms, elements }: ProjectDetail, { enabled, pct }: GlobalLoss): number | null {
   if (!enabled) return null;
   const saved = rooms.flatMap(({ calculation }) => {
     const { masonry, plaster, tiling, painting, finishes, waterproofing, drywall_ceiling } = calculation;
@@ -24,5 +24,6 @@ export function differingGlobalLoss(rooms: RoomItem[], { enabled, pct }: GlobalL
       drywall_ceiling?.loss_pct,
     ];
   });
+  saved.push(...elements.map((element) => element.calculation.loss_pct));
   return saved.some((loss) => loss !== undefined && loss !== pct) ? pct : null;
 }

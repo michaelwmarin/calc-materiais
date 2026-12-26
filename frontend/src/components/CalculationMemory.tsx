@@ -1,7 +1,7 @@
 import { formatNumber } from "@/lib/format";
 import type { ItemCalculation } from "@/types/domain";
 
-/** Parcelas de cada cômodo, soma antes do arredondamento e critério usado no total da obra. */
+/** Parcelas de cada cômodo ou elemento, soma antes do arredondamento e critério usado no total da obra. */
 export function CalculationMemory({ calculation }: { calculation: ItemCalculation }) {
   const { parcels, unit, reserve } = calculation;
   const reserved = parcels.filter((parcel) => (parcel.reserve_boxes ?? 0) > 0);
@@ -39,7 +39,9 @@ export function CalculationMemory({ calculation }: { calculation: ItemCalculatio
             )}
             {!!parcel.water_liters && (
               <div className="mt-1 text-[#0F766E]">
-                Água estimada do contrapiso: {formatNumber(parcel.water_liters, 1)} L
+                {/* Sem cômodo, a parcela é do concreto */}
+                {parcel.room_id ? "Água estimada do contrapiso" : "Água estimada"}:{" "}
+                {formatNumber(parcel.water_liters, 1)} L
               </div>
             )}
           </li>
