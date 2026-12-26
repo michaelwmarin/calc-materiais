@@ -14,6 +14,7 @@ import {
 } from "@phosphor-icons/react";
 import { AppShell } from "@/components/AppShell";
 import { useConfirm } from "@/components/ConfirmProvider";
+import { FinishesSummary } from "@/components/FinishesSummary";
 import { ProjectFormModal } from "@/components/ProjectFormModal";
 import { PurchasePanel } from "@/components/PurchasePanel";
 import { RoomFormModal } from "@/components/RoomFormModal";
@@ -295,7 +296,7 @@ export default function ObraDetalhePage() {
               ) : (
                 <div className="space-y-4">
                   {project.rooms.map((room) => {
-                    const { geometry, masonry, plaster, tiling, painting } = room.calculation;
+                    const { geometry, masonry, plaster, tiling, painting, finishes } = room.calculation;
                     const screed = plaster?.layers.find((l) => l.loss_pct !== plaster.loss_pct);
                     return (
                       <article
@@ -314,7 +315,7 @@ export default function ObraDetalhePage() {
                               {room.surface_type === "MURO"
                                 ? `Extensão ${formatNumber(room.length_m)} m × Alt. ${formatNumber(room.ceiling_height_m)} m`
                                 : `${formatNumber(room.width_m)} m × ${formatNumber(room.length_m)} m × PD ${formatNumber(room.ceiling_height_m)} m`}
-                              {` · Vãos: ${formatNumber(room.openings_area_m2)} m² · Parede líq.: ${formatNumber(geometry.net_wall_area_m2)} m²`}
+                              {` · Vãos: ${formatNumber(geometry.openings_area_m2)} m² · Parede líq.: ${formatNumber(geometry.net_wall_area_m2)} m²`}
                               {geometry.floor_area_m2 > 0
                                 ? ` · Piso/Teto: ${formatNumber(geometry.floor_area_m2)} m²`
                                 : ""}
@@ -439,7 +440,9 @@ export default function ObraDetalhePage() {
                             </div>
                           )}
 
-                          {!masonry && !plaster && !tiling && !painting && (
+                          {finishes && <FinishesSummary finishes={finishes} />}
+
+                          {!masonry && !plaster && !tiling && !painting && !finishes && (
                             <p className="text-xs text-[#64748B]">
                               Nenhum módulo habilitado neste cômodo. Clique em Editar para ativar os
                               cálculos.

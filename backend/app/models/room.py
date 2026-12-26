@@ -32,6 +32,8 @@ class Room(Base):
     plaster_config: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     tiling_config: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     painting_config: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # Openings, finishes and the coming modules (ExtrasConfig): one column for all of them
+    extras_config: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(

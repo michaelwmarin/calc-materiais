@@ -9,32 +9,26 @@ from collections.abc import Hashable
 
 from app.models.room import Room
 from app.schemas.calculation import (
+    BaseboardResult,
     BaseType,
     CalculationParcel,
     CalculationPart,
     CalculationTerm,
     ItemCalculation,
     PaintingConfig,
+    PiecesResult,
     PlasterLayerResult,
     PlasterResult,
     RoomCalculationSummary,
     TilingConfig,
 )
 from app.services.calculator import BLOCK_SPECS, MORTAR_MIX_SPECS, SCREED_NAME, SCREED_WATER_L_PER_KG
-from app.services.formatting import _fmt_num_pt, _fmt_trimmed_pt
+from app.services.formatting import _fmt_measure_pt, _fmt_num_pt, _fmt_trimmed_pt
 
 # Demands of one material across the project, keyed by material (and variant, when it has one)
 ParcelsByMaterial = dict[Hashable, list[CalculationParcel]]
 
 BASE_UNITS: dict[BaseType, str] = {"area": "m²", "linear": "m", "unit": "un", "volume": "m³"}
-
-
-def _base_text(quantity: float, base_type: BaseType) -> str:
-    # Two decimals for measures, or up to four when they really have them (partial wall tiling)
-    exact_at_two = abs(quantity - round(quantity, 2)) < 1e-6
-    if base_type == "unit" or not exact_at_two:
-        return _fmt_trimmed_pt(quantity, 4)
-    return _fmt_num_pt(quantity, 2)
 
 
 def make_term(
@@ -44,10 +38,17 @@ def make_term(
     unit: str,
     detail: str | None = None,
     base_type: BaseType = "area",
+    base_text: str | None = None,
 ) -> CalculationTerm:
-    """`detail` is the readable consumption; without it, `consumption` is shown as is."""
+    """`detail` is the readable consumption; without it, `consumption` is shown as is.
+
+    `base_text` replaces the base when it comes from a sum worth showing.
+    """
     base_unit = BASE_UNITS[base_type]
-    expression = f"{_base_text(base, base_type)} {base_unit}"
+    if base_text is None:
+        base_text = _fmt_trimmed_pt(base, 4) if base_type == "unit" else _fmt_measure_pt(base)
+        base_text += f" {base_unit}"
+    expression = base_text
     if detail is None:
         detail = f"{_fmt_trimmed_pt(consumption, 4)} {unit}/{base_unit}"
     if detail:
@@ -143,6 +144,24 @@ def _plaster_parcel(
     return parcel
 
 
+def _baseboard_term(baseboard: BaseboardResult) -> CalculationTerm:
+    text = f"{_fmt_measure_pt(baseboard.perimeter_m)} m"
+    if baseboard.doors_width_m:
+        text = f"({text} − {_fmt_measure_pt(baseboard.doors_width_m)} m de portas)"
+    return make_term("Perímetro", baseboard.net_length_m, 1.0, "m", "", "linear", text)
+
+
+def _piece_terms(result: PiecesResult) -> list[CalculationTerm]:
+    """Pieces sold by the meter: how many times the length of each."""
+    terms = []
+    for piece in result.pieces:
+        length = f"{_fmt_measure_pt(piece.length_m)} m"
+        if result.side_m:
+            length = f"({_fmt_measure_pt(piece.opening_m)} + 2 × {_fmt_measure_pt(result.side_m)}) m"
+        terms.append(make_term(piece.label, piece.quantity, piece.length_m, "m", length, "unit"))
+    return terms
+
+
 def add_room_parcels(parcels: ParcelsByMaterial, room: Room, calc: RoomCalculationSummary) -> None:
     """Append what one room demands of each material, skipping materials it does not use."""
 
@@ -226,6 +245,31 @@ def add_room_parcels(parcels: ParcelsByMaterial, room: Room, calc: RoomCalculati
             putty = [make_term("Área pintada", area, painting_cfg.putty_consumption_kg_m2, "kg")]
             add(("putty", painting.putty_type), putty, loss, painting.putty_kg, "kg")
         add("paint", coated(painting.coats, painting_cfg.paint_yield_m2_per_l), loss, painting.paint_liters, "L")
+
+
+    if finishes := calc.finishes:
+        if baseboard := finishes.baseboard:
+            size = (baseboard.bar_length_m,) if baseboard.unit == "BARRA" else ()
+            add(
+                ("baseboard", baseboard.unit, baseboard.height_cm, *size),
+                [_baseboard_term(baseboard)],
+                baseboard.loss_pct,
+                baseboard.length_m,
+                "m",
+            )
+        for name, result in (("threshold", finishes.threshold), ("sill", finishes.sill)):
+            if result is None:
+                continue
+            loss = result.loss_pct
+            if result.unit == "METRO":
+                add((name, "METRO", result.depth_cm), _piece_terms(result), loss, result.length_m, "m")
+                continue
+            # Each length is a different piece to buy
+            for length in dict.fromkeys(piece.length_m for piece in result.pieces):
+                same = [piece for piece in result.pieces if piece.length_m == length]
+                terms = [make_term(piece.label, piece.quantity, 1.0, "un", "", "unit") for piece in same]
+                count = round(sum(piece.quantity for piece in same) * (1.0 + loss / 100.0), 6)
+                add((name, "UN", result.depth_cm, length), terms, loss, count, "un")
 
 
 def new_parcels() -> ParcelsByMaterial:

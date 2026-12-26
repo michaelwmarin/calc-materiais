@@ -28,6 +28,11 @@ def _fmt_trimmed_pt(val: float, max_decimals: int) -> str:
     return text.rstrip("0").rstrip(",") if "," in text else text
 
 
+def _fmt_measure_pt(val: float) -> str:
+    """Format a measure: two decimals, or up to four when it really has them (0.8 -> 0,80; 0.825 -> 0,825)."""
+    return _fmt_num_pt(val, 2) if abs(val - round(val, 2)) < 1e-6 else _fmt_trimmed_pt(val, 4)
+
+
 def _sao_paulo_tz() -> tzinfo:
     try:
         return ZoneInfo("America/Sao_Paulo")

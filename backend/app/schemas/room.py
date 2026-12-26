@@ -5,6 +5,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 from app.schemas.calculation import (
+    ExtrasConfig,
     MasonryConfig,
     PaintingConfig,
     PlasterConfig,
@@ -16,12 +17,13 @@ from app.schemas.fields import RoomName
 
 
 class RoomConfigs(BaseModel):
-    """Settings of each calculation module, one JSON column each."""
+    """Settings of the calculation modules, in JSON columns: one each, then a shared one for the others."""
 
     masonry_config: MasonryConfig | None = None
     plaster_config: PlasterConfig | None = None
     tiling_config: TilingConfig | None = None
     painting_config: PaintingConfig | None = None
+    extras_config: ExtrasConfig | None = None
 
 
 class RoomCreate(RoomConfigs):

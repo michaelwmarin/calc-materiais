@@ -9,11 +9,14 @@ export interface GlobalLoss {
 /** O percentual global em uso, só quando ele muda a perda de algum cálculo dos cômodos. */
 export function differingGlobalLoss(rooms: RoomItem[], { enabled, pct }: GlobalLoss): number | null {
   if (!enabled) return null;
-  const saved = rooms.flatMap(({ calculation: { masonry, plaster, tiling, painting } }) => [
+  const saved = rooms.flatMap(({ calculation: { masonry, plaster, tiling, painting, finishes } }) => [
     masonry?.loss_pct,
     ...(plaster?.layers.map((layer) => layer.loss_pct) ?? []),
     tiling?.loss_pct,
     painting?.loss_pct,
+    finishes?.baseboard?.loss_pct,
+    finishes?.threshold?.loss_pct,
+    finishes?.sill?.loss_pct,
   ]);
   return saved.some((loss) => loss !== undefined && loss !== pct) ? pct : null;
 }

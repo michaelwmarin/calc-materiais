@@ -35,6 +35,24 @@ FULL: dict[str, Any] = {
         "include_sealer": False, "sealer_yield_m2_per_l": 9.0, "putty_type": "MASSA_ACRILICA",
         "putty_consumption_kg_m2": 1.5, "paint_yield_m2_per_l": 8.0, "loss_pct": 6.0,
     },
+    "extras_config": {
+        "openings": [
+            {"kind": "porta", "width_m": 0.7, "height_m": 2.1, "quantity": 1, "label": "Entrada"},
+            {"kind": "janela", "width_m": 0.6, "height_m": 0.6, "quantity": 2, "label": ""},
+        ],
+        "openings_source": "MANUAL",
+        "finishes": {
+            "enabled": True,
+            "baseboard": {
+                "enabled": False, "unit": "METRO", "bar_length_m": 3.0, "height_cm": 10.0, "doors_width_m": 1.4,
+                "loss_pct": 8.0,
+            },
+            "threshold": {
+                "enabled": True, "unit": "METRO", "quantity": 2, "width_m": 0.9, "depth_cm": 14.0, "loss_pct": 5.0,
+            },
+            "sill": {"enabled": True, "unit": "METRO", "side_m": 0.03, "depth_cm": 17.0, "loss_pct": 4.0},
+        },
+    },
 }
 
 
@@ -54,8 +72,8 @@ def test_the_list_matches_the_table_and_the_schemas() -> None:
     assert fields == set(Room.__table__.columns.keys()) - {"id", "project_id", "created_at", "updated_at"}
     assert fields == set(RoomUpdate.model_fields)
     assert fields == set(RoomOut.model_fields) - {"id", "project_id", "calculation", "created_at", "updated_at"}
-    # Every module of a stage reads one of the settings
-    assert set(MODULE_LABELS) == set(room_service.ROOM_CONFIG_FIELDS)
+    # Every module with its own column; the others share the generic one
+    assert set(MODULE_LABELS) == set(room_service.ROOM_CONFIG_FIELDS) - {"extras_config"}
     assert set(RoomCreate.model_fields) == fields
 
 

@@ -13,7 +13,7 @@ from app.models.user import User
 from app.services.templates import ROOM_TEMPLATES
 
 PASSWORD = "SenhaForte123!"
-ROOM_CONFIGS = ("masonry_config", "plaster_config", "tiling_config", "painting_config")
+ROOM_CONFIGS = ("masonry_config", "plaster_config", "tiling_config", "painting_config", "extras_config")
 ROOM_FIELDS = (
     "name", "surface_type", "width_m", "length_m", "ceiling_height_m", "openings_area_m2", *ROOM_CONFIGS,
 )
@@ -41,6 +41,10 @@ def project(client: TestClient, admin_headers: dict[str, str]) -> dict[str, Any]
             "name": "Suíte", "width_m": 3.3, "length_m": 4.1, "openings_area_m2": 3.1,
             "masonry_config": {"enabled": True, "block_type": "TIJOLO_MACICO", "loss_pct": 12.5},
             "painting_config": {"enabled": True, "coats": 3, "loss_pct": 7.0},
+            "extras_config": {
+                "openings": [{"kind": "porta", "width_m": 0.8, "height_m": 2.1}],
+                "finishes": {"enabled": True},
+            },
         },
         {
             "name": "Banheiro", "width_m": 1.6, "length_m": 2.4,

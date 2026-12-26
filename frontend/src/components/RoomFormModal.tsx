@@ -1,18 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type SetStateAction } from "react";
 import { Modal } from "@/components/Modal";
 import {
+  cleanExtras,
   cleanReserves,
+  DEFAULT_EXTRAS,
   DEFAULT_MASONRY,
   DEFAULT_PAINTING,
   DEFAULT_PLASTER,
   DEFAULT_TILING,
+  fillExtras,
   fillMasonry,
   fillPainting,
   fillPlaster,
   fillTiling,
 } from "@/components/room-form/defaults";
+import { FinishesFields } from "@/components/room-form/FinishesFields";
 import {
   DEFAULT_GEOMETRY,
   fillGeometry,
@@ -20,12 +24,15 @@ import {
   type RoomGeometry,
 } from "@/components/room-form/GeometryFields";
 import { MasonryFields } from "@/components/room-form/MasonryFields";
+import { OpeningsFields } from "@/components/room-form/OpeningsFields";
 import { PaintingFields } from "@/components/room-form/PaintingFields";
 import { PlasterFields } from "@/components/room-form/PlasterFields";
 import { TemplatePicker } from "@/components/room-form/TemplatePicker";
 import { TilingFields } from "@/components/room-form/TilingFields";
 import { api } from "@/lib/api";
 import type {
+  ExtrasConfig,
+  FinishesConfig,
   MasonryConfig,
   PaintingConfig,
   PlasterConfig,
@@ -48,6 +55,7 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
   const [plaster, setPlaster] = useState<PlasterConfig>(DEFAULT_PLASTER);
   const [tiling, setTiling] = useState<TilingConfig>(DEFAULT_TILING);
   const [painting, setPainting] = useState<PaintingConfig>(DEFAULT_PAINTING);
+  const [extras, setExtras] = useState<ExtrasConfig>(DEFAULT_EXTRAS);
   const [submitting, setSubmitting] = useState(false);
   const [templates, setTemplates] = useState<RoomTemplate[]>([]);
   const [template, setTemplate] = useState<RoomTemplate>();
@@ -58,6 +66,7 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
     setPlaster(fillPlaster(room.plaster_config));
     setTiling(fillTiling(room.tiling_config));
     setPainting(fillPainting(room.painting_config));
+    setExtras(fillExtras(room.extras_config));
   }, []);
 
   useEffect(() => {
@@ -71,6 +80,7 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
       setPlaster(DEFAULT_PLASTER);
       setTiling(DEFAULT_TILING);
       setPainting(DEFAULT_PAINTING);
+      setExtras(DEFAULT_EXTRAS);
     }
   }, [open, initialRoom, fillForm]);
 
@@ -93,6 +103,17 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
 
   function changeGeometry(changes: Partial<RoomGeometry>) {
     setGeometry((prev) => ({ ...prev, ...changes }));
+  }
+
+  function changeExtras(changes: Partial<ExtrasConfig>) {
+    setExtras((prev) => ({ ...prev, ...changes }));
+  }
+
+  function setFinishes(action: SetStateAction<FinishesConfig>) {
+    setExtras((prev) => ({
+      ...prev,
+      finishes: typeof action === "function" ? action(prev.finishes) : action,
+    }));
   }
 
   function handleTemplateChange(chosen: RoomTemplate | undefined) {
@@ -122,6 +143,7 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
         plaster_config: plaster,
         tiling_config: cleanReserves(tiling),
         painting_config: painting,
+        extras_config: cleanExtras(extras),
       });
     } finally {
       setSubmitting(false);
@@ -141,11 +163,22 @@ export function RoomFormModal({ open, initialRoom, onClose, onSubmit }: RoomForm
         {!initialRoom && templates.length > 0 && (
           <TemplatePicker templates={templates} selected={template} onSelect={handleTemplateChange} />
         )}
-        <GeometryFields geometry={geometry} onChange={changeGeometry} />
+        <GeometryFields
+          geometry={geometry}
+          onChange={changeGeometry}
+          openingsFromList={extras.openings.length > 0 && extras.openings_source === "LISTA"}
+        />
+        <OpeningsFields extras={extras} manualArea={geometry.openingsM2} onChange={changeExtras} />
         <MasonryFields config={masonry} setConfig={setMasonry} />
         <PlasterFields config={plaster} setConfig={setPlaster} />
         <TilingFields config={tiling} setConfig={setTiling} />
         <PaintingFields config={painting} setConfig={setPainting} surfaceType={geometry.surfaceType} />
+        <FinishesFields
+          config={extras.finishes}
+          setConfig={setFinishes}
+          openings={extras.openings}
+          surfaceType={geometry.surfaceType}
+        />
 
         <div className="flex justify-end gap-2 pt-2">
           <button

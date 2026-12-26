@@ -33,9 +33,11 @@ export function fillGeometry(room: RoomPayload): RoomGeometry {
 interface GeometryFieldsProps {
   geometry: RoomGeometry;
   onChange: (changes: Partial<RoomGeometry>) => void;
+  /** A lista de vãos está no lugar da área manual, que fica guardada. */
+  openingsFromList: boolean;
 }
 
-export function GeometryFields({ geometry, onChange }: GeometryFieldsProps) {
+export function GeometryFields({ geometry, onChange, openingsFromList }: GeometryFieldsProps) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -127,9 +129,16 @@ export function GeometryFields({ geometry, onChange }: GeometryFieldsProps) {
             step="0.01"
             min="0"
             value={geometry.openingsM2}
+            disabled={openingsFromList}
+            aria-describedby={openingsFromList ? "room-openings-hint" : undefined}
             onChange={(e) => onChange({ openingsM2: e.target.value })}
-            className="w-full rounded-md border border-[#CBD5E1] px-3 py-2 text-sm font-mono-metric text-[#0F172A]"
+            className="w-full rounded-md border border-[#CBD5E1] px-3 py-2 text-sm font-mono-metric text-[#0F172A] disabled:bg-[#F1F5F9] disabled:text-[#64748B]"
           />
+          {openingsFromList && (
+            <p id="room-openings-hint" className="text-[11px] text-[#475569]">
+              Em uso: área da lista
+            </p>
+          )}
         </div>
       </div>
     </div>

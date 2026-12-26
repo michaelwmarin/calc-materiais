@@ -128,9 +128,61 @@ export interface PaintingConfig {
   loss_pct: number;
 }
 
+export type OpeningKind = "porta" | "janela";
+export type BaseboardUnit = "BARRA" | "METRO";
+export type PieceUnit = "UN" | "METRO";
+
+export interface Opening {
+  kind: OpeningKind;
+  width_m: number;
+  height_m: number;
+  quantity: number;
+  label: string;
+}
+
+export interface FinishesConfig {
+  enabled: boolean;
+  baseboard: {
+    enabled: boolean;
+    unit: BaseboardUnit;
+    bar_length_m: number;
+    height_cm: number;
+    /** Só vale quando a lista de vãos não tem portas. */
+    doors_width_m: number;
+    loss_pct: number;
+  };
+  threshold: {
+    enabled: boolean;
+    unit: PieceUnit;
+    /** Quantidade e comprimento só valem quando a lista de vãos não tem portas. */
+    quantity: number;
+    width_m: number;
+    depth_cm: number;
+    loss_pct: number;
+  };
+  sill: {
+    enabled: boolean;
+    unit: PieceUnit;
+    /** Quanto o peitoril passa da janela, de cada lado. */
+    side_m: number;
+    depth_cm: number;
+    loss_pct: number;
+  };
+}
+
+/** Coluna JSON comum aos módulos que não têm coluna própria. */
+export interface ExtrasConfig {
+  openings: Opening[];
+  /** De onde sai a área descontada das paredes; com a lista vazia, vale sempre a manual. */
+  openings_source: "LISTA" | "MANUAL";
+  finishes: FinishesConfig;
+}
+
 export interface RoomGeometryResult {
   surface_type: SurfaceType;
   perimeter_m: number;
+  /** Área em uso: da lista de vãos ou a manual. */
+  openings_area_m2: number;
   gross_wall_area_m2: number;
   net_wall_area_m2: number;
   floor_area_m2: number;
@@ -216,12 +268,40 @@ export interface PaintingResult {
   paint_packaging: string;
 }
 
+export interface PiecesResult {
+  unit: PieceUnit;
+  depth_cm: number;
+  loss_pct: number;
+  side_m: number;
+  pieces: { label: string; opening_m: number; length_m: number; quantity: number }[];
+  quantity: number;
+  length_m: number;
+}
+
+export interface FinishesResult {
+  baseboard: {
+    unit: BaseboardUnit;
+    height_cm: number;
+    bar_length_m: number;
+    loss_pct: number;
+    perimeter_m: number;
+    doors_width_m: number;
+    doors_source: "LISTA" | "MANUAL" | "NENHUM";
+    net_length_m: number;
+    length_m: number;
+    bars_count: number | null;
+  } | null;
+  threshold: PiecesResult | null;
+  sill: PiecesResult | null;
+}
+
 export interface RoomCalculationSummary {
   geometry: RoomGeometryResult;
   masonry: MasonryResult | null;
   plaster: PlasterResult | null;
   tiling: TilingResult | null;
   painting: PaintingResult | null;
+  finishes: FinishesResult | null;
 }
 
 export interface RoomPayload {
@@ -235,6 +315,7 @@ export interface RoomPayload {
   plaster_config: PlasterConfig | null;
   tiling_config: TilingConfig | null;
   painting_config: PaintingConfig | null;
+  extras_config: ExtrasConfig | null;
 }
 
 export interface RoomItem extends RoomPayload {

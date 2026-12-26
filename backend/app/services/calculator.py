@@ -1,18 +1,20 @@
 """Isolated construction material calculation engine (pure functions, zero DB coupling).
 
-Covers 4 construction stages based on standard Brazilian TCPO/SINAPI consumption references:
+Covers the construction stages based on standard Brazilian TCPO/SINAPI consumption references:
 1. Alvenaria (masonry blocks & laying mortar)
 2. Revestimento de base (chapisco, reboco/emboço, contrapiso)
 3. Pisos e Azulejos (tiles, boxes, AC-I/AC-II/AC-III adhesive, grout)
 4. Pintura (sealer, putty, paint broken into 18 L cans and 3.6 L gallons)
+
+Openings, baseboards, thresholds and window sills are in `finishes.py`.
 """
 
 from dataclasses import dataclass
-import math
 from typing import Any
 
 from app.schemas.calculation import (
     BlockType,
+    ExtrasConfig,
     MasonryConfig,
     MasonryResult,
     MortarMix,
@@ -29,7 +31,9 @@ from app.schemas.calculation import (
     TilingConfig,
     TilingResult,
 )
+from app.services.finishes import calculate_finishes, effective_openings_area
 from app.services.formatting import _fmt_int_pt
+from app.services.rounding import _ceil_clean, _exact
 
 CEMENT_BAG_KG = 50.0
 LIME_BAG_KG = 20.0
@@ -87,23 +91,6 @@ MORTAR_MIX_SPECS: dict[MortarMix, MortarMixSpec] = {
     "1:2:8": MortarMixSpec(cement_kg_per_m3=170.0, sand_m3_per_m3=1.10, lime_kg_per_m3=170.0),
     "1:1:6": MortarMixSpec(cement_kg_per_m3=220.0, sand_m3_per_m3=1.08, lime_kg_per_m3=110.0),
 }
-
-
-def _ceil_clean(value: float) -> int:
-    """Round up while avoiding IEEE-754 noise (e.g. 825.0000000000001 -> 825)."""
-    if value <= 0:
-        return 0
-    return math.ceil(round(value, 9))
-
-
-def _ceil_2dp(value: float) -> float:
-    """Round up to two decimals, for materials sold in bulk (0.6831 -> 0.69)."""
-    return _ceil_clean(value * 100) / 100
-
-
-def _exact(value: float) -> float:
-    """Drop only the floating-point noise: rounding for real is left to the project total."""
-    return round(value, 6)
 
 
 def split_paint_containers(liters: float) -> tuple[int, int]:
@@ -178,6 +165,7 @@ def calculate_room_geometry(
     return RoomGeometryResult(
         surface_type=surface_type,
         perimeter_m=round(perimeter, 2),
+        openings_area_m2=openings,
         gross_wall_area_m2=round(gross_wall, 2),
         net_wall_area_m2=round(net_wall, 2),
         floor_area_m2=round(floor_area, 2),
@@ -411,9 +399,12 @@ def calculate_room(
     plaster_config: dict[str, Any] | PlasterConfig | None = None,
     tiling_config: dict[str, Any] | TilingConfig | None = None,
     painting_config: dict[str, Any] | PaintingConfig | None = None,
+    extras_config: dict[str, Any] | ExtrasConfig | None = None,
     loss_override_pct: float | None = None,
 ) -> RoomCalculationSummary:
     """Compute full calculation summary across all enabled modules for one room/surface."""
+    extras = None if extras_config is None else ExtrasConfig.model_validate(extras_config)
+    openings_area_m2 = effective_openings_area(openings_area_m2, extras)
     geometry = calculate_room_geometry(
         width_m=width_m,
         length_m=length_m,
@@ -470,4 +461,5 @@ def calculate_room(
         plaster=plaster_res,
         tiling=tiling_res,
         painting=painting_res,
+        finishes=calculate_finishes(geometry, extras, loss_override_pct) if extras else None,
     )

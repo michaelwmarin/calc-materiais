@@ -19,14 +19,12 @@ from app.services.calculator import (
     CEMENT_BAG_KG,
     LIME_BAG_KG,
     PUTTY_PAIL_KG,
-    _ceil_2dp,
-    _ceil_clean,
     format_grout_packs,
     format_paint_containers,
     paint_containers_volume,
     split_paint_containers,
 )
-from app.services.formatting import _fmt_int_pt, _fmt_num_pt, _fmt_trimmed_pt
+from app.services.formatting import _fmt_int_pt, _fmt_measure_pt, _fmt_num_pt, _fmt_trimmed_pt
 from app.services.memory import (
     ParcelsByMaterial,
     add_room_parcels,
@@ -36,6 +34,7 @@ from app.services.memory import (
     total_demand,
 )
 from app.services.rooms import calculate_stored_room
+from app.services.rounding import _ceil_2dp, _ceil_clean
 from app.services.stages import CEMENT_KEYS, STAGE_LABELS
 from app.services.whatsapp import build_whatsapp_text
 
@@ -214,7 +213,7 @@ def build_shopping_list(
                 )
             )
 
-    # Category 1: Alvenaria
+    # Alvenaria
     for key in _variants(parcels, "blocks"):
         blocks = total_demand(parcels[key])
         count = _ceil_clean(blocks)
@@ -238,12 +237,12 @@ def build_shopping_list(
     add_bags("ALVENARIA", "masonry_lime", "Cal hidratada (assentamento)", LIME_BAG_KG)
     add_sand("ALVENARIA", "masonry_sand", "Areia média lavada (assentamento)")
 
-    # Category 2: Revestimento de Base
+    # Revestimento de Base
     add_bags("REVESTIMENTO_BASE", "plaster_cement", "Cimento Portland (chapisco/reboco/contrapiso)", CEMENT_BAG_KG)
     add_bags("REVESTIMENTO_BASE", "plaster_lime", "Cal hidratada (reboco/emboço)", LIME_BAG_KG)
     add_sand("REVESTIMENTO_BASE", "plaster_sand", "Areia lavada (revestimento de base)")
 
-    # Category 3: Pisos e Azulejos
+    # Pisos e Azulejos
     for key in _variants(parcels, "tiles"):
         _, surface, pattern, box_area = key
         area = total_demand(parcels[key])
@@ -298,7 +297,80 @@ def build_shopping_list(
             )
         )
 
-    # Category 4: Pintura
+    # Rodapés, Soleiras e Peitoris
+    def add_linear(key: tuple, material: str) -> None:
+        """Material sold by the meter."""
+        demand = total_demand(parcels[key])
+        meters = _ceil_2dp(demand)
+        rounding = (
+            f"Vendido por metro: {_fmt_trimmed_pt(demand, 4)} → {_fmt_num_pt(meters, 2)} m,"
+            " arredondado para cima em 2 casas no total da obra"
+        )
+        items.append(
+            ShoppingListItem(
+                item_key=_item_key("RODAPES_SOLEIRAS", key),
+                category=STAGE_LABELS["RODAPES_SOLEIRAS"],
+                stage="RODAPES_SOLEIRAS",
+                material=material,
+                specification="Comprimento total, já com a perda",
+                quantity=meters,
+                unit="m",
+                calculation=build_item_calculation(parcels[key], rounding),
+            )
+        )
+
+    for key in _variants(parcels, "baseboard"):
+        material = f"Rodapé de {_fmt_trimmed_pt(key[2], 2)} cm de altura"
+        if key[1] == "METRO":
+            add_linear(key, material)
+            continue
+        demand, bar = total_demand(parcels[key]), key[3]
+        bars = _ceil_clean(demand / bar)
+        items.append(
+            ShoppingListItem(
+                item_key=_item_key("RODAPES_SOLEIRAS", key),
+                category=STAGE_LABELS["RODAPES_SOLEIRAS"],
+                stage="RODAPES_SOLEIRAS",
+                material=material,
+                specification=(
+                    f"Barra de {_fmt_measure_pt(bar)} m (comprimento estimado: {_fmt_num_pt(demand, 2)} m)"
+                ),
+                quantity=float(bars),
+                unit=f"barras {_fmt_measure_pt(bar)} m",
+                calculation=build_item_calculation(
+                    parcels[key], describe_packages(demand, "m", bar, bars, "barras")
+                ),
+            )
+        )
+    for prefix, name, detail in (
+        ("threshold", "Soleira", "Uma peça por porta"),
+        ("sill", "Peitoril", "Uma peça por janela, já com as sobras laterais"),
+    ):
+        for key in _variants(parcels, prefix):
+            depth = f"{_fmt_trimmed_pt(key[2], 2)} cm"
+            if key[1] == "METRO":
+                add_linear(key, f"{name} de {depth} de largura")
+                continue
+            demand = total_demand(parcels[key])
+            count = _ceil_clean(demand)
+            items.append(
+                ShoppingListItem(
+                    item_key=_item_key("RODAPES_SOLEIRAS", key),
+                    category=STAGE_LABELS["RODAPES_SOLEIRAS"],
+                    stage="RODAPES_SOLEIRAS",
+                    material=f"{name} de {_fmt_measure_pt(key[3])} m × {depth}",
+                    specification=detail,
+                    quantity=float(count),
+                    unit="un",
+                    calculation=build_item_calculation(
+                        parcels[key],
+                        f"{_fmt_trimmed_pt(demand, 4)} → {_fmt_int_pt(count)} un,"
+                        " arredondado para cima no total da obra",
+                    ),
+                )
+            )
+
+    # Pintura
     add_paint("sealer", "Selador / Fundo preparador")
     for key in _variants(parcels, "putty"):
         label = "Massa acrílica" if key[1] == "MASSA_ACRILICA" else "Massa corrida PVA"

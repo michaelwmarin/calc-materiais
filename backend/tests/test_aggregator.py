@@ -210,6 +210,7 @@ def _shopping_quantities(monkeypatch: pytest.MonkeyPatch, noise) -> dict[str, fl
             loss_pct=0.0, coats=2, paintable_area_m2=10.0, sealer_liters=0.0, paint_liters=0.0,
             putty_type="MASSA_CORRIDA", putty_kg=noise(75.0),
         ),
+        finishes=None,
     )
     monkeypatch.setattr(aggregator, "calculate_stored_room", lambda *_: calc)
     room = Room(id="r", project_id="p", name="R", surface_type="AMBIENTE")

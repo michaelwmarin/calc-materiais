@@ -208,6 +208,8 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 - **Revestimento de base:** chapisco, reboco ou emboço e contrapiso, com espessura, traço e número de faces configuráveis. O contrapiso aceita ainda uma espessura de regularização e perda própria, e a memória de cálculo estima a água, que não entra na lista.
 - **Pisos e azulejos:** caixas de piso e de parede em linhas separadas, cada uma com m² por caixa e reserva técnica, argamassa colante AC-I, AC-II ou AC-III e rejunte, com paginação reta ou diagonal.
 - **Pintura:** selador, massa corrida ou acrílica e tinta em latas de 18 L e galões de 3,6 L, com desconto de vãos.
+- **Portas e janelas:** lista opcional por cômodo, com medidas, quantidade e descrição. A área somada substitui o desconto de vãos informado à mão, sem somar os dois, e dá para voltar ao valor manual.
+- **Rodapés, soleiras e peitoris:** rodapé pelo perímetro sem as portas, por metro ou em barras de comprimento fechado; soleira por porta e peitoril por janela, em peças ou metros.
 - **Obras-modelo:** reforma de banheiro, pintura de apartamento de 2 quartos e construção de muro de 20 m.
 - **Modelos de cômodo:** banheiro, quarto, cozinha, sala e área de serviço, que preenchem o formulário para revisão.
 - **Duplicar obra:** copia a obra e os cômodos, deixando ART/RRT e alvará em branco.
@@ -231,12 +233,14 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 | Parâmetro | Valor adotado |
 | --- | --- |
 | Referência de consumo | TCPO/SINAPI |
-| Perda padrão | 10% em alvenaria, revestimento de base e paginação reta; 15% na diagonal; 5% em pintura |
+| Perda padrão | 10% em alvenaria, revestimento de base e paginação reta; 15% na diagonal; 5% em pintura; 10% em rodapé; nenhuma em soleiras e peitoris |
 | Perda global | Substitui a de todos os módulos: até 35% na tela e até 50% pela API |
 | Embalagens | Cimento 50 kg, cal e argamassa colante 20 kg, massa 25 kg, rejunte 5 kg e 1 kg, tinta 18 L e 3,6 L |
 | Reserva técnica | Caixas inteiras de piso e de parede, por cômodo, somadas depois da perda. Padrão: nenhuma |
+| Rodapé | Perímetro menos a largura das portas, mais a perda. As barras saem do total em metros da obra, dividido pelo comprimento da barra (padrão: 2,40 m) |
+| Soleiras e peitoris | Uma soleira por porta e um peitoril por janela, com 5 cm de sobra de cada lado. Porta entre dois cômodos: use a soleira em só um deles |
 | Tinta e selador | Latas de 18 L e galões de 3,6 L para o restante; 4 galões viram mais uma lata |
-| Arredondado para cima | Blocos, sacos, barricas, caixas, latas, galões e rejunte, em unidades inteiras, e areia, em 2 casas. Vale para o total da obra, sem somar unidades por imprecisão numérica |
+| Arredondado para cima | Blocos, sacos, barricas, caixas, latas, galões, rejunte, barras e peças, em unidades inteiras, e areia e metros lineares, em 2 casas. Vale para o total da obra, sem somar unidades por imprecisão numérica |
 | Arredondado para o valor mais próximo | Áreas das superfícies, em 2 casas, antes do cálculo; litros de tinta e selador, em 1 casa, só na exibição: as latas e os galões usam o volume exato |
 
 Como a lista soma a obra inteira antes de arredondar, ela pode indicar menos embalagens que a soma dos cômodos vistos um a um. O cimento é arredondado em cada etapa, e uma nota informa o total para comprar tudo de uma vez.
@@ -486,7 +490,7 @@ A restauração **substitui os dados atuais do banco** e não pede confirmação
 - Eventos de segurança, como falhas de login, bloqueios e ações administrativas, registrados no log do backend sem e-mails nem senhas: `docker compose logs backend | grep calcmateriais.audit`. Não há alerta automático.
 - Os mesmos eventos, e os de obras, cômodos, compras, identidade no PDF e exportações, ficam na tabela `audit_events` por **90 dias** e aparecem na aba Auditoria. A tabela não guarda senhas, códigos nem tokens. Em caso de muitas tentativas repetidas, ela guarda as primeiras e alguns resumos; o log do backend continua completo.
 - A limpeza dos eventos antigos é automática. Para executá-la na hora: `docker compose exec backend python -m app.cli purge-audit`.
-- Ao atualizar uma instalação existente, execute `docker compose exec backend alembic upgrade head`: a migração `0003` cria essa tabela. Até lá, o sistema funciona, mas a aba Auditoria não abre. A migração `0004` cria as tabelas do modo loja (`purchase_plans`, `purchase_items` e `purchase_entries`), sem alterar dados existentes; até lá, só a aba Compras não abre. A migração `0005` cria a tabela `user_branding`, com a identidade e a logo de cada usuário; até lá, os PDFs saem sem marca e só a seção "Identidade no PDF" não abre.
+- Ao atualizar uma instalação existente, execute `docker compose exec backend alembic upgrade head`: a migração `0003` cria essa tabela. Até lá, o sistema funciona, mas a aba Auditoria não abre. A migração `0004` cria as tabelas do modo loja (`purchase_plans`, `purchase_items` e `purchase_entries`), sem alterar dados existentes; até lá, só a aba Compras não abre. A migração `0005` cria a tabela `user_branding`, com a identidade e a logo de cada usuário; até lá, os PDFs saem sem marca e só a seção "Identidade no PDF" não abre. A migração `0006` acrescenta a `rooms` a coluna `extras_config`, vazia nos cômodos existentes. **Ela deve ser aplicada antes de iniciar a versão nova do backend**: sem ela, as obras, os cômodos, as listas e as compras não abrem. A versão anterior funciona com a coluna já criada, portanto voltar de versão não exige desfazer a migração.
 - Conexões SMTP com STARTTLS validam o certificado do servidor de e-mail.
 - Rotas administrativas verificadas no backend, e obras acessíveis apenas ao dono e a administradores.
 
@@ -524,7 +528,7 @@ Antes de enviar mudanças, execute todas as verificações: testes e lint (`ruff
 
 O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
 
-O backend tem 342 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
+O backend tem 388 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend

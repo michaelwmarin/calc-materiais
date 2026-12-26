@@ -18,6 +18,7 @@ from app.models.project import Project
 from app.models.room import Room
 from app.schemas.calculation import ShoppingListResponse
 from app.services.formatting import _fmt_datetime_brt, _fmt_num_pt, _fmt_qty_pt
+from app.services.rooms import room_openings_area
 from app.services.stages import STAGE_LABELS
 
 logger = logging.getLogger("calcmateriais.exporter")
@@ -324,7 +325,7 @@ def _render_pdf(
             Paragraph(xml_escape(r.name), cell_style),
             Paragraph("Muro / Parede" if r.surface_type == "MURO" else "Ambiente", cell_style),
             Paragraph(dims, cell_style),
-            Paragraph(_fmt_num_pt(r.openings_area_m2, 2), cell_style),
+            Paragraph(_fmt_num_pt(room_openings_area(r), 2), cell_style),
         ])
     room_table = Table(room_rows, colWidths=[64 * mm, 32 * mm, 54 * mm, 24 * mm], repeatRows=1)
     room_table.setStyle(

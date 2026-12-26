@@ -1,8 +1,8 @@
-"""Calculation configuration and result schemas for all 4 construction modules."""
+"""Calculation configuration and result schemas for all the construction modules."""
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, PlainSerializer
+from pydantic import BaseModel, Field, PlainSerializer, StringConstraints
 
 # Demands keep their full precision here, so that the shopping list adds up unrounded values; the API
 # shows them with two to four decimals
@@ -23,7 +23,7 @@ PuttyType = Literal["NENHUMA", "MASSA_CORRIDA", "MASSA_ACRILICA"]
 SurfaceType = Literal["AMBIENTE", "MURO"]
 BaseType = Literal["area", "linear", "unit", "volume"]
 # Order, labels and modules of the stages: app/services/stages.py
-ConstructionStage = Literal["ALVENARIA", "REVESTIMENTO_BASE", "PISOS_AZULEJOS", "PINTURA"]
+ConstructionStage = Literal["ALVENARIA", "REVESTIMENTO_BASE", "PISOS_AZULEJOS", "RODAPES_SOLEIRAS", "PINTURA"]
 
 
 class MasonryConfig(BaseModel):
@@ -92,9 +92,71 @@ class PaintingConfig(BaseModel):
     loss_pct: float = Field(default=5.0, ge=0.0, le=50.0)
 
 
+MAX_OPENINGS = 30
+OpeningKind = Literal["porta", "janela"]
+PieceUnit = Literal["UN", "METRO"]
+LossPct = Annotated[float, Field(ge=0.0, le=50.0)]
+DepthCm = Annotated[float, Field(ge=1.0, le=100.0)]
+
+
+class Opening(BaseModel):
+    kind: OpeningKind
+    width_m: float = Field(gt=0.0, le=20.0)
+    height_m: float = Field(gt=0.0, le=10.0)
+    quantity: int = Field(default=1, ge=1, le=50)
+    label: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] = ""
+
+
+class BaseboardConfig(BaseModel):
+    enabled: bool = True
+    unit: Literal["BARRA", "METRO"] = "BARRA"
+    bar_length_m: float = Field(default=2.4, ge=0.5, le=12.0)
+    height_cm: float = Field(default=7.0, ge=1.0, le=50.0)  # identifies the product, not used in the sum
+    doors_width_m: float = Field(default=0.0, ge=0.0, le=100.0)  # only when the list has no doors
+    loss_pct: LossPct = 10.0
+
+
+class ThresholdConfig(BaseModel):
+    """Soleira: one per door of the list or, without doors there, `quantity` pieces of `width_m`."""
+
+    enabled: bool = False
+    unit: PieceUnit = "UN"
+    quantity: int = Field(default=0, ge=0, le=50)
+    width_m: float = Field(default=0.8, gt=0.0, le=20.0)
+    depth_cm: DepthCm = 15.0  # thickness of the wall: identifies the piece
+    loss_pct: LossPct = 0.0
+
+
+class SillConfig(BaseModel):
+    """Peitoril: one per window of the list, longer than it by `side_m` on each side."""
+
+    enabled: bool = False
+    unit: PieceUnit = "UN"
+    side_m: float = Field(default=0.05, ge=0.0, le=0.5)
+    depth_cm: DepthCm = 15.0
+    loss_pct: LossPct = 0.0
+
+
+class FinishesConfig(BaseModel):
+    enabled: bool = False
+    baseboard: BaseboardConfig = Field(default_factory=BaseboardConfig)
+    threshold: ThresholdConfig = Field(default_factory=ThresholdConfig)
+    sill: SillConfig = Field(default_factory=SillConfig)
+
+
+class ExtrasConfig(BaseModel):
+    """Contents of `rooms.extras_config`. A new module adds a field here, with a default that is off."""
+
+    openings: list[Opening] = Field(default=[], max_length=MAX_OPENINGS)
+    # Where the area taken from the walls comes from; an empty list always means the manual one
+    openings_source: Literal["LISTA", "MANUAL"] = "LISTA"
+    finishes: FinishesConfig = Field(default_factory=FinishesConfig)
+
+
 class RoomGeometryResult(BaseModel):
     surface_type: SurfaceType
     perimeter_m: float
+    openings_area_m2: float = 0.0  # in use: from the list or the manual one
     gross_wall_area_m2: float
     net_wall_area_m2: float
     floor_area_m2: float
@@ -180,12 +242,51 @@ class PaintingResult(BaseModel):
     paint_packaging: str  # PT-BR text ready for display, e.g. "7 latas de 18 L"
 
 
+class BaseboardResult(BaseModel):
+    unit: Literal["BARRA", "METRO"]
+    height_cm: float
+    bar_length_m: float
+    loss_pct: float
+    perimeter_m: float
+    doors_width_m: Rounded3
+    doors_source: Literal["LISTA", "MANUAL", "NENHUM"]
+    net_length_m: Rounded3
+    length_m: Rounded3  # with loss
+    bars_count: int | None  # rounded up for this room alone; None when sold by the meter
+
+
+class FinishPiece(BaseModel):
+    label: str
+    opening_m: float
+    length_m: float  # with both sides
+    quantity: int
+
+
+class PiecesResult(BaseModel):
+    """Thresholds or window sills."""
+
+    unit: PieceUnit
+    depth_cm: float
+    loss_pct: float
+    side_m: float
+    pieces: list[FinishPiece]
+    quantity: int  # before loss
+    length_m: Rounded3  # with loss
+
+
+class FinishesResult(BaseModel):
+    baseboard: BaseboardResult | None = None
+    threshold: PiecesResult | None = None
+    sill: PiecesResult | None = None
+
+
 class RoomCalculationSummary(BaseModel):
     geometry: RoomGeometryResult
     masonry: MasonryResult | None = None
     plaster: PlasterResult | None = None
     tiling: TilingResult | None = None
     painting: PaintingResult | None = None
+    finishes: FinishesResult | None = None
 
 
 class CalculationTerm(BaseModel):

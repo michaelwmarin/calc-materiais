@@ -23,7 +23,7 @@ from app.services.stages import STAGE_LABELS, STAGES
 from app.services.units import unit_text
 
 CSV_HEADER = ["Categoria", "Material", "Especificação", "Quantidade", "Unidade", "Embalagem sugerida"]
-ORDER = ["ALVENARIA", "REVESTIMENTO_BASE", "PISOS_AZULEJOS", "PINTURA"]
+ORDER = ["ALVENARIA", "REVESTIMENTO_BASE", "PISOS_AZULEJOS", "RODAPES_SOLEIRAS", "PINTURA"]
 WALL = {
     "name": "Muro", "surface_type": "MURO", "width_m": 0.14, "length_m": 25.0, "ceiling_height_m": 1.0,
     "openings_area_m2": 0.0,
@@ -35,6 +35,7 @@ BATHROOM = {
     "openings_area_m2": 1.5,
     "tiling_config": {"enabled": True, "wall_enabled": True},
     "painting_config": {"enabled": True},
+    "extras_config": {"finishes": {"enabled": True}},
 }
 
 
@@ -83,7 +84,7 @@ def test_without_a_filter_every_stage_comes_in_construction_order(project: Proje
     stages = [i.stage for i in shopping.items]
     assert stages == sorted(stages, key=lambda s: ORDER.index(s or ""))
     # Only the stages the project has
-    assert [s.stage for s in build_shopping_list(project, rooms[:1]).stages] == ["PISOS_AZULEJOS", "PINTURA"]
+    assert [s.stage for s in build_shopping_list(project, rooms[:1]).stages] == ORDER[2:]
     assert build_shopping_list(project, []).stages == []
 
 
@@ -132,7 +133,7 @@ def test_cement_hint_only_where_the_other_stage_has_cement(project: Project, roo
     assert hints["PISOS_AZULEJOS"] is None and hints["PINTURA"] is None
 
     rooms[1].plaster_config = None
-    assert [s.cement_hint for s in build_shopping_list(project, rooms).stages] == [None, None, None]
+    assert [s.cement_hint for s in build_shopping_list(project, rooms).stages] == [None] * 4
 
 
 def test_pdf_has_one_section_per_stage(project: Project, rooms: list[Room]) -> None:
@@ -145,14 +146,15 @@ def test_pdf_has_one_section_per_stage(project: Project, rooms: list[Room]) -> N
         "2.1 Alvenaria",
         "2.2 Revestimento de Base",
         "2.3 Pisos e Azulejos",
-        "2.4 Pintura",
+        "2.4 Rodapés, Soleiras e Peitoris",
+        "2.5 Pintura",
         "3. Observações da Obra",
     ]
     assert "Categoria" not in lines
-    assert lines.count("Material") == 4  # each stage has its own table header
+    assert lines.count("Material") == 5  # each stage has its own table header
     at = lines.index
     assert at("2.1 Alvenaria") < at("Bloco cerâmico 9x19x19 cm") < at("2.2 Revestimento de Base")
-    assert at("2.3 Pisos e Azulejos") < at("Argamassa colante AC-II") < at("2.4 Pintura")
+    assert at("2.3 Pisos e Azulejos") < at("Argamassa colante AC-II") < at("2.4 Rodapés, Soleiras e Peitoris")
     text = " ".join(lines)
     assert "Cimento da obra inteira" in text and "AVISO NORMATIVO" in text and "Somente a etapa" not in text
 
@@ -263,7 +265,10 @@ def test_exports_record_the_stage(
 
 def test_registry_is_the_only_list_of_stages() -> None:
     assert [stage.code for stage in STAGES] == list(get_args(ConstructionStage)) == ORDER
-    assert list(STAGE_LABELS.values()) == ["Alvenaria", "Revestimento de Base", "Pisos e Azulejos", "Pintura"]
+    assert list(STAGE_LABELS.values()) == [
+        "Alvenaria", "Revestimento de Base", "Pisos e Azulejos",
+        "Rodapés, Soleiras e Peitoris", "Pintura",
+    ]
 
 
 def test_a_new_stage_stays_hidden_without_materials(

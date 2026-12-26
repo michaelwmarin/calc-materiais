@@ -5,9 +5,10 @@ from copy import deepcopy
 from typing import Any
 
 from app.models.room import Room
-from app.schemas.calculation import RoomCalculationSummary
+from app.schemas.calculation import ExtrasConfig, RoomCalculationSummary
 from app.schemas.room import RoomConfigs, RoomCreate, RoomOut
 from app.services.calculator import calculate_room
+from app.services.finishes import effective_openings_area
 
 ROOM_CONFIG_FIELDS = tuple(RoomConfigs.model_fields)
 ROOM_FIELDS = tuple(RoomCreate.model_fields)
@@ -32,6 +33,12 @@ def copy_room_values(room: Room) -> dict[str, Any]:
 def calculate_stored_room(room: Room, loss_override_pct: float | None = None) -> RoomCalculationSummary:
     values = {field: getattr(room, field) for field in _CALCULATION_FIELDS}
     return calculate_room(**values, loss_override_pct=loss_override_pct)
+
+
+def room_openings_area(room: Room) -> float:
+    """The area taken from the walls, from the list of openings or from the manual figure."""
+    extras = ExtrasConfig.model_validate(room.extras_config) if room.extras_config else None
+    return effective_openings_area(room.openings_area_m2, extras)
 
 
 def serialize_room(room: Room) -> RoomOut:

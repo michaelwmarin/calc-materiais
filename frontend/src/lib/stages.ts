@@ -3,6 +3,7 @@ export const STAGE_LABELS = {
   ALVENARIA: "Alvenaria",
   REVESTIMENTO_BASE: "Revestimento de Base",
   PISOS_AZULEJOS: "Pisos e Azulejos",
+  RODAPES_SOLEIRAS: "Rodapés, Soleiras e Peitoris",
   PINTURA: "Pintura",
 } as const;
 
