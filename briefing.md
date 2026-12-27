@@ -22,7 +22,9 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
 | Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **945 testes**, em SQLite na memória |
+| Testes de interface | Playwright `1.66` e Chromium do Alpine, em `e2e/` | 8 cenários em 3 larguras (**24 testes**), contra as imagens finais, com PostgreSQL e Redis descartáveis. Fora do `check.sh` |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
+| CI, sob demanda | GitHub Actions (`e2e.yml`) | Executa `scripts/check-e2e.sh`, só por disparo manual |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
 
 ### Modos de Operação
@@ -168,7 +170,13 @@ calc-materiais/
 │   ├── lib/loss.ts                      # Ajuste global de perda, comum à lista e ao modo loja
 │   └── types/domain.ts                  # Tipos da API
 ├── infra/nginx/entrypoint.sh            # Gera a configuração do Nginx conforme o BASE_PATH
+├── e2e/                                 # Testes de interface, com package.json próprio
+│   ├── tests/                           # Um arquivo por fluxo
+│   ├── support/                         # Login, vigia do console e obra de exemplo
+│   ├── seed.py                          # Contas de teste; recusa qualquer outro banco
+│   └── nginx.conf                       # Proxy com /materiais, só na rede dos testes
 ├── scripts/check.sh                     # Testes, tipos, lint e build, no local e no CI
+├── scripts/check-e2e.sh                 # Sobe o ambiente descartável e roda os testes de interface
 ├── scripts/reset_password.sh            # Nova senha pelo terminal
 ├── scripts/backup-local.sh              # Backup do banco, com validação e retenção
 ├── scripts/restore-local.sh             # Restauração, só com o nome do banco confirmado
@@ -304,6 +312,9 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
 * **Suíte de testes**: **945 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Testes de interface** (`scripts/check-e2e.sh`): monta as imagens finais com a tag `:e2e`, sem tocar nas `latest`, e sobe PostgreSQL, Redis, dois backends (calculadora desligada e ligada), frontend e Nginx. Todos dividem a rede de um contêiner criado com `--network none`: só existe o endereço local, sem portas publicadas nem caminho até a produção. O script confere isso antes de gravar dados. Os segredos são gerados a cada execução, e o `trap` remove os contêineres mesmo em erro.
+* **Tabelas dos testes de interface**: criadas pelos modelos (`create_all`), e não pelo Alembic. A suíte não testa migrações.
+* **Vigia do console** (`e2e/support/test.ts`): reprova o teste por erro no console, exceção ou diálogo nativo. O navegador registra toda resposta de erro, então cada cenário libera, por rota e status, só as que provoca. Capturas, traces e logs ficam em `e2e/test-results/`, só em falha.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis
@@ -325,6 +336,10 @@ docker compose exec backend alembic upgrade head
 # Verificações do backend e do frontend; --fast não monta as imagens finais
 ./scripts/check.sh
 
+# Testes de interface, à parte: todos, ou só um arquivo e uma largura
+./scripts/check-e2e.sh
+./scripts/check-e2e.sh tests/admin.spec.ts --project=desktop
+
 # Conferir a configuração do Nginx (standalone)
 docker compose exec nginx nginx -t
 
@@ -339,16 +354,16 @@ docker compose exec nginx nginx -t
 
 ## 8. Roadmap / Pendências
 
-- **Em produção:** `812c0a1` (Lote 20, calculadora rápida, desligada), banco em `0008_project_revisions` e 13 tabelas no backup. A prévia é esquemática, sem escala, não entra no PDF e não substitui o projeto arquitetônico. O `RoomFormModal.tsx` mantém a janela e os dados quando o salvamento falha, e os modelos prontos trazem a lista de vãos.
+- **Em produção:** `d10a41c` (Lote 22A, remoção de 2FA pelo painel), com a calculadora rápida desligada, banco em `0008_project_revisions` e 13 tabelas no backup. A prévia é esquemática, sem escala, não entra no PDF e não substitui o projeto arquitetônico. O `RoomFormModal.tsx` mantém a janela e os dados quando o salvamento falha, e os modelos prontos trazem a lista de vãos.
 - **Lote 18** em produção: perda global sem efeito em soleiras e peitoris por peça, `consumo:` no WhatsApp, tela de reforço, inchamento da areia e identificação da peça de concreto. Sem migração. O retorno é para `f54f37c`.
-- **Higiene do Docker feita em 2026-12-26:** cache de build, imagens de retorno antigas e scripts de rollback antigos removidos. As imagens de retorno são `:pre-lote16` (`7f233ff`), `:pre-lote17` (`600b9c5`), `:pre-lote18` (`f54f37c`), `:pre-lote21` (`208bca7`), `:pre-lote19` (`d8c1144`) e, criada no deploy seguinte, `:pre-lote20` (`8f6af53`), com um script para cada.
-- **Lote 22A** concluído localmente, aguardando deploy nesta VM: remoção de 2FA pelo painel e scripts de backup e restauração. Sem migração e com 945 testes. O retorno é para `812c0a1`, sem perda de dados.
+- **Higiene do Docker feita em 2026-12-26:** cache de build, imagens de retorno antigas e scripts de rollback antigos removidos. As imagens de retorno são `:pre-lote16` (`7f233ff`), `:pre-lote17` (`600b9c5`), `:pre-lote18` (`f54f37c`), `:pre-lote21` (`208bca7`), `:pre-lote19` (`d8c1144`) e, criadas nos deploys seguintes, `:pre-lote20` (`8f6af53`) e `:pre-lote22a` (`812c0a1`), com um script para cada.
+- **Lote 22B** concluído localmente: testes de interface com Playwright, em `e2e/`. Não muda a aplicação, então não exige deploy.
+- **Lote 22A** em produção: remoção de 2FA pelo painel e scripts de backup e restauração. Sem migração e com 945 testes. O retorno é para `812c0a1`, sem perda de dados.
 - **Lote 20** em produção: calculadora rápida sem login. Sem migração e desligada por padrão, até ativar `docker-compose.override.yml`, `.env` e o limite em `/opt/proxy`. O retorno é para `8f6af53` ou, sem trocar de versão, desligar a flag.
 - **Lote 19** em produção: paredes de drywall, acessórios do forro e atalhos no comparativo. Sem migração e sem etapa nova. O retorno é para `d8c1144`.
 - **Lote 21** em produção: restauração de uma revisão, com cópia de segurança automática da obra atual. Sem migração. O retorno é para `208bca7`, sem perda de dados.
 - **Fase 4, na ordem:** Lote 15 (prévia 2D em SVG, na tela; em produção), Lote 16 (comparativo de cenários, sem salvar; em produção) e Lote 17 (histórico de revisões, com a migração `0008`; em produção). Com ele, a fase está fechada. Resta o backlog da Fase 3. Detalhes no `ROADMAP.md`.
 - **`BASE_PATH` no backend:** no Lote 14, o `BasePathMiddleware`, em `main.py`, substitui o `root_path` do `FastAPI(...)`, que emitia aviso de depreciação. Não trocar pelo `--root-path` do Uvicorn: ele acrescenta o prefixo ao caminho, e `/materiais/api/...` passa a responder 404 quando o proxy o mantém. O `test_base_path.py` cobre os dois casos.
-- Criar testes automatizados de interface, inclusive com `BASE_PATH`.
 - Publicar imagens compatíveis com prefixo de URL e com ARM.
 - Manter revisão técnica por profissional habilitado; testes não garantem a adequação dos quantitativos a uma obra real.
 

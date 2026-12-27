@@ -286,7 +286,8 @@ calc-materiais/
 ├── backend/                  API, motor de cálculo, relatórios, migrations e testes
 ├── frontend/                 interface web
 ├── infra/nginx/              configuração do proxy e certificados
-├── scripts/                  verificações e redefinição de senha
+├── e2e/                      testes de interface (Playwright)
+├── scripts/                  verificações, backup, restauração e redefinição de senha
 └── docs/screenshots/         capturas de tela
 ```
 
@@ -501,6 +502,7 @@ Para aplicar uma nova versão, siga a atualização da sua opção de instalaç�
 | `./setup.sh` | Instala e sobe o sistema, compilando as imagens |
 | `./setup.sh --pull` | Instala e sobe o sistema com as imagens prontas |
 | `./scripts/check.sh` | Executa as [verificações do projeto](#testes); com `--fast`, não monta as imagens finais |
+| `./scripts/check-e2e.sh` | Executa os [testes de interface](#testes-de-interface) em um ambiente descartável |
 | `./scripts/backup-local.sh` | Faz o [backup do banco](#backup-e-restauração), com validação e retenção |
 | `./scripts/restore-local.sh <arquivo>` | Confere um backup; com `--confirm <banco>`, restaura |
 | `./scripts/reset_password.sh` | Gera uma nova senha para a conta administradora inicial |
@@ -620,6 +622,28 @@ source .venv/bin/activate
 pip install -r requirements-dev.txt
 pytest -v
 ```
+
+### Testes de interface
+
+Os principais fluxos também são testados em um navegador (Playwright com Chromium), em 390, 768 e 1280 px de largura. Só é preciso ter o Docker e, na primeira vez, acesso à internet:
+
+```bash
+./scripts/check-e2e.sh                                          # todos
+./scripts/check-e2e.sh tests/admin.spec.ts --project=desktop    # um arquivo, em uma largura
+```
+
+As larguras são `celular`, `tablet` e `desktop`. Os testes cobrem:
+
+- login, largura das telas e botão "Sair";
+- obra com drywall e concreto: cadastro, lista, memória de cálculo e texto do WhatsApp;
+- comparativo de cenários, sem alterar a obra;
+- revisões, restauração, Compras e exportação em CSV e PDF;
+- remoção de 2FA pelo administrador e Auditoria;
+- calculadora sem login, ligada e desligada.
+
+O script sobe banco, Redis, backend e frontend próprios, em uma rede sem saída e sem portas publicadas, e remove os contêineres ao terminar. Ele não lê o `.env` nem usa os contêineres da instalação. As imagens montadas (`calc-materiais-backend:e2e`, `calc-materiais-frontend:e2e` e `calc-materiais-e2e`) ficam guardadas para a próxima execução ser mais rápida. Se um teste falhar, as capturas de tela, os traces e os logs ficam em `e2e/test-results/`.
+
+Esses testes não fazem parte do `./scripts/check.sh`, com ou sem `--fast`. No GitHub, rodam só pelo disparo manual do workflow "Testes de interface (E2E)".
 
 ### Frontend
 

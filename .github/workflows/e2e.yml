@@ -1,0 +1,29 @@
+name: Testes de interface (E2E)
+
+# Só manual: não roda em pull requests, em push nem antes da publicação das imagens
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run interface tests
+        run: ./scripts/check-e2e.sh
+
+      # As contas e as senhas dos traces são geradas na execução e deixam de existir com ela
+      - name: Upload screenshots, traces and logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-test-results
+          path: e2e/test-results/
+          retention-days: 7

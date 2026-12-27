@@ -81,7 +81,8 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão
 | 21 | Restauração de uma revisão, complemento do item 17 (abaixo) | Não | Em produção (`d8c1144`, `0008_project_revisions`, 13 tabelas no backup) |
 | 19 | Paredes de drywall e acessórios do forro, complemento do item 12 (abaixo) | Não | Em produção (`8f6af53`, `0008_project_revisions`, 13 tabelas no backup) |
 | 20 | Item 18: calculadora rápida sem login ([Fase 5](#fase-5--modo-aberto)) | Não | Em produção (`812c0a1`, `0008_project_revisions`, 13 tabelas no backup), desligada por padrão |
-| 22A | Remoção de 2FA pelo painel e scripts de backup, sem item novo ([Operação](#operação-e-suporte)) | Não | Concluído localmente, aguardando deploy nesta VM |
+| 22A | Remoção de 2FA pelo painel e scripts de backup, sem item novo ([Operação](#operação-e-suporte)) | Não | Em produção (`d10a41c`, `0008_project_revisions`, 13 tabelas no backup, 945 testes) |
+| 22B | Testes automatizados de interface, sem item novo ([Operação](#operação-e-suporte)) | Não | Concluído localmente. Não muda a aplicação, então não exige deploy |
 
 **No Lote 14:**
 
@@ -163,7 +164,7 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão
 
 ## Operação e suporte
 
-**No Lote 22A** (sem migração: o banco continua em `0008_project_revisions`):
+**No Lote 22A** (em produção, `d10a41c`; sem migração: o banco continua em `0008_project_revisions`):
 
 - **Remover 2FA pelo painel:** em "Configurações", na aba Usuários, o administrador remove o 2FA de quem perdeu o aplicativo, sem mexer no banco. O botão só aparece para outros usuários com 2FA ativo e pede confirmação.
 - **Efeito na conta:** entra só com a senha até ativar o 2FA de novo. As sessões abertas e os logins à espera do código são encerrados. A ação fica na Auditoria.
@@ -172,13 +173,21 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão
 - **`SECRET_KEY`:** não entra no backup. Precisa ser guardada à parte para abrir os segredos de 2FA e SMTP ao restaurar em outra VM.
 - **Rollback para `812c0a1`:** nada se perde. Só o botão deixa de existir, e a Auditoria mostra o evento pelo código.
 
+**No Lote 22B** (só testes: sem migração e sem mudança na aplicação):
+
+- **O que é:** uma suíte com Playwright e Chromium, em `e2e/`, que usa o sistema como uma pessoa usaria, em 390, 768 e 1280 px. Roda com `./scripts/check-e2e.sh` e só precisa do Docker.
+- **O que cobre:** login, largura das telas e botão "Sair"; obra com drywall e concreto, da tela à lista e ao WhatsApp; comparativo; revisões, restauração e Compras; CSV e PDF; remoção de 2FA e Auditoria; calculadora sem login, ligada e desligada.
+- **O que reprova um teste:** além do que cada cenário confere, qualquer erro no console, exceção ou diálogo nativo do navegador que ele não tenha provocado.
+- **Isolamento:** banco, Redis, backend e frontend são descartáveis, numa rede sem saída e sem portas publicadas. O `.env` e os contêineres de produção não são usados.
+- **Quando roda:** à parte. Não entra no `./scripts/check.sh`, com ou sem `--fast`, nem na publicação das imagens. No GitHub, só pelo disparo manual do workflow `e2e.yml`.
+
 ## Diretrizes técnicas
 
 - **Saída padronizada primeiro.** Definir nas Fases 1 e 2, antes dos módulos da Fase 3, uma estrutura única para cada item calculado: etapa, quantidade líquida, perda, embalagem otimizada e memória de cálculo. PDF, CSV, WhatsApp, checklist e comparativo usam a mesma estrutura.
 - **Fase 3 em duas partes.** Os módulos da 3A usam `rooms`. Os da 3B têm elementos próprios, para não encher a tabela de cômodos de campos opcionais.
 - **Logo do PDF (item 8).** Se as imagens ficarem em volume ou disco, esse volume deve entrar no backup. Alternativa a avaliar: salvar no PostgreSQL uma imagem redimensionada, com limite de tamanho.
 - **Calculadora sem login (item 18).** Endpoint *stateless*, sem acesso ao banco, com limite de requisições por `/64` no IPv6. Um módulo novo de cômodo passa a valer nela sem mudança.
-- **Testes.** Cada módulo novo entra com testes no `pytest`, validando casos de referência conferidos manualmente, e precisa passar pelo `./scripts/check.sh`.
+- **Testes.** Cada módulo novo entra com testes no `pytest`, validando casos de referência conferidos manualmente, e precisa passar pelo `./scripts/check.sh`. Mudanças em telas também devem passar pelo `./scripts/check-e2e.sh`.
 
 ## Fora de escopo (no momento)
 
