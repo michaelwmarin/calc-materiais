@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão concluídos e em produção**, o que fecha as Fases 1 a 4. O item 18, da Fase 5, também está em produção, com a calculadora desligada por padrão. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão concluídos e em produção**, o que fecha as Fases 1 a 4. O item 18, da Fase 5, também está em produção, com a calculadora ligada desde 2026-12-27. Em outras instalações, ela vem desligada. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -80,7 +80,7 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão
 | 18 | Ajustes nos cálculos existentes, sem item novo (abaixo) | Não | Em produção (`208bca7`, `0008_project_revisions`, 13 tabelas no backup) |
 | 21 | Restauração de uma revisão, complemento do item 17 (abaixo) | Não | Em produção (`d8c1144`, `0008_project_revisions`, 13 tabelas no backup) |
 | 19 | Paredes de drywall e acessórios do forro, complemento do item 12 (abaixo) | Não | Em produção (`8f6af53`, `0008_project_revisions`, 13 tabelas no backup) |
-| 20 | Item 18: calculadora rápida sem login ([Fase 5](#fase-5--modo-aberto)) | Não | Em produção (`812c0a1`, `0008_project_revisions`, 13 tabelas no backup), desligada por padrão |
+| 20 | Item 18: calculadora rápida sem login ([Fase 5](#fase-5--modo-aberto)) | Não | Em produção (`812c0a1`, `0008_project_revisions`, 13 tabelas no backup), ligada desde 2026-12-27. O padrão do código continua desligado |
 | 22A | Remoção de 2FA pelo painel e scripts de backup, sem item novo ([Operação](#operação-e-suporte)) | Não | Em produção (`d10a41c`, `0008_project_revisions`, 13 tabelas no backup, 945 testes) |
 | 22B | Testes automatizados de interface, sem item novo ([Operação](#operação-e-suporte)) | Não | Na `main` (`e446709`). Não muda a aplicação, então não exige deploy |
 | 22C | Imagens do GHCR para `amd64` e `arm64`, sem item novo ([Operação](#operação-e-suporte)) | Não | Concluído localmente. O build `arm64` só será validado no GitHub Actions, depois do push |
@@ -152,16 +152,18 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão
 
 ## Fase 5 — Modo aberto
 
-18. **Calculadora rápida sem login.** Um cômodo sem cadastro, para visitantes testarem antes de instalar o sistema. *(concluído, em produção: `812c0a1`, desligada por padrão)*
+18. **Calculadora rápida sem login.** Um cômodo sem cadastro, para visitantes testarem antes de instalar o sistema. *(concluído, em produção: `812c0a1`, ligada desde 2026-12-27)*
 
 **No Lote 20** (sem migração: nada é gravado, e o banco continua em `0008_project_revisions`):
 
 - **Onde fica:** na página `/calcular`, fora da área logada. Quando ligada, a tela de login mostra o link "Testar calculadora rápida (1 cômodo)".
-- **Desligada por padrão:** `PUBLIC_CALCULATOR_ENABLED=false`. Desligada, a página mostra um aviso com o link para o login, e a API responde `404`. Está em produção assim, até ser ativada em três lugares: `docker-compose.override.yml`, para repassar a variável ao backend; `.env`; e o limite próprio no proxy, em `/opt/proxy`. O passo do Compose está no `README.md`.
+- **Desligada por padrão:** `PUBLIC_CALCULATOR_ENABLED=false`. Desligada, a página mostra um aviso com o link para o login, e a API responde `404`. É assim que vem em qualquer instalação nova. O passo do Compose para ligar está no `README.md`.
+- **Ligada em produção desde 2026-12-27**, em três lugares: limite próprio no proxy, em `/opt/proxy`; repasse da variável ao backend, no `docker-compose.override.yml`; e `PUBLIC_CALCULATOR_ENABLED=true` no `.env`. Só o backend foi recriado, com cerca de 4 s de indisponibilidade da API.
+- **Validação:** feita em IPv4 e IPv6, a partir da própria VM: cálculo, recusas, limite do proxy e demais rotas. **Falta abrir `/materiais/calcular` de fora da VM**, por exemplo pelo celular, em dados móveis.
 - **O que calcula:** os mesmos módulos de um cômodo de obra, com as mesmas fórmulas: alvenaria, revestimento, pisos, pintura, rodapés, impermeabilização com tela de reforço, forro e parede de drywall. Concreto, telhado, perda global, PDF, CSV e comparativo ficam para quem tem conta.
 - **Nada é salvo:** a rota não consulta nem grava no PostgreSQL, nem na auditoria. Só o contador do limite vai para o Redis.
-- **Limite:** 60 cálculos a cada 10 minutos por IPv4 ou por `/64` do IPv6. Acima disso, `429` com o tempo de espera; sem o Redis, `503`. Corpo de até 64 KB. Um limite próprio no proxy é recomendado antes de ligar em um endereço público.
-- **Rollback:** desligar a flag ou voltar para `8f6af53`. Nos dois casos só a calculadora deixa de existir; as obras não são afetadas.
+- **Limite:** 60 cálculos a cada 10 minutos por IPv4 ou por `/64` do IPv6. Acima disso, `429` com o tempo de espera; sem o Redis, `503`. Corpo de até 64 KB. Um limite próprio no proxy é recomendado antes de ligar em um endereço público; em produção, ele é de 20 por minuto, com folga de 10.
+- **Rollback:** desligar a flag ou voltar para `8f6af53`. Nos dois casos só a calculadora deixa de existir; as obras não são afetadas. Em produção, um script à parte desfaz a ativação, com o cuidado descrito no `briefing.md`.
 
 ## Operação e suporte
 
