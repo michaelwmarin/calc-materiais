@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão concluídos e em produção**, o que fecha as Fases 1 a 4. O item 18, da Fase 5, está concluído localmente, no Lote 20, aguardando deploy. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão concluídos e em produção**, o que fecha as Fases 1 a 4. O item 18, da Fase 5, também está em produção, com a calculadora desligada por padrão. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -79,7 +79,9 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão
 | 17 | Item 17: histórico de revisões (abaixo) | `0008` | Em produção (`f54f37c`, 13 tabelas no backup) |
 | 18 | Ajustes nos cálculos existentes, sem item novo (abaixo) | Não | Em produção (`208bca7`, `0008_project_revisions`, 13 tabelas no backup) |
 | 21 | Restauração de uma revisão, complemento do item 17 (abaixo) | Não | Em produção (`d8c1144`, `0008_project_revisions`, 13 tabelas no backup) |
-| 19 | Paredes de drywall e acessórios do forro, complemento do item 12 (abaixo) | Não | Concluído localmente, aguardando deploy nesta VM |
+| 19 | Paredes de drywall e acessórios do forro, complemento do item 12 (abaixo) | Não | Em produção (`8f6af53`, `0008_project_revisions`, 13 tabelas no backup) |
+| 20 | Item 18: calculadora rápida sem login ([Fase 5](#fase-5--modo-aberto)) | Não | Em produção (`812c0a1`, `0008_project_revisions`, 13 tabelas no backup), desligada por padrão |
+| 22A | Remoção de 2FA pelo painel e scripts de backup, sem item novo ([Operação](#operação-e-suporte)) | Não | Concluído localmente, aguardando deploy nesta VM |
 
 **No Lote 14:**
 
@@ -148,16 +150,27 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão
 
 ## Fase 5 — Modo aberto
 
-18. **Calculadora rápida sem login.** Um cômodo sem cadastro, para visitantes testarem antes de instalar o sistema. *(concluído localmente, no Lote 20, aguardando deploy)*
+18. **Calculadora rápida sem login.** Um cômodo sem cadastro, para visitantes testarem antes de instalar o sistema. *(concluído, em produção: `812c0a1`, desligada por padrão)*
 
 **No Lote 20** (sem migração: nada é gravado, e o banco continua em `0008_project_revisions`):
 
 - **Onde fica:** na página `/calcular`, fora da área logada. Quando ligada, a tela de login mostra o link "Testar calculadora rápida (1 cômodo)".
-- **Desligada por padrão:** `PUBLIC_CALCULATOR_ENABLED=false`. Desligada, a página mostra um aviso com o link para o login, e a API responde `404`. Para ligar, o Compose precisa repassar a variável ao backend; o passo está no `README.md`.
+- **Desligada por padrão:** `PUBLIC_CALCULATOR_ENABLED=false`. Desligada, a página mostra um aviso com o link para o login, e a API responde `404`. Está em produção assim, até ser ativada em três lugares: `docker-compose.override.yml`, para repassar a variável ao backend; `.env`; e o limite próprio no proxy, em `/opt/proxy`. O passo do Compose está no `README.md`.
 - **O que calcula:** os mesmos módulos de um cômodo de obra, com as mesmas fórmulas: alvenaria, revestimento, pisos, pintura, rodapés, impermeabilização com tela de reforço, forro e parede de drywall. Concreto, telhado, perda global, PDF, CSV e comparativo ficam para quem tem conta.
 - **Nada é salvo:** a rota não consulta nem grava no PostgreSQL, nem na auditoria. Só o contador do limite vai para o Redis.
 - **Limite:** 60 cálculos a cada 10 minutos por IPv4 ou por `/64` do IPv6. Acima disso, `429` com o tempo de espera; sem o Redis, `503`. Corpo de até 64 KB. Um limite próprio no proxy é recomendado antes de ligar em um endereço público.
 - **Rollback:** desligar a flag ou voltar para `8f6af53`. Nos dois casos só a calculadora deixa de existir; as obras não são afetadas.
+
+## Operação e suporte
+
+**No Lote 22A** (sem migração: o banco continua em `0008_project_revisions`):
+
+- **Remover 2FA pelo painel:** em "Configurações", na aba Usuários, o administrador remove o 2FA de quem perdeu o aplicativo, sem mexer no banco. O botão só aparece para outros usuários com 2FA ativo e pede confirmação.
+- **Efeito na conta:** entra só com a senha até ativar o 2FA de novo. As sessões abertas e os logins à espera do código são encerrados. A ação fica na Auditoria.
+- **Próprio 2FA:** continua exigindo senha e código, em "Minha conta".
+- **Scripts de backup e restauração:** `scripts/backup-local.sh` valida o arquivo e tem retenção de 14 dias, ajustável. `scripts/restore-local.sh` só restaura com o nome do banco confirmado e salva antes o estado atual. São genéricos e não substituem o backup agendado desta VM.
+- **`SECRET_KEY`:** não entra no backup. Precisa ser guardada à parte para abrir os segredos de 2FA e SMTP ao restaurar em outra VM.
+- **Rollback para `812c0a1`:** nada se perde. Só o botão deixa de existir, e a Auditoria mostra o evento pelo código.
 
 ## Diretrizes técnicas
 

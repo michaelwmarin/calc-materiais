@@ -414,7 +414,7 @@ O painel fica em `/configuracoes`, no item "Configurações" do menu, que só ap
 
 | Aba | O que permite |
 | --- | --- |
-| Usuários | Criar contas, trocar o perfil, ativar, desativar, definir nova senha e excluir |
+| Usuários | Criar contas, trocar o perfil, ativar, desativar, definir nova senha, [remover o 2FA](#verificação-em-duas-etapas-2fa) e excluir |
 | SMTP / E-mail | Configurar o servidor e o remetente, e enviar um e-mail de teste |
 | Auditoria | Consultar logins, falhas, bloqueios, ações administrativas, alterações de obras e cômodos e exportações, com filtros e IP completo |
 
@@ -471,7 +471,13 @@ O comando gera uma senha forte, mostra-a no terminal e reativa a conta, se estiv
 
 É opcional, e cada usuário a ativa em "Minha conta", lendo o QR Code com Google Authenticator, Authy, Bitwarden ou similar. A partir daí, o login pede também o código de 6 dígitos.
 
-Para desativá-la, o próprio usuário informa a senha e um código válido. Se ele perder o aplicativo, remova o 2FA da conta no servidor, trocando o e-mail:
+Para desativá-la, o próprio usuário informa a senha e um código válido. Se ele perder o aplicativo, um administrador remove o 2FA da conta em "Configurações", na aba Usuários, com o botão "Remover 2FA". A partir daí:
+
+- a conta entra só com a senha, até que o 2FA seja ativado de novo em "Minha conta";
+- as sessões abertas da conta e os logins à espera do código são encerrados;
+- a Auditoria registra "2FA removido pelo administrador".
+
+Confirme antes que o pedido veio mesmo do titular da conta. Não há códigos de recuperação, e o administrador não remove o próprio 2FA por esse botão. Se ele perder o aplicativo e não houver outro administrador, remova o 2FA no servidor, trocando o e-mail:
 
 ```bash
 docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "UPDATE users SET totp_enabled = false, totp_secret = NULL WHERE email = '"'"'usuario@exemplo.com.br'"'"'"'
@@ -495,6 +501,8 @@ Para aplicar uma nova versão, siga a atualização da sua opção de instalaç�
 | `./setup.sh` | Instala e sobe o sistema, compilando as imagens |
 | `./setup.sh --pull` | Instala e sobe o sistema com as imagens prontas |
 | `./scripts/check.sh` | Executa as [verificações do projeto](#testes); com `--fast`, não monta as imagens finais |
+| `./scripts/backup-local.sh` | Faz o [backup do banco](#backup-e-restauração), com validação e retenção |
+| `./scripts/restore-local.sh <arquivo>` | Confere um backup; com `--confirm <banco>`, restaura |
 | `./scripts/reset_password.sh` | Gera uma nova senha para a conta administradora inicial |
 | `./scripts/reset_password.sh --email <email>` | Gera uma nova senha para outra conta |
 | `./scripts/reset_password.sh --email <email> --password <senha>` | Define a senha informada |
@@ -502,25 +510,43 @@ Para aplicar uma nova versão, siga a atualização da sua opção de instalaç�
 
 ### Backup e restauração
 
-O projeto ainda não tem scripts próprios. Todos os dados ficam no PostgreSQL, e o backup pode ser feito com `pg_dump`:
+Todos os dados ficam no PostgreSQL. Os scripts abaixo usam o banco do Compose, com o serviço `postgres` em execução. Na instalação sem Docker, use `pg_dump -Fc` e `pg_restore` diretamente.
 
 ```bash
-(umask 077; docker compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > ~/calcmateriais_$(date +%Y%m%d_%H%M%S).dump)
+./scripts/backup-local.sh
 ```
 
-Para restaurar:
+O script gera o arquivo, lê o índice e todos os dados para conferir se está íntegro, mostra o número de tabelas e só então apaga os backups antigos da pasta. Se algo falhar, nenhum backup é apagado.
+
+| Variável | Padrão | Uso |
+| --- | --- | --- |
+| `BACKUP_DIR` | `~/calcmateriais-backups` | Pasta dos arquivos `calcmateriais_*.dump` |
+| `BACKUP_RETENTION_DAYS` | `14` | Dias de retenção; `0` guarda todos |
+| `POSTGRES_SERVICE` | `postgres` | Serviço do banco no Compose |
+| `COMPOSE_FILE` | o do Compose | Use `docker-compose.ghcr.yml` na instalação com imagens prontas |
+
+Para um backup diário, agende o script no `cron`. A cópia fica na mesma máquina: leve-a também para outro lugar.
+
+A restauração **substitui os dados atuais do banco**. Sem `--confirm`, o script apenas valida o arquivo e mostra o que seria feito:
 
 ```bash
-docker compose exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < ~/calcmateriais_AAAAMMDD_HHMMSS.dump
+./scripts/restore-local.sh ~/calcmateriais-backups/ARQUIVO.dump                            # só confere
+docker compose stop backend
+./scripts/restore-local.sh ~/calcmateriais-backups/ARQUIVO.dump --confirm NOME_DO_BANCO   # restaura
+docker compose start backend
 ```
 
-A restauração **substitui os dados atuais do banco** e não pede confirmação. Guarde os backups e o `.env` em local protegido e fora do repositório: eles contêm dados de contas e configurações.
+O nome do banco aparece na conferência. O script recusa a restauração se o nome não bater ou se houver conexões abertas, salva antes uma cópia do estado atual em `BACKUP_DIR` e faz tudo em uma transação: se falhar, o banco fica como estava. Se o backup for de uma versão anterior do sistema, execute depois `docker compose exec backend alembic upgrade head`. Se for de uma versão com menos tabelas que o banco atual, o PostgreSQL pode recusar a restauração; nesse caso, restaure em um banco vazio.
+
+> **Guarde a `SECRET_KEY` à parte.** O backup não inclui o `.env`. Os segredos de 2FA e a senha SMTP salvos no banco só abrem com a mesma `SECRET_KEY`: ao restaurar em outra VM, copie-a para o novo `.env` antes de iniciar o backend. Sem ela, quem usa 2FA não consegue entrar até que ele seja [removido](#verificação-em-duas-etapas-2fa), e a senha SMTP precisa ser salva de novo.
+
+As contas voltam ao estado do backup, inclusive senhas e 2FA alterados depois dele. Guarde os backups e o `.env` em local protegido e fora do repositório: eles contêm dados de contas e configurações.
 
 ## Segurança
 
 - Backend e frontend rodam com usuários sem privilégios.
 - Somente o Nginx publica portas. PostgreSQL e Redis ficam restritos à rede do Compose.
-- Trocar ou redefinir a senha encerra as outras sessões da conta.
+- Trocar ou redefinir a senha encerra as outras sessões da conta. A remoção do 2FA por um administrador encerra todas.
 - Senhas com bcrypt, 2FA opcional e cookie de sessão `HttpOnly`, `Secure` e `SameSite=Lax`.
 - O logout invalida o token no servidor.
 - Tokens de redefinição de senha de uso único, dos quais o banco guarda apenas o hash.
@@ -532,7 +558,7 @@ A restauração **substitui os dados atuais do banco** e não pede confirmação
 - Os mesmos eventos, e os de obras, cômodos, elementos, compras, revisões, identidade no PDF e exportações, ficam na tabela `audit_events` por **90 dias** e aparecem na aba Auditoria. A tabela não guarda senhas, códigos nem tokens. Em caso de muitas tentativas repetidas, ela guarda as primeiras e alguns resumos; o log do backend continua completo.
 - A limpeza dos eventos antigos é automática. Para executá-la na hora: `docker compose exec backend python -m app.cli purge-audit`.
 - Ao atualizar uma instalação existente, execute `docker compose exec backend alembic upgrade head`: a migração `0003` cria essa tabela. Até lá, o sistema funciona, mas a aba Auditoria não abre. A migração `0004` cria as tabelas do modo loja (`purchase_plans`, `purchase_items` e `purchase_entries`), sem alterar dados existentes; até lá, só a aba Compras não abre. A migração `0005` cria a tabela `user_branding`, com a identidade e a logo de cada usuário; até lá, os PDFs saem sem marca e só a seção "Identidade no PDF" não abre. A migração `0006` acrescenta a `rooms` a coluna `extras_config`, vazia nos cômodos existentes. **Ela deve ser aplicada antes de iniciar a versão nova do backend**: sem ela, as obras, os cômodos, as listas e as compras não abrem. A versão anterior funciona com a coluna já criada, portanto voltar de versão não exige desfazer a migração. A migração `0007` cria a tabela `project_elements`, sem alterar dados existentes, e segue a mesma ordem: **backup, migração e só então a versão nova do backend**. Sem a tabela, o login e a verificação de saúde continuam respondendo, mas nenhuma obra, lista ou relatório abre. A versão anterior funciona com a tabela já criada; desfazer a `0007` apagaria os elementos cadastrados. A migração `0008` cria a tabela `project_revisions`, sem alterar dados existentes. Siga a mesma ordem; sem a tabela, só a página Revisões não abre. Com ela, um backup completo passa de 12 para 13 tabelas.
-- **Antes de voltar para uma versão anterior**, confira se há obra com compras iniciadas em uma etapa que ela não conhece: "Telhado e Cobertura", "Concreto e Estrutura", "Forro e Drywall", "Impermeabilização" ou "Rodapés, Soleiras e Peitoris". Nessas obras, a aba Compras daria erro; obras, listas e relatórios continuariam abrindo. Para evitar, ainda na versão nova, exclua as compras lançadas nessas etapas, desligue o módulo nos cômodos (ou, no concreto e no telhado, anote e exclua os elementos) e clique em "Atualizar orçado". Uma versão sem os elementos deixa de mostrar o concreto na lista e não o copia ao duplicar a obra, mas mantém os dados na tabela. A versão `0ab0ac1`, que tem o concreto e não o telhado, abre a obra sem mostrar os telhados e sem incluí-los na lista, mas os mantém e os copia ao duplicar; só a aba Compras falha, e apenas com telhado no orçado. Editar um cômodo na versão anterior também apaga as configurações que ela não conhece. É o caso da parede e da distância dos vãos, usadas na prévia 2D: a versão `cd990b2` as ignora ao abrir a obra, mas **as descarta se o cômodo for editado e salvo enquanto a produção estiver revertida**. Os cálculos não mudam. O comparativo de cenários não grava nada: voltar dele para a versão `7f233ff` não exige alterar dados nem limpar etapas. Voltar das revisões para a versão `600b9c5` também não: ela ignora a tabela `project_revisions`, mantém as revisões salvas e as exclui junto com a obra. Não desfaça a migração `0008`, porque isso apagaria todas as revisões. Voltar do Lote 19 (paredes de drywall e acessórios do forro) para a versão `d8c1144` não exige alterar dados nem o banco: obras, listas, compras, revisões, PDF, CSV e Auditoria abrem. A versão antiga ignora a parede e os acessórios, e a lista sai só com o forro básico. **Esses campos se perdem se o cômodo for editado e salvo na tela enquanto a produção estiver revertida**, ou se uma revisão for restaurada nela; sem edição, voltam com a versão nova. As revisões salvas antes guardam os campos: restaurar uma delas, já na versão nova, os recupera. A aba Compras avisa que o cálculo mudou: não clique em "Atualizar orçado" nesse período, porque os itens da parede e dos acessórios sairiam do orçado. Voltar do Lote 21 (restauração de revisão) para a versão `208bca7` não exige alterar dados nem o banco e não perde nada: as obras restauradas, as revisões criadas automaticamente e as compras abrem normalmente. Só o botão "Restaurar" deixa de existir, e a aba Auditoria mostra as restaurações pelo código `revision_restored`. Voltar do Lote 18 para a versão `f54f37c` não exige alterar dados nem o banco: as obras, as compras e as revisões abrem, mas ela ignora a tela de reforço, o inchamento da areia e a identificação da peça de concreto. A lista sai sem a tela e com a areia do traço-base, e a aba Compras avisa que o cálculo mudou se o orçado os incluir: não clique em "Atualizar orçado" nesse período. **Esses campos se perdem se o cômodo ou o elemento for editado e salvo enquanto a produção estiver revertida**; sem edição, voltam com a versão nova. Soleiras e peitoris por peça voltam a seguir a perda global. A consulta abaixo lista as etapas em uso:
+- **Antes de voltar para uma versão anterior**, confira se há obra com compras iniciadas em uma etapa que ela não conhece: "Telhado e Cobertura", "Concreto e Estrutura", "Forro e Drywall", "Impermeabilização" ou "Rodapés, Soleiras e Peitoris". Nessas obras, a aba Compras daria erro; obras, listas e relatórios continuariam abrindo. Para evitar, ainda na versão nova, exclua as compras lançadas nessas etapas, desligue o módulo nos cômodos (ou, no concreto e no telhado, anote e exclua os elementos) e clique em "Atualizar orçado". Uma versão sem os elementos deixa de mostrar o concreto na lista e não o copia ao duplicar a obra, mas mantém os dados na tabela. A versão `0ab0ac1`, que tem o concreto e não o telhado, abre a obra sem mostrar os telhados e sem incluí-los na lista, mas os mantém e os copia ao duplicar; só a aba Compras falha, e apenas com telhado no orçado. Editar um cômodo na versão anterior também apaga as configurações que ela não conhece. É o caso da parede e da distância dos vãos, usadas na prévia 2D: a versão `cd990b2` as ignora ao abrir a obra, mas **as descarta se o cômodo for editado e salvo enquanto a produção estiver revertida**. Os cálculos não mudam. O comparativo de cenários não grava nada: voltar dele para a versão `7f233ff` não exige alterar dados nem limpar etapas. Voltar das revisões para a versão `600b9c5` também não: ela ignora a tabela `project_revisions`, mantém as revisões salvas e as exclui junto com a obra. Não desfaça a migração `0008`, porque isso apagaria todas as revisões. Voltar do Lote 19 (paredes de drywall e acessórios do forro) para a versão `d8c1144` não exige alterar dados nem o banco: obras, listas, compras, revisões, PDF, CSV e Auditoria abrem. A versão antiga ignora a parede e os acessórios, e a lista sai só com o forro básico. **Esses campos se perdem se o cômodo for editado e salvo na tela enquanto a produção estiver revertida**, ou se uma revisão for restaurada nela; sem edição, voltam com a versão nova. As revisões salvas antes guardam os campos: restaurar uma delas, já na versão nova, os recupera. A aba Compras avisa que o cálculo mudou: não clique em "Atualizar orçado" nesse período, porque os itens da parede e dos acessórios sairiam do orçado. Voltar do Lote 22A (remoção de 2FA pelo painel) para a versão `812c0a1` não exige alterar dados nem o banco: só o botão deixa de existir, e a Auditoria mostra o evento pelo código `2fa_disabled_by_admin`. Voltar do Lote 21 (restauração de revisão) para a versão `208bca7` não exige alterar dados nem o banco e não perde nada: as obras restauradas, as revisões criadas automaticamente e as compras abrem normalmente. Só o botão "Restaurar" deixa de existir, e a aba Auditoria mostra as restaurações pelo código `revision_restored`. Voltar do Lote 18 para a versão `f54f37c` não exige alterar dados nem o banco: as obras, as compras e as revisões abrem, mas ela ignora a tela de reforço, o inchamento da areia e a identificação da peça de concreto. A lista sai sem a tela e com a areia do traço-base, e a aba Compras avisa que o cálculo mudou se o orçado os incluir: não clique em "Atualizar orçado" nesse período. **Esses campos se perdem se o cômodo ou o elemento for editado e salvo enquanto a produção estiver revertida**; sem edição, voltam com a versão nova. Soleiras e peitoris por peça voltam a seguir a perda global. A consulta abaixo lista as etapas em uso:
 
   ```bash
   docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select stage, count(*) from purchase_items group by stage"'
@@ -576,7 +602,7 @@ Antes de enviar mudanças, execute todas as verificações: testes e lint (`ruff
 
 O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
 
-O backend tem 934 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
+O backend tem 945 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend

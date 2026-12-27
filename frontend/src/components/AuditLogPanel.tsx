@@ -20,6 +20,7 @@ const EVENT_LABELS: Record<string, string> = {
   "2fa_failed": "Código 2FA incorreto",
   "2fa_enabled": "2FA ativado",
   "2fa_disabled": "2FA desativado",
+  "2fa_disabled_by_admin": "2FA removido pelo administrador",
   password_confirm_failed: "Confirmação de senha incorreta",
   password_changed: "Senha alterada",
   password_reset_requested: "Recuperação de senha pedida",

@@ -67,7 +67,7 @@ def get_current_user(
 
 
 def is_token_current(payload: dict, user: User) -> bool:
-    """Whether the token was issued after the user's last password change."""
+    """Whether the token was issued after the last password change or 2FA removal by an admin."""
     return payload.get("tv") == user.token_version
 
 

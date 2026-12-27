@@ -185,6 +185,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ new_password }),
     }),
+  adminDisable2fa: (userId: string) =>
+    request<UserAdminItem>(`/api/users/${userId}/2fa/disable`, { method: "POST" }),
   deleteUser: (userId: string) =>
     request<void>(`/api/users/${userId}`, { method: "DELETE" }),
 

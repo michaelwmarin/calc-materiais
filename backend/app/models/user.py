@@ -25,7 +25,7 @@ class User(Base):
     # Encrypted at rest: write with encrypt_secret(), read with decrypt_secret()
     totp_secret: Mapped[str | None] = mapped_column(Text, nullable=True)
     totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    # Bumped on every password change; sessions issued with an older value are rejected
+    # Bumped on every password change and when an admin removes the 2FA; sessions issued with an older value are rejected
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(

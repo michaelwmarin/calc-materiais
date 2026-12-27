@@ -7,6 +7,7 @@ import {
   ListMagnifyingGlass,
   PaperPlaneTilt,
   Plus,
+  ShieldSlash,
   Trash,
   UsersThree,
 } from "@phosphor-icons/react";
@@ -18,6 +19,12 @@ import { Modal } from "@/components/Modal";
 import { api, ApiError } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { SmtpSettings, UserAdminItem, UserRole } from "@/types/domain";
+
+function describeDisable2faError(err: ApiError): string {
+  if (err.status === 429) return "Muitas requisições em pouco tempo. Aguarde um minuto e tente de novo.";
+  if (err.status >= 500) return "O servidor não concluiu a remoção do 2FA. Tente de novo.";
+  return err.message;
+}
 
 export default function ConfiguracoesPage() {
   const { user } = useAuth();
@@ -145,6 +152,35 @@ export default function ConfiguracoesPage() {
         await api.deleteUser(target.id);
         setUsers((prev) => prev.filter((u) => u.id !== target.id));
         setUsersSuccess(`Usuário ${target.email} removido.`);
+      },
+    });
+  }
+
+  function handleDisable2fa(target: UserAdminItem) {
+    setUsersError(null);
+    setUsersSuccess(null);
+    askConfirmation({
+      title: "Remover 2FA",
+      message: `${target.full_name} (${target.email}) passará a entrar só com a senha.`,
+      details: [
+        "As sessões abertas desta conta serão encerradas.",
+        "Para voltar a usar o 2FA, a própria pessoa precisa ativá-lo de novo em Minha conta.",
+      ],
+      warning: "Antes de remover, confirme que o pedido veio mesmo do titular da conta.",
+      confirmLabel: "Remover 2FA",
+      busyLabel: "Removendo...",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          const updated = await api.adminDisable2fa(target.id);
+          setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+          setUsersSuccess(`2FA de ${updated.email} removido. O próximo login pede só a senha.`);
+        } catch (err) {
+          if (!(err instanceof ApiError)) throw err;
+          // A lista estava desatualizada: outra pessoa removeu o 2FA ou a conta
+          if (err.status === 404 || err.status === 409) void api.listUsers().then(setUsers, () => undefined);
+          throw new ApiError(describeDisable2faError(err), err.status, err.retryAfter);
+        }
       },
     });
   }
@@ -354,6 +390,17 @@ export default function ConfiguracoesPage() {
                                 <Key size={14} />
                                 Senha
                               </button>
+                              {!isSelf && u.totp_enabled && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDisable2fa(u)}
+                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-[#CBD5E1] px-2.5 py-1 text-xs font-medium text-[#0F172A] hover:bg-[#F1F5F9] cursor-pointer"
+                                  aria-label={`Remover 2FA de ${u.email}`}
+                                >
+                                  <ShieldSlash size={14} />
+                                  Remover 2FA
+                                </button>
+                              )}
                               {!isSelf && (
                                 <button
                                   type="button"

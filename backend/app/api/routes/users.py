@@ -1,7 +1,9 @@
 """Admin user management routes."""
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_admin, start_session
@@ -118,6 +120,48 @@ def admin_reset_password(
         db.refresh(user)
         start_session(response, user)
     return {"message": "Senha do usuário redefinida com sucesso."}
+
+
+@router.post("/{user_id}/2fa/disable", response_model=UserOut)
+def admin_disable_2fa(
+    user_id: str,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> UserOut:
+    """Remove the 2FA of someone who lost the app, ending the sessions and pending 2FA steps of the account."""
+    if user_id == admin.id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Para desativar o próprio 2FA, use Minha conta, com a senha e um código válido.",
+        )
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuário não encontrado.")
+    # Checked and written in one statement so that two simultaneous requests cannot both succeed
+    disabled = db.execute(
+        update(User)
+        .where(User.id == user.id, User.totp_enabled.is_(True))
+        .values(totp_enabled=False, totp_secret=None, token_version=User.token_version + 1)
+        .execution_options(synchronize_session=False)
+    )
+    if disabled.rowcount != 1:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Este usuário não está com o 2FA ativo.",
+        )
+    db.commit()
+    db.refresh(user)
+    audit(
+        "2fa_disabled_by_admin",
+        request,
+        level=logging.WARNING,
+        admin=admin.id,
+        user=user.id,
+        label=mask_email(user.email),
+    )
+    return UserOut.model_validate(user)
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
