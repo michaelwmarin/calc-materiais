@@ -30,6 +30,7 @@ export interface UserAdminItem extends UserProfile {
 
 export interface PublicAuthConfig {
   allow_public_registration: boolean;
+  public_calculator_enabled: boolean;
 }
 
 export interface AuthResponse {
@@ -799,6 +800,33 @@ export interface ShoppingListResponse {
   structural_note?: string | null;
   roof_note?: string | null;
   whatsapp_text?: string | null;
+}
+
+export interface PublicMaterial {
+  material: string;
+  specification: string;
+  quantity: number;
+  unit: string;
+  quantity_text: string;
+  packaging_note: string | null;
+  formula: string | null;
+  rounding: string | null;
+}
+
+/** Resposta da calculadora rápida, de um só cômodo e sem nada salvo. */
+export interface PublicCalculation {
+  room: {
+    name: string;
+    surface_type: SurfaceType;
+    floor_area_m2: number;
+    wall_area_m2: number;
+    openings_area_m2: number;
+  };
+  item_count: number;
+  stages: { stage: ConstructionStage; label: string; items: PublicMaterial[] }[];
+  cement_note: string | null;
+  whatsapp_text: string | null;
+  disclaimer: string;
 }
 
 export type AuditStatus = "success" | "failure" | "blocked";

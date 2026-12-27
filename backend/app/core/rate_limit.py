@@ -35,6 +35,7 @@ PASSWORD_CONFIRM = Limit("password-confirm", 5, _QUARTER_HOUR)
 REGISTER_IP = Limit("register-ip", 10, _HOUR)
 FORGOT_IP = Limit("forgot-ip", 10, _HOUR)
 FORGOT_ACCOUNT = Limit("forgot-account", 3, _HOUR)
+PUBLIC_CALCULATOR = Limit("public-calculator", 60, 10 * 60)
 
 _KNOWN_NETWORK_SECONDS = 30 * 24 * _HOUR
 
@@ -59,6 +60,23 @@ def ensure_allowed(request: Request, *checks: tuple[Limit, str]) -> None:
                 detail="Muitas tentativas. Aguarde alguns minutos e tente novamente.",
                 headers={"Retry-After": str(limit.window_seconds)},
             )
+
+
+def consume(limit: Limit, subject: str, message: str) -> None:
+    """Count the request and reject it with 429 above the limit, telling how long is left.
+
+    For routes open to visitors: one step in Redis, so that simultaneous requests cannot slip through, and no
+    audit event, which would let anyone write to the database.
+    """
+    hits = record_hit(limit, subject)
+    if hits <= limit.max_hits:
+        return
+    if hits == limit.max_hits + 1:  # once per window
+        logger.warning("Limite %s atingido por %s.", limit.name, subject)
+    wait = get_session_store().seconds_left(limit.key(subject))
+    raise HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=message, headers={"Retry-After": str(wait)}
+    )
 
 
 def clear_hits(limit: Limit, subject: str) -> None:

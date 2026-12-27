@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type SetStateAction } from "react";
 import { Modal } from "@/components/Modal";
 import {
-  cleanExtras,
-  cleanReserves,
   DEFAULT_EXTRAS,
   DEFAULT_MASONRY,
   DEFAULT_PAINTING,
@@ -29,6 +27,7 @@ import {
 import { MasonryFields } from "@/components/room-form/MasonryFields";
 import { OpeningsFields } from "@/components/room-form/OpeningsFields";
 import { PaintingFields } from "@/components/room-form/PaintingFields";
+import { buildRoomPayload, openingsProblem, planInputOf } from "@/components/room-form/payload";
 import { PlasterFields } from "@/components/room-form/PlasterFields";
 import { TemplatePicker } from "@/components/room-form/TemplatePicker";
 import { TilingFields } from "@/components/room-form/TilingFields";
@@ -36,7 +35,6 @@ import { WaterproofingFields } from "@/components/room-form/WaterproofingFields"
 import { RoomPlan } from "@/components/RoomPlan";
 import { api, ApiError } from "@/lib/api";
 import { wetWallModules, withoutWetWalls } from "@/lib/drywall";
-import { positionProblem, type PlanInput } from "@/lib/floorPlan";
 import type {
   MasonryConfig,
   PaintingConfig,
@@ -148,31 +146,17 @@ export function RoomFormModal({ open, initialRoom, startAtOpenings = false, onCl
     if (typedName) changeGeometry({ name });
   }
 
-  const { surfaceType, widthM, lengthM, heightM, openingsM2 } = geometry;
   const { openings, openings_source: openingsSource } = extras;
-  const tilePattern = tiling.enabled && tiling.floor_enabled ? tiling.laying_pattern : null;
   /** Desenhada aqui mesmo: nada é enviado enquanto a pessoa digita. */
-  const plan = useMemo<PlanInput>(
-    () => ({
-      surfaceType,
-      widthM: Number(widthM),
-      lengthM: Number(lengthM),
-      heightM: Number(heightM),
-      openings,
-      openingsSource,
-      manualAreaM2: Number(openingsM2),
-      tilePattern,
-    }),
-    [surfaceType, widthM, lengthM, heightM, openings, openingsSource, openingsM2, tilePattern],
+  const plan = useMemo(
+    () => planInputOf(geometry, openings, openingsSource, tiling),
+    [geometry, openings, openingsSource, tiling],
   );
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    const { name } = geometry;
-    if (sending.current || !name.trim()) return;
-    const problem = openings
-      .map((o, index) => positionProblem(o, index, surfaceType, plan.widthM, plan.lengthM))
-      .find(Boolean);
+    if (sending.current || !geometry.name.trim()) return;
+    const problem = openingsProblem(plan);
     if (problem) {
       setError(problem);
       return;
@@ -181,19 +165,7 @@ export function RoomFormModal({ open, initialRoom, startAtOpenings = false, onCl
     setSubmitting(true);
     setError(null);
     try {
-      await onSubmit({
-        name: name.trim(),
-        surface_type: surfaceType,
-        width_m: surfaceType === "MURO" ? Number(widthM) || 0.14 : Number(widthM) || 0,
-        length_m: Math.max(0.1, Number(lengthM) || 1),
-        ceiling_height_m: Math.max(0.1, Number(heightM) || 2.7),
-        openings_area_m2: Math.max(0, Number(openingsM2) || 0),
-        masonry_config: masonry,
-        plaster_config: plaster,
-        tiling_config: cleanReserves(tiling),
-        painting_config: painting,
-        extras_config: cleanExtras(extras, surfaceType),
-      });
+      await onSubmit(buildRoomPayload(geometry, { masonry, plaster, tiling, painting, extras }));
       onClose();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Erro ao salvar cômodo. Tente de novo.");
@@ -227,7 +199,7 @@ export function RoomFormModal({ open, initialRoom, startAtOpenings = false, onCl
         />
         <OpeningsFields
           extras={extras}
-          manualArea={openingsM2}
+          manualArea={geometry.openingsM2}
           walls={plan}
           sectionRef={openingsSection}
           onChange={changeExtras}

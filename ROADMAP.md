@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11 e 13 a 17 estão concluídos e em produção**. O item 12 tem o forro em produção e as paredes de drywall concluídas localmente (Lote 19). Com isso, o escopo principal da Fase 3 e a Fase 4 estão fechados; o item 18 está planejado, sem data definida. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão concluídos e em produção**, o que fecha as Fases 1 a 4. O item 18, da Fase 5, está concluído localmente, no Lote 20, aguardando deploy. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 9. ✅ **Rodapés, soleiras e peitoris.** *Concluído, em produção (`b026cc0`).* Lista opcional de portas e janelas no cômodo, que pode substituir a área de vãos informada à mão. Rodapé pelo perímetro sem as portas, com perda, comprado por metro ou em barras calculadas pelo total da obra. Soleiras por porta e peitoris por janela, em peças ou metros.
 10. ✅ **Contrapiso e regularização.** *Concluído, em produção (`cfe8cd0`).* A camada de contrapiso de "Revestimento de Base" ganhou espessura média de regularização e perda própria, opcionais. Cimento e areia continuam somados aos do reboco na lista; a memória de cálculo mostra a parcela do contrapiso à parte e a água estimada, que não é item de compra. Sem os campos novos, os números são os mesmos de antes.
 11. ✅ **Impermeabilização de áreas molhadas.** *Concluído, em produção (`45062ef`).* Um sistema por cômodo: argamassa polimérica, manta asfáltica com primer ou membrana acrílica, com consumos e embalagens editáveis. Calcula o piso, a subida nas paredes sem as portas e uma área extra, além da proteção mecânica opcional. Usa a coluna `rooms.extras_config`, sem migração, e a etapa fica entre Revestimento de Base e Pisos e Azulejos. A tela de reforço, opcional, veio no Lote 18. **Rollback:** uma versão anterior não abre o modo loja das obras com itens desta etapa no orçado; o que fazer antes está no `README.md`.
-12. 🟡 **Forro e drywall.** *Forro concluído, em produção (`9df4ee1`), sem migração. Paredes de drywall e acessórios do forro concluídos localmente, no Lote 19, aguardando deploy.*
+12. ✅ **Forro e drywall.** *Concluído, em produção, sem migração: forro (`9df4ee1`) e, no Lote 19, paredes de drywall e acessórios do forro (`8f6af53`).*
     - **Feito (forro):** estrutura F530 pela área do teto e pelo perímetro. Chapas ST, RU ou RF em dois tamanhos, tabica ou cantoneira, canaleta F530, tirante com regulador, parafuso GN25 e, opcionais, fita e massa para juntas. Consumos, perda, barras e embalagens são editáveis, e tudo é arredondado no total da obra. Usa `rooms.extras_config`, e a etapa "Forro e Drywall" fica entre Pisos e Azulejos e Rodapés.
     - **Feito (Lote 19):** paredes de drywall, com guias e montantes, e os acessórios do forro: união F530, bucha ou pino de fixação na laje, parafuso metal-metal e lã termoacústica. Detalhes na Fase 4, em "No Lote 19".
     - **Evolução futura:** fixação das guias e do perfil de contorno, banda acústica, cantoneiras e reforços para portas e cargas.
@@ -132,7 +132,7 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 - **Tudo ou nada:** se algo falhar, a obra continua como estava e nenhuma revisão é criada.
 - **Rollback para `208bca7`:** não há perda de dados. As obras restauradas e as revisões automáticas abrem normalmente; só o botão "Restaurar" deixa de existir.
 
-**No Lote 19** (sem migração: tudo fica em `rooms.extras_config`, e o banco continua em `0008_project_revisions`):
+**No Lote 19** (em produção, `8f6af53`; sem migração: tudo fica em `rooms.extras_config`, e o banco continua em `0008_project_revisions`):
 
 - **Paredes de drywall:** módulo "Parede de Drywall" do cômodo, desligado por padrão. Mede todas as paredes do ambiente, a divisória inteira (tipo Muro) ou só um trecho informado. Calcula chapas nas duas faces, guias, montantes, parafusos, fita, massa e, opcional, lã termoacústica.
 - **Padrões, todos editáveis:** montante a cada 60 cm, 1 chapa ST de 1,20 × 2,40 m por face, perfil de 48 mm, barras de 3 m e perda de 10%. Aceita espaçamento de 20 a 60 cm, 2 chapas por face e chapas RU ou RF.
@@ -144,18 +144,27 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 - **Referências:** tabelas de consumo Knauf W111 e W112 e cadernos SINAPI de paredes e forros em drywall. São estimativas comerciais, sem caráter de projeto executivo, estrutural ou acústico.
 - **Rollback para `d8c1144`:** as obras abrem, mas a parede e os acessórios são ignorados, e **se perdem se o cômodo for editado e salvo na versão antiga**. Detalhes no `README.md`.
 
-**Fechamento da Fase 4:** com a restauração, não resta evolução planejada para o item 17. O backlog da Fase 3 (acima) e o item 18 (Fase 5) continuam pendentes.
+**Fechamento da Fase 4:** com a restauração, não resta evolução planejada para o item 17. O backlog da Fase 3 (acima) continua pendente.
 
 ## Fase 5 — Modo aberto
 
-18. **Calculadora rápida sem login.** Um cômodo sem cadastro, para visitantes testarem antes de instalar o sistema.
+18. **Calculadora rápida sem login.** Um cômodo sem cadastro, para visitantes testarem antes de instalar o sistema. *(concluído localmente, no Lote 20, aguardando deploy)*
+
+**No Lote 20** (sem migração: nada é gravado, e o banco continua em `0008_project_revisions`):
+
+- **Onde fica:** na página `/calcular`, fora da área logada. Quando ligada, a tela de login mostra o link "Testar calculadora rápida (1 cômodo)".
+- **Desligada por padrão:** `PUBLIC_CALCULATOR_ENABLED=false`. Desligada, a página mostra um aviso com o link para o login, e a API responde `404`. Para ligar, o Compose precisa repassar a variável ao backend; o passo está no `README.md`.
+- **O que calcula:** os mesmos módulos de um cômodo de obra, com as mesmas fórmulas: alvenaria, revestimento, pisos, pintura, rodapés, impermeabilização com tela de reforço, forro e parede de drywall. Concreto, telhado, perda global, PDF, CSV e comparativo ficam para quem tem conta.
+- **Nada é salvo:** a rota não consulta nem grava no PostgreSQL, nem na auditoria. Só o contador do limite vai para o Redis.
+- **Limite:** 60 cálculos a cada 10 minutos por IPv4 ou por `/64` do IPv6. Acima disso, `429` com o tempo de espera; sem o Redis, `503`. Corpo de até 64 KB. Um limite próprio no proxy é recomendado antes de ligar em um endereço público.
+- **Rollback:** desligar a flag ou voltar para `8f6af53`. Nos dois casos só a calculadora deixa de existir; as obras não são afetadas.
 
 ## Diretrizes técnicas
 
 - **Saída padronizada primeiro.** Definir nas Fases 1 e 2, antes dos módulos da Fase 3, uma estrutura única para cada item calculado: etapa, quantidade líquida, perda, embalagem otimizada e memória de cálculo. PDF, CSV, WhatsApp, checklist e comparativo usam a mesma estrutura.
 - **Fase 3 em duas partes.** Os módulos da 3A usam `rooms`. Os da 3B têm elementos próprios, para não encher a tabela de cômodos de campos opcionais.
 - **Logo do PDF (item 8).** Se as imagens ficarem em volume ou disco, esse volume deve entrar no backup. Alternativa a avaliar: salvar no PostgreSQL uma imagem redimensionada, com limite de tamanho.
-- **Calculadora sem login (item 18).** Priorizar o cálculo no frontend ou um endpoint *stateless*, sem escrita no banco, com limite de requisições por `/64` no IPv6.
+- **Calculadora sem login (item 18).** Endpoint *stateless*, sem acesso ao banco, com limite de requisições por `/64` no IPv6. Um módulo novo de cômodo passa a valer nela sem mudança.
 - **Testes.** Cada módulo novo entra com testes no `pytest`, validando casos de referência conferidos manualmente, e precisa passar pelo `./scripts/check.sh`.
 
 ## Fora de escopo (no momento)

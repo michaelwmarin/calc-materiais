@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.audit import audit
+from app.core.body import content_type_of, read_limited_body
 from app.core.database import get_db
 from app.models.branding import UserBranding
 from app.models.user import User
@@ -42,21 +43,11 @@ def _get_for_update(db: Session, user: User) -> UserBranding:
 
 async def _read_logo(request: Request, _: User = Depends(get_current_user)) -> bytes:
     """Raw image of the request body, never holding more than the limit in memory."""
-    content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
-    if content_type not in ("image/png", "image/jpeg"):
+    if content_type_of(request) not in ("image/png", "image/jpeg"):
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="Envie a logo em PNG ou JPEG."
         )
-    too_large = HTTPException(status_code=413, detail="A logo deve ter no máximo 1 MB.")
-    declared = request.headers.get("content-length", "")
-    if declared.isdecimal() and int(declared) > LOGO_MAX_BYTES:
-        raise too_large
-    data = bytearray()
-    async for chunk in request.stream():
-        if len(data) + len(chunk) > LOGO_MAX_BYTES:
-            raise too_large
-        data += chunk
-    return bytes(data)
+    return await read_limited_body(request, LOGO_MAX_BYTES, "A logo deve ter no máximo 1 MB.")
 
 
 @router.get("", response_model=BrandingOut)

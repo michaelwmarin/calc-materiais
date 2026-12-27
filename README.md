@@ -232,6 +232,7 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 
 - **Contas de usuário:** cada conta vê apenas as próprias obras.
 - **Cadastro público opcional:** desligado por padrão. Quando ligado, a tela de login mostra o link "Criar conta".
+- **Calculadora rápida opcional:** um cômodo, sem conta e sem salvar nada, em `/calcular`. Desligada por padrão. Quando ligada, a tela de login mostra o link.
 - **Recuperação de senha:** link por e-mail, quando o SMTP está configurado.
 - **2FA opcional:** por aplicativo autenticador (TOTP), ativado por cada usuário.
 - **Painel do administrador:** gestão de usuários, configuração de SMTP e log de auditoria.
@@ -299,6 +300,7 @@ O `setup.sh` já deixa o `.env` pronto. Para configurar manualmente, copie o [.e
 | `PUBLIC_APP_URL` | `https://localhost` | Endereço público usado nos links de redefinição de senha, sem o prefixo |
 | `HTTP_PORT` e `HTTPS_PORT` | `80` e `443` | Portas publicadas pelo Nginx |
 | `ALLOW_PUBLIC_REGISTRATION` | `false` | Libera o cadastro em `/cadastro` |
+| `PUBLIC_CALCULATOR_ENABLED` | `false` | Libera a [calculadora sem login](#calculadora-rápida-sem-login) em `/calcular` |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `480` | Duração da sessão, em minutos |
 | `CORS_ORIGINS` | `https://localhost` | Outros sites autorizados a chamar a API. Não aceita `*` |
 | `ENABLE_API_DOCS` | `false` | Abre a documentação interativa da API |
@@ -432,6 +434,25 @@ As contas criadas assim são sempre comuns e entram no sistema logo após o cada
 
 > O cadastro não confirma se o e-mail pertence a quem o informou. Considere isso antes de ativá-lo em uma instância aberta à internet.
 
+### Calculadora rápida sem login
+
+Em `/calcular`, um visitante calcula os materiais de **um cômodo** sem criar conta: lista por etapa, memória resumida e texto para WhatsApp. Nada é salvo, e o PostgreSQL não é consultado. Vem desligada: a página mostra um aviso, a rota da API responde `404`, e o link não aparece no login.
+
+Para ligar, os arquivos do Compose ainda precisam repassar a variável ao backend. Crie ou complete o `docker-compose.override.yml` no servidor:
+
+```yaml
+services:
+  backend:
+    environment:
+      PUBLIC_CALCULATOR_ENABLED: ${PUBLIC_CALCULATOR_ENABLED:-false}
+```
+
+Depois, adicione `PUBLIC_CALCULATOR_ENABLED=true` ao `.env` e execute `docker compose up -d backend`. Se o `.env` definir `COMPOSE_FILE`, inclua o arquivo nessa lista. Na instalação sem Docker, basta a linha em `backend/.env` e reiniciar o backend.
+
+- **Limite:** 60 cálculos a cada 10 minutos por rede (IPv4 ou `/64` do IPv6), contados no Redis. Acima disso, a resposta é `429`, com o tempo de espera em `Retry-After`. Sem o Redis, a rota responde `503`.
+- **Entrada:** só `application/json`, até 64 KB, com os mesmos limites de um cômodo salvo.
+- **Para desligar:** volte a variável para `false` e execute `docker compose up -d backend`. As obras não são afetadas.
+
 ### Recuperação de senha
 
 O link "Esqueci minha senha" envia por e-mail um endereço de uso único, válido por 60 minutos. Configure o SMTP no painel ou pelas variáveis `SMTP_*` do [.env.example](.env.example). A conexão usa STARTTLS, normalmente na porta 587.
@@ -532,12 +553,13 @@ A restauração **substitui os dados atuais do banco** e não pede confirmação
 | Cadastro, por IP | 10 pedidos em 1 hora |
 | Recuperação de senha, por IP | 10 pedidos em 1 hora |
 | Recuperação de senha, por conta | 3 e-mails em 1 hora |
+| Calculadora sem login, por IP | 60 cálculos em 10 minutos |
 
 Endereços IPv6 são agrupados por `/64`, a faixa que um único cliente costuma controlar. Insistir durante o bloqueio não o prolonga.
 
 O limite de login por conta é zerado quando a senha é redefinida pelo link ou pelo painel e não se aplica às redes em que a conta entrou nos últimos 30 dias, já com o código 2FA, se estiver ativo. Assim, errar a senha de alguém de propósito não impede essa pessoa de entrar de onde costuma acessar.
 
-Se o Redis estiver fora do ar, login, cadastro, 2FA, troca de senha e pedido de recuperação respondem `503`, porque os limites não poderiam ser contados. Quem já entrou continua usando o sistema.
+Se o Redis estiver fora do ar, login, cadastro, 2FA, troca de senha, pedido de recuperação e a calculadora sem login respondem `503`, porque os limites não poderiam ser contados. Quem já entrou continua usando o sistema.
 
 Nunca versione `.env`, chaves privadas, certificados ou backups. Se encontrar uma vulnerabilidade, não abra uma issue pública: avise o mantenedor em particular.
 
@@ -554,7 +576,7 @@ Antes de enviar mudanças, execute todas as verificações: testes e lint (`ruff
 
 O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
 
-O backend tem 878 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
+O backend tem 934 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend

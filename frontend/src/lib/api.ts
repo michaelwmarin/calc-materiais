@@ -15,6 +15,7 @@ import type {
   ProjectSummary,
   ProjectTemplate,
   PublicAuthConfig,
+  PublicCalculation,
   PurchaseEntryPayload,
   PurchaseSummary,
   Revision,
@@ -34,9 +35,12 @@ import type {
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** Segundos do cabeçalho `Retry-After`, quando o servidor diz quanto esperar. */
+  retryAfter: number | null;
+  constructor(message: string, status: number, retryAfter: number | null = null) {
     super(message);
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -77,7 +81,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       typeof data === "object" && data !== null && "detail" in data
         ? (data as { detail: unknown }).detail
         : `Erro na requisição (${res.status})`;
-    throw new ApiError(Array.isArray(detail) ? describeInvalidFields(detail) : String(detail), res.status);
+    throw new ApiError(
+      Array.isArray(detail) ? describeInvalidFields(detail) : String(detail),
+      res.status,
+      Number(res.headers.get("Retry-After")) || null,
+    );
   }
 
   return data as T;
@@ -91,6 +99,12 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
   authConfig: () => request<PublicAuthConfig>("/api/auth/config"),
+  /** Calculadora rápida: sem sessão, e nada é salvo. */
+  calculatePublicRoom: (payload: RoomPayload) =>
+    request<PublicCalculation>("/api/public/calculate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   register: (payload: { full_name: string; email: string; password: string }) =>
     request<AuthResponse>("/api/auth/register", {
       method: "POST",

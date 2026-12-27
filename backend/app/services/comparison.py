@@ -33,7 +33,7 @@ def calculate_room_list(payload: RoomCreate, loss_override_pct: float | None = N
 
 
 def compare_rooms(a: RoomCreate, b: RoomCreate, loss_override_pct: float | None = None) -> ComparisonResponse:
-    lists = [_of_the_room(material_list(calculate_room_list(room, loss_override_pct))) for room in (a, b)]
+    lists = [of_the_place(material_list(calculate_room_list(room, loss_override_pct)), "cenário") for room in (a, b)]
     return compare_lists(*lists, other_products=_products_that_differ(a, b))
 
 
@@ -185,17 +185,17 @@ def _summary(materials: MaterialList) -> ScenarioSummary:
     )
 
 
-def _of_the_room(materials: MaterialList) -> MaterialList:
-    """The texts of the list speak of the whole project; in a scenario there is a single room."""
-    materials.cement_note = _scenario_text(materials.cement_note)
+def of_the_place(materials: MaterialList, place: str) -> MaterialList:
+    """The texts of the list speak of the whole project; here there is a single room, called `place` (masculine)."""
+    materials.cement_note = _text_of(materials.cement_note, place)
     for item in materials.items:
-        item.rounding = _scenario_text(item.rounding)
+        item.rounding = _text_of(item.rounding, place)
     return materials
 
 
-def _scenario_text(text: str | None) -> str | None:
+def _text_of(text: str | None, place: str) -> str | None:
     return text and (
-        text.replace("Cimento da obra inteira", "Cimento do cenário")
-        .replace("no total da obra", "no total do cenário")
-        .replace("Total da obra", "Total do cenário")
+        text.replace("Cimento da obra inteira", f"Cimento do {place}")
+        .replace("no total da obra", f"no total do {place}")
+        .replace("Total da obra", f"Total do {place}")
     )

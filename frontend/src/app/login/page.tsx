@@ -16,16 +16,19 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [allowRegistration, setAllowRegistration] = useState(false);
+  const [calculatorEnabled, setCalculatorEnabled] = useState(false);
 
   useEffect(() => {
     let active = true;
     api
       .authConfig()
       .then((config) => {
-        if (active) setAllowRegistration(config.allow_public_registration);
+        if (!active) return;
+        setAllowRegistration(config.allow_public_registration);
+        setCalculatorEnabled(config.public_calculator_enabled === true);
       })
       .catch(() => {
-        // Keep the sign-up link hidden when the config is unavailable
+        // Keep the optional links hidden when the config is unavailable
       });
     return () => {
       active = false;
@@ -175,6 +178,14 @@ export default function LoginPage() {
                 <Key size={18} weight="bold" />
                 {submitting ? "Entrando..." : "Entrar"}
               </button>
+
+              {calculatorEnabled && (
+                <p className="text-center text-sm">
+                  <Link href="/calcular" className="font-medium text-[#0F766E] hover:text-[#115E59]">
+                    Testar calculadora rápida (1 cômodo)
+                  </Link>
+                </p>
+              )}
 
               {allowRegistration && (
                 <p className="text-center text-sm text-[#475569]">

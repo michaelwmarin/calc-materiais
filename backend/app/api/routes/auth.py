@@ -118,7 +118,11 @@ def require_public_registration() -> None:
 
 @router.get("/config", response_model=PublicAuthConfig)
 def public_auth_config() -> PublicAuthConfig:
-    return PublicAuthConfig(allow_public_registration=get_settings().allow_public_registration)
+    cfg = get_settings()
+    return PublicAuthConfig(
+        allow_public_registration=cfg.allow_public_registration,
+        public_calculator_enabled=cfg.public_calculator_enabled,
+    )
 
 
 @router.post(

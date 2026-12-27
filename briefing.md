@@ -21,7 +21,7 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **878 testes**, em SQLite na memória |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **934 testes**, em SQLite na memória |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
 
@@ -196,7 +196,8 @@ Atrás do Hub, os endereços externos recebem também o prefixo `/materiais`.
 | Método e Rota | Proteção | Função |
 | --- | --- | --- |
 | `GET /health` · `GET /api/health` | Pública | Estado do backend, do banco e do Redis |
-| `GET /api/auth/config` | Pública | Somente o booleano `allow_public_registration` |
+| `GET /api/auth/config` | Pública | Somente os booleanos `allow_public_registration` e `public_calculator_enabled` |
+| `POST /api/public/calculate` | Pública + flag | Calculadora rápida: um cômodo, com os limites de `RoomCreate`, sem sessão e sem banco. `404` desativada, `413` acima de 64 KB, `415` fora de `application/json`, `422` dados inválidos ou campo desconhecido, `429` com `Retry-After`, `503` sem o Redis |
 | `POST /api/auth/register` | Pública + flag | Cria conta comum e inicia a sessão. `403` desativado, `409` e-mail já usado, `422` dados inválidos |
 | `POST /api/auth/login` · `POST /api/auth/verify-2fa` | Pública | Autenticação. Com 2FA ativo, o login devolve `requires_2fa` e `temp_token` (5 min) em vez da sessão |
 | `POST /api/auth/forgot-password` · `POST /api/auth/reset-password` | Pública | Pedido de link (resposta genérica) e troca de senha com token de uso único, válido por 60 min |
@@ -285,13 +286,18 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Autenticação**: senhas com bcrypt, sessão em cookie `HttpOnly`, `Secure` e `SameSite=Lax`, e logout que invalida o token no Redis. Trocar ou redefinir a senha incrementa `token_version` e invalida os tokens anteriores.
 * **Limites de tentativas** (`rate_limit.py`, tabela no `README.md`): contados no Redis, com IPv6 agrupado por `/64`. O limite de login por conta não vale para redes em que ela concluiu um login nos últimos 30 dias (`remember_network()`, chamado só depois do 2FA). Sem o Redis, as rotas que dependem dos limites respondem `503`; as sessões abertas continuam.
 * **Cadastro público (`/cadastro`)**: controlado por `ALLOW_PUBLIC_REGISTRATION`, desligado por padrão e lido ao iniciar o backend. Ignora qualquer `role` enviado e usa as mesmas regras do painel (`accounts.py` e `fields.py`). O e-mail não é confirmado.
+* **Calculadora rápida (`/calcular`)** (`api/routes/public.py`, `services/public.py`): controlada por `PUBLIC_CALCULATOR_ENABLED`, desligada por padrão. Responde `404` desligada, como a documentação da API, e não `403`, como o cadastro. `calculate_public_room()` reaproveita `calculate_room_list()` e devolve só o que a tela usa, sem `item_key`. As dependências correm nesta ordem: flag, limite, leitura do corpo.
+* **Sem banco na calculadora**: a rota não usa `get_db` nem `audit()`; `consume()` (`rate_limit.py`) conta e recusa num só passo no Redis e só escreve no log, uma vez por janela. A exceção é a requisição de outra origem, barrada antes da rota pelo middleware, que registra `cross_site_blocked` como em qualquer escrita.
+* **Ligar a calculadora**: os arquivos do Compose listam as variáveis uma a uma e ainda não repassam `PUBLIC_CALCULATOR_ENABLED`; só o `.env` não basta. O procedimento está no `README.md`.
+* **Formulário do cômodo**: `room-form/payload.ts` monta o envio e valida os vãos, para o `RoomFormModal` e para a calculadora. O `AuthProvider` não consulta a sessão em `/calcular`, o que daria um `401` no console.
+* **Rollback do Lote 20**: desligar a flag ou voltar para `8f6af53`, que ignora a variável. Sem migração e sem dado salvo, só a página e a rota deixam de existir. Testado com o código de `8f6af53` sobre uma cópia do banco: resultados idênticos.
 * **Recuperação de senha**: link de uso único enviado por SMTP, montado com `PUBLIC_APP_URL` e `BASE_PATH`. O SMTP do painel tem prioridade sobre o `.env`.
 * **2FA**: TOTP opcional, ativado pelo usuário em Minha conta com QR Code.
 * **Painel do administrador (`/configuracoes`)**: abas Usuários, SMTP / E-mail e Auditoria. O item de menu só aparece para administradores, a página não chama a API para os demais e o backend valida todas as rotas. O administrador não desativa, rebaixa nem exclui a própria conta.
 * **Auditoria** (`audit.py` e `audit_store.py`): `audit()` escreve no log e põe o evento numa fila em memória; uma thread grava na tabela com sessão própria, então uma falha do banco não afeta a requisição. Eventos provocáveis de fora têm teto de 20 por hora por origem (IPv4, `/64` ou conta) e 1.000 por dia no total; o excesso vira resumos em 1, 10, 100 etc. eventos descartados. A contagem usa o Redis, com memória como alternativa. A limpeza roda ao iniciar e a cada 6 horas. Um evento novo precisa de regra em `EVENT_RULES`, se for frequente, e de rótulo em `AuditLogPanel.tsx`.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **878 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **934 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis
@@ -326,12 +332,13 @@ docker compose exec nginx nginx -t
 
 ## 8. Roadmap / Pendências
 
-- **Em produção:** `d8c1144` (Lote 21, restauração de revisão), banco em `0008_project_revisions` e 13 tabelas no backup. A prévia é esquemática, sem escala, não entra no PDF e não substitui o projeto arquitetônico. O `RoomFormModal.tsx` mantém a janela e os dados quando o salvamento falha, e os modelos prontos trazem a lista de vãos.
+- **Em produção:** `8f6af53` (Lote 19, drywall), banco em `0008_project_revisions` e 13 tabelas no backup. A prévia é esquemática, sem escala, não entra no PDF e não substitui o projeto arquitetônico. O `RoomFormModal.tsx` mantém a janela e os dados quando o salvamento falha, e os modelos prontos trazem a lista de vãos.
 - **Lote 18** em produção: perda global sem efeito em soleiras e peitoris por peça, `consumo:` no WhatsApp, tela de reforço, inchamento da areia e identificação da peça de concreto. Sem migração. O retorno é para `f54f37c`.
-- **Higiene do Docker feita em 2026-12-26:** cache de build, imagens de retorno antigas e scripts de rollback antigos removidos. As imagens de retorno são `:pre-lote16` (`7f233ff`), `:pre-lote17` (`600b9c5`), `:pre-lote18` (`f54f37c`) e `:pre-lote21` (`208bca7`), com um script para cada.
-- **Lote 19** concluído localmente, aguardando deploy nesta VM: paredes de drywall, acessórios do forro e atalhos no comparativo. Sem migração, sem etapa nova e com 878 testes. O retorno é para `d8c1144`.
+- **Higiene do Docker feita em 2026-12-26:** cache de build, imagens de retorno antigas e scripts de rollback antigos removidos. As imagens de retorno são `:pre-lote16` (`7f233ff`), `:pre-lote17` (`600b9c5`), `:pre-lote18` (`f54f37c`), `:pre-lote21` (`208bca7`) e `:pre-lote19` (`d8c1144`), com um script para cada.
+- **Lote 20** concluído localmente, aguardando deploy nesta VM: calculadora rápida sem login. Sem migração, desligada por padrão e com 934 testes. O retorno é para `8f6af53` ou, sem trocar de versão, desligar a flag.
+- **Lote 19** em produção: paredes de drywall, acessórios do forro e atalhos no comparativo. Sem migração e sem etapa nova. O retorno é para `d8c1144`.
 - **Lote 21** em produção: restauração de uma revisão, com cópia de segurança automática da obra atual. Sem migração. O retorno é para `208bca7`, sem perda de dados.
-- **Fase 4, na ordem:** Lote 15 (prévia 2D em SVG, na tela; em produção), Lote 16 (comparativo de cenários, sem salvar; em produção) e Lote 17 (histórico de revisões, com a migração `0008`; em produção). Com ele, a fase está fechada. Restam o item 18 (Fase 5) e o backlog da Fase 3. Detalhes no `ROADMAP.md`.
+- **Fase 4, na ordem:** Lote 15 (prévia 2D em SVG, na tela; em produção), Lote 16 (comparativo de cenários, sem salvar; em produção) e Lote 17 (histórico de revisões, com a migração `0008`; em produção). Com ele, a fase está fechada. Resta o backlog da Fase 3. Detalhes no `ROADMAP.md`.
 - **`BASE_PATH` no backend:** no Lote 14, o `BasePathMiddleware`, em `main.py`, substitui o `root_path` do `FastAPI(...)`, que emitia aviso de depreciação. Não trocar pelo `--root-path` do Uvicorn: ele acrescenta o prefixo ao caminho, e `/materiais/api/...` passa a responder 404 quando o proxy o mantém. O `test_base_path.py` cobre os dois casos.
 - Permitir que o administrador remova o 2FA de um usuário pelo painel; hoje é preciso alterar o banco (ver `README.md`).
 - Criar scripts de backup e restauração, com retenção e verificação de integridade.

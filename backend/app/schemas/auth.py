@@ -12,6 +12,7 @@ class LoginRequest(BaseModel):
 
 class PublicAuthConfig(BaseModel):
     allow_public_registration: bool
+    public_calculator_enabled: bool
 
 
 class RegisterRequest(BaseModel):

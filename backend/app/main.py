@@ -16,6 +16,7 @@ from app.api.routes import (
     elements,
     health,
     projects,
+    public,
     purchases,
     revisions,
     rooms,
@@ -100,6 +101,7 @@ def create_app() -> FastAPI:
     app.include_router(purchases.router)
     app.include_router(comparisons.router)
     app.include_router(revisions.router)
+    app.include_router(public.router)
     return app
 
 

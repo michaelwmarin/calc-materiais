@@ -5,6 +5,7 @@ counters raise StoreUnavailableError: without them, passwords and codes could be
 """
 
 import logging
+import math
 import threading
 import time
 
@@ -111,6 +112,16 @@ class SessionStore:
                 raise self._unavailable(exc) from exc
         count, expires_at = self._memory_counters.get(key, (0, 0.0))
         return count if expires_at > time.time() else 0
+
+    def seconds_left(self, key: str) -> int:
+        """Until the counter expires; at least one, for a Retry-After."""
+        if self._client is not None:
+            try:
+                return max(1, int(self._client.ttl(key)))
+            except redis.RedisError as exc:
+                raise self._unavailable(exc) from exc
+        _, expires_at = self._memory_counters.get(key, (0, 0.0))
+        return max(1, math.ceil(expires_at - time.time()))
 
     def mark(self, key: str, ttl_seconds: int) -> None:
         """Set a counter to one and renew its expiration."""

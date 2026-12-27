@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { FileCsv, FilePdf, Info, SlidersHorizontal, WarningCircle } from "@phosphor-icons/react";
 import { CopyWhatsAppButton } from "@/components/CopyWhatsAppButton";
+import { ManualCopy } from "@/components/ManualCopy";
 import { ShoppingListCard, ShoppingListRow } from "@/components/ShoppingListRow";
 import { StageFilter } from "@/components/StageFilter";
 import { api, ApiError } from "@/lib/api";
@@ -146,28 +147,7 @@ export function ShoppingListPanel({
       {stages.length > 1 && <StageFilter stages={stages} value={activeStage} onChange={setStage} />}
 
       {showManualCopy && whatsappText && (
-        <div className="rounded-md border border-[#CBD5E1] bg-white p-4 space-y-2">
-          <div className="flex items-center justify-between gap-4 text-sm text-[#334155]">
-            <label htmlFor="whatsapp-text">
-              O navegador bloqueou a cópia. Selecione o texto e copie manualmente:
-            </label>
-            <button
-              type="button"
-              onClick={() => setShowManualCopy(false)}
-              className="text-xs font-semibold text-[#64748B] hover:text-[#0F172A] cursor-pointer"
-            >
-              Fechar
-            </button>
-          </div>
-          <textarea
-            id="whatsapp-text"
-            readOnly
-            rows={8}
-            value={whatsappText}
-            onFocus={(e) => e.target.select()}
-            className="w-full rounded-md border border-[#CBD5E1] p-3 text-base sm:text-sm text-[#0F172A]"
-          />
-        </div>
+        <ManualCopy text={whatsappText} onClose={() => setShowManualCopy(false)} />
       )}
 
       {error && (

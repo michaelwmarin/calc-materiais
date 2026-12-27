@@ -43,11 +43,11 @@ def test_flag_reads_environment_and_defaults_to_false(monkeypatch: pytest.Monkey
 def test_public_config_when_open(client: TestClient, registration_open: None) -> None:
     res = client.get("/api/auth/config")
     assert res.status_code == 200
-    assert res.json() == {"allow_public_registration": True}
+    assert res.json() == {"allow_public_registration": True, "public_calculator_enabled": False}
 
 
 def test_public_config_when_closed(client: TestClient, registration_closed: None) -> None:
-    assert client.get("/api/auth/config").json() == {"allow_public_registration": False}
+    assert client.get("/api/auth/config").json()["allow_public_registration"] is False
 
 
 def test_register_creates_regular_user_and_signs_in(

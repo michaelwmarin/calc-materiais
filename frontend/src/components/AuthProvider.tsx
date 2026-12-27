@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { usePathname } from "next/navigation";
 import { api } from "@/lib/api";
 import { withBasePath } from "@/lib/basePath";
 import type { UserProfile } from "@/types/domain";
@@ -21,6 +22,9 @@ interface AuthContextValue {
   setUser: (user: UserProfile | null) => void;
   logout: () => Promise<void>;
 }
+
+/** Página aberta a visitantes, que não usa a conta: consultar a sessão só daria um 401. */
+const PUBLIC_PAGE = "/calcular";
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -42,9 +46,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const isPublicPage = usePathname() === PUBLIC_PAGE;
   useEffect(() => {
-    void refreshUser();
-  }, [refreshUser]);
+    if (!isPublicPage) void refreshUser();
+  }, [isPublicPage, refreshUser]);
 
   const logout = useCallback(async () => {
     setLoggingOut(true);
