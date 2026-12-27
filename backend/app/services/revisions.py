@@ -187,6 +187,8 @@ _VALUES = {
     "90": "90 mm",
     "120x180": "1,20 × 1,80 m",
     "120x240": "1,20 × 2,40 m",
+    "ABRIR": "de abrir",
+    "ABRIR_DUPLA": "de abrir com 2 folhas",
     "AREA": "Área inclinada",
     "ARGAMASSA_POLIMERICA": "Argamassa polimérica",
     "BARRA": "Barra",
@@ -196,9 +198,14 @@ _VALUES = {
     "CERAMICO_14x19x19": "Cerâmico 14x19x19",
     "CERAMICO_9x19x19": "Cerâmico 9x19x19",
     "CONCRETO_14x19x39": "Concreto 14x19x39",
+    "CORRER": "de correr",
     "CUSTOM": "Consumos próprios",
+    "DENTRO": "para dentro",
     "DIAGONAL": "Diagonal",
     "FIBROCIMENTO": "Fibrocimento",
+    "FIM": "lado direito ou de baixo",
+    "FORA": "para fora",
+    "INICIO": "lado esquerdo ou de cima",
     "LAJE": "Laje",
     "M2": "m²",
     "MANTA_ASFALTICA": "Manta asfáltica",
@@ -505,4 +512,7 @@ def _describe_opening(opening: dict[str, Any]) -> str:
         text += f", parede {WALL_LABELS.get(opening['wall'], opening['wall'])}"
         if opening["offset_m"] is not None:
             text += f" a {_measure(opening['offset_m'])}"
+    for field in ("door_type", "door_side", "door_swing"):
+        if value := opening.get(field):  # missing in the older revisions
+            text += f", {_VALUES.get(value, value)}"
     return text

@@ -132,6 +132,10 @@ export interface PaintingConfig {
 export type OpeningKind = "porta" | "janela";
 /** Como na planta: as duas primeiras seguem a largura, as duas seguintes o comprimento; FRONTAL, no muro. */
 export type OpeningWall = "SUPERIOR" | "INFERIOR" | "ESQUERDA" | "DIREITA" | "FRONTAL";
+export type DoorType = "ABRIR" | "ABRIR_DUPLA" | "CORRER";
+/** Ponta da parede: INICIO é a esquerda ou a de cima; FIM, a direita ou a de baixo. */
+export type DoorSide = "INICIO" | "FIM";
+export type DoorSwing = "DENTRO" | "FORA";
 export type BaseboardUnit = "BARRA" | "METRO";
 export type PieceUnit = "UN" | "METRO";
 
@@ -145,6 +149,11 @@ export interface Opening {
   wall?: OpeningWall | null;
   /** Do canto esquerdo ou superior da parede até o vão, com quantidade 1. */
   offset_m?: number | null;
+  /** Só em portas e só para a prévia 2D. Sem valor, vale o desenho automático de `doorStyle()`. */
+  door_type?: DoorType | null;
+  /** Lado das dobradiças ou, na porta de correr, para onde a folha corre. */
+  door_side?: DoorSide | null;
+  door_swing?: DoorSwing | null;
 }
 
 export interface FinishesConfig {

@@ -210,7 +210,7 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 - **Revestimento de base:** chapisco, reboco ou emboço e contrapiso, com espessura, traço e número de faces configuráveis. O contrapiso aceita ainda uma espessura de regularização e perda própria, e a memória de cálculo estima a água, que não entra na lista.
 - **Pisos e azulejos:** caixas de piso e de parede em linhas separadas, cada uma com m² por caixa e reserva técnica, argamassa colante AC-I, AC-II ou AC-III e rejunte, com paginação reta ou diagonal.
 - **Pintura:** selador, massa corrida ou acrílica e tinta em latas de 18 L e galões de 3,6 L, com desconto de vãos.
-- **Portas e janelas:** lista opcional por cômodo, com medidas, quantidade e descrição. A área somada substitui o desconto de vãos informado à mão, sem somar os dois, e dá para voltar ao valor manual. Parede e distância do canto são opcionais e servem só para a prévia 2D.
+- **Portas e janelas:** lista opcional por cômodo, com medidas, quantidade e descrição. A área somada substitui o desconto de vãos informado à mão, sem somar os dois, e dá para voltar ao valor manual. Parede, distância do canto, tipo de porta (de abrir com 1 ou 2 folhas, ou de correr) e direção da abertura são opcionais e servem só para a prévia 2D.
 - **Prévia 2D:** planta de cada ambiente ou vista frontal do muro, com medidas, portas, janelas e áreas, ao vivo no formulário e recolhida no cartão do cômodo. Sem a posição dos vãos, eles são distribuídos com o aviso "Posição ilustrativa". Não entra no PDF nem altera os cálculos. **É um desenho esquemático, sem escala, e não substitui o projeto arquitetônico.**
 - **Rodapés, soleiras e peitoris:** rodapé pelo perímetro sem as portas, por metro ou em barras de comprimento fechado; soleira por porta e peitoril por janela, em peças ou metros.
 - **Impermeabilização:** argamassa polimérica, manta asfáltica com primer ou membrana acrílica, no piso, na subida das paredes e em uma área extra, com tela de reforço e proteção mecânica opcionais. Os consumos são referências editáveis: confira a ficha técnica do fabricante.
@@ -606,7 +606,7 @@ Antes de enviar mudanças, execute todas as verificações: testes e lint (`ruff
 
 O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
 
-O backend tem 945 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
+O backend tem 951 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend
@@ -638,6 +638,7 @@ As larguras são `celular`, `tablet` e `desktop`. Os testes cobrem:
 
 - login, largura das telas e botão "Sair";
 - obra com drywall e concreto: cadastro, lista, memória de cálculo e texto do WhatsApp;
+- portas de correr, de duas folhas e direção da abertura, do formulário à prévia 2D;
 - comparativo de cenários, sem alterar a obra;
 - revisões, restauração, Compras e exportação em CSV e PDF;
 - remoção de 2FA pelo administrador e Auditoria;

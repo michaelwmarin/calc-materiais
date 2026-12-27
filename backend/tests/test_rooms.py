@@ -38,9 +38,10 @@ FULL: dict[str, Any] = {
     "extras_config": {
         "openings": [
             {"kind": "porta", "width_m": 0.7, "height_m": 2.1, "quantity": 1, "label": "Entrada",
-             "wall": "FRONTAL", "offset_m": 0.4},
+             "wall": "FRONTAL", "offset_m": 0.4,
+             "door_type": "ABRIR", "door_side": "FIM", "door_swing": "FORA"},
             {"kind": "janela", "width_m": 0.6, "height_m": 0.6, "quantity": 2, "label": "",
-             "wall": None, "offset_m": None},
+             "wall": None, "offset_m": None, "door_type": None, "door_side": None, "door_swing": None},
         ],
         "openings_source": "MANUAL",
         "finishes": {

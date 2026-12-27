@@ -589,3 +589,15 @@ def test_migration_up_down_and_up(tmp_path: Path) -> None:
         db.execute(text("PRAGMA foreign_keys=ON"))
         db.execute(text("delete from projects"))
         assert db.scalar(text("select count(*) from project_revisions")) == 0
+
+
+def test_the_kind_of_door_is_described_only_when_chosen(call: Call, project: dict[str, str]) -> None:
+    first = _save(call)
+    changed = deepcopy(ROOM)
+    changed["extras_config"]["openings"][0] |= {"door_type": "CORRER", "door_side": "FIM", "door_swing": "FORA"}
+    call("PUT", f"/rooms/{project['room']}", changed)
+    (room,) = _compare(call, first, "current")["rooms"]
+    before = "Porta 0,80 × 2,10 m, parede inferior a 0,40 m"
+    assert [(c["a"], c["b"]) for c in room["changes"]] == [
+        (before, f"{before}, de correr, lado direito ou de baixo, para fora")
+    ]

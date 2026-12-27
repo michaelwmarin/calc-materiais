@@ -236,11 +236,12 @@ def _strip(data: Any, names: set[str]) -> Any:
 
 
 def test_an_old_snapshot_takes_the_defaults(call: Call, ids: dict[str, str], db_session: Session) -> None:
-    """Without the position of the openings (Lote 15), the mesh, the bulking and the purpose (Lote 18)."""
+    """Without the position of the openings (Lote 15), the mesh, the bulking the purpose (Lote 18) and the kind of door."""
     first = _save(call)
     new = {
         "wall", "offset_m", "reinforcement_enabled", "reinforcement_width_m", "reinforcement_extra_m2",
         "reinforcement_roll_m2", "reinforcement_loss_pct", "sand_bulking_pct", "purpose",
+        "door_type", "door_side", "door_swing",
     }
     row = db_session.get(ProjectRevision, first["id"])
     assert row
@@ -253,6 +254,7 @@ def test_an_old_snapshot_takes_the_defaults(call: Call, ids: dict[str, str], db_
     extras = project["rooms"][0]["extras_config"]
     assert (extras["openings"][0]["wall"], extras["openings"][0]["offset_m"]) == (None, None)
     assert extras["openings"][0]["width_m"] == 0.8
+    assert extras["openings"][0]["door_type"] is None
     assert extras["waterproofing"]["enabled"] and not extras["waterproofing"]["reinforcement_enabled"]
     config = project["elements"][0]["config"]
     assert (config["shape"], config["purpose"], config["sand_bulking_pct"]) == ("SAPATA", None, 0)

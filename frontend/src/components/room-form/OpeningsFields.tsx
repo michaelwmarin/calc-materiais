@@ -2,9 +2,27 @@ import { useState, type RefObject } from "react";
 import { Plus, Trash } from "@phosphor-icons/react";
 import { MAX_OPENINGS, newOpening, openingsArea } from "@/components/room-form/defaults";
 import { NumberField } from "@/components/room-form/NumberField";
-import { openingPosition, positionProblem, WALL_LABELS, wallLength, wallsFor } from "@/lib/floorPlan";
+import {
+  DOOR_TYPE_LABELS,
+  doorChoices,
+  doorStyle,
+  openingPosition,
+  positionProblem,
+  WALL_LABELS,
+  wallLength,
+  wallsFor,
+} from "@/lib/floorPlan";
 import { formatNumber } from "@/lib/format";
-import type { ExtrasConfig, Opening, OpeningKind, OpeningWall, SurfaceType } from "@/types/domain";
+import type {
+  DoorSide,
+  DoorSwing,
+  DoorType,
+  ExtrasConfig,
+  Opening,
+  OpeningKind,
+  OpeningWall,
+  SurfaceType,
+} from "@/types/domain";
 
 type OpeningsConfig = Pick<ExtrasConfig, "openings" | "openings_source">;
 
@@ -98,6 +116,89 @@ function PositionFields({ id, opening, index, walls, onChange }: PositionFieldsP
       >
         {problem ?? hint}
       </p>
+    </div>
+  );
+}
+
+interface DoorFieldsProps {
+  id: string;
+  opening: Opening;
+  surfaceType: SurfaceType;
+  onChange: (changes: Partial<Opening>) => void;
+}
+
+/** Tipo da porta, lado e sentido da abertura, só para a prévia 2D. */
+function DoorFields({ id, opening, surfaceType, onChange }: DoorFieldsProps) {
+  const { type, side, swing, twoLeaves } = doorStyle(opening);
+  const choices = doorChoices(opening, surfaceType);
+  const { wall } = openingPosition(opening, surfaceType);
+  const sliding = type === "CORRER";
+  const [start, end] = !wall
+    ? ["Esquerda ou cima", "Direita ou baixo"]
+    : wall === "ESQUERDA" || wall === "DIREITA"
+      ? ["Cima", "Baixo"]
+      : ["Esquerda", "Direita"];
+  const selectClass = "w-full rounded-md border border-[#CBD5E1] bg-white px-2 py-1.5 text-sm";
+  const labelClass = "block text-xs font-medium text-[#475569]";
+  return (
+    <div className="col-span-full grid grid-cols-2 items-end gap-2 border-t border-[#E2E8F0] pt-2 sm:grid-cols-3">
+      <div className="col-span-2 min-w-0 space-y-1 sm:col-span-1">
+        <label htmlFor={`${id}-door-type`} className={labelClass}>
+          Tipo de porta
+        </label>
+        <select
+          id={`${id}-door-type`}
+          value={type}
+          onChange={(e) => onChange({ door_type: e.target.value as DoorType })}
+          className={selectClass}
+        >
+          {(Object.keys(DOOR_TYPE_LABELS) as DoorType[]).map((option) => {
+            const label = DOOR_TYPE_LABELS[option];
+            return (
+              <option key={option} value={option}>
+                {`${label[0].toUpperCase()}${label.slice(1)}`}
+              </option>
+            );
+          })}
+        </select>
+      </div>
+      {choices.side && (
+        <div className="min-w-0 space-y-1">
+          <label htmlFor={`${id}-door-side`} className={labelClass}>
+            {sliding ? "Corre para" : "Dobradiças"}
+          </label>
+          <select
+            id={`${id}-door-side`}
+            value={side}
+            onChange={(e) => onChange({ door_side: e.target.value as DoorSide })}
+            className={selectClass}
+          >
+            <option value="INICIO">{start}</option>
+            <option value="FIM">{end}</option>
+          </select>
+        </div>
+      )}
+      {choices.swing && (
+        <div className="min-w-0 space-y-1">
+          <label htmlFor={`${id}-door-swing`} className={labelClass}>
+            {sliding ? "Lado da parede" : "Abre para"}
+          </label>
+          <select
+            id={`${id}-door-swing`}
+            value={swing}
+            onChange={(e) => onChange({ door_swing: e.target.value as DoorSwing })}
+            className={selectClass}
+          >
+            <option value="DENTRO">{sliding ? "Por dentro" : "Dentro"}</option>
+            <option value="FORA">{sliding ? "Por fora" : "Fora"}</option>
+          </select>
+        </div>
+      )}
+      {sliding && twoLeaves && (
+        <p className="col-span-full text-[11px] text-[#475569]">
+          Acima de 1,20 m, a porta de correr é desenhada com duas folhas dentro do vão.
+        </p>
+      )}
     </div>
   );
 }
@@ -222,6 +323,14 @@ export function OpeningsFields({ extras, manualArea, walls, sectionRef, onChange
                   >
                     <Trash size={16} />
                   </button>
+                  {opening.kind === "porta" && (
+                    <DoorFields
+                      id={id}
+                      opening={opening}
+                      surfaceType={walls.surfaceType}
+                      onChange={(changes) => change(index, changes)}
+                    />
+                  )}
                   <PositionFields
                     id={id}
                     opening={opening}

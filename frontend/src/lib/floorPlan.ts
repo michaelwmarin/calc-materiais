@@ -1,5 +1,14 @@
 import { formatNumber } from "@/lib/format";
-import type { LayingPattern, Opening, OpeningKind, OpeningWall, SurfaceType } from "@/types/domain";
+import type {
+  DoorSide,
+  DoorSwing,
+  DoorType,
+  LayingPattern,
+  Opening,
+  OpeningKind,
+  OpeningWall,
+  SurfaceType,
+} from "@/types/domain";
 
 /** Geometria da prévia 2D: funções puras, sem rede nem DOM. Nada daqui entra nos cálculos de material. */
 
@@ -9,6 +18,12 @@ export const WALL_LABELS: Record<OpeningWall, string> = {
   ESQUERDA: "esquerda",
   DIREITA: "direita",
   FRONTAL: "frontal",
+};
+
+export const DOOR_TYPE_LABELS: Record<DoorType, string> = {
+  ABRIR: "de abrir, 1 folha",
+  ABRIR_DUPLA: "de abrir, 2 folhas",
+  CORRER: "de correr",
 };
 
 const EPSILON = 1e-6;
@@ -25,7 +40,10 @@ const MARGIN = { top: 38, bottom: 18, left: 44 };
 const MAX_DRAWING = { width: 290, height: 230 };
 const MIN_SIDE = 24;
 export const WALL_THICKNESS = 6;
+/** Acima desta largura, a porta tem duas folhas: por padrão na de abrir, e sempre na de correr. */
 const DOUBLE_LEAF_FROM_M = 1.2;
+/** Espaço que a folha de correr e a seta ocupam ao lado da parede. */
+const SLIDING_DEPTH = 13;
 const USUAL_SILL_M = 1;
 const MAX_DRAWN = 40;
 
@@ -48,12 +66,20 @@ export interface Box {
   h: number;
 }
 
+export interface DoorLine {
+  d: string;
+  /** Dentro do cômodo: não pode atravessar a parede oposta. */
+  clipped: boolean;
+  /** Onde a folha de correr fica quando aberta. */
+  dashed?: boolean;
+}
+
 export interface PlacedOpening extends Box {
   key: string;
   kind: OpeningKind;
   description: string;
-  /** Folhas e arcos da porta, na planta. */
-  leaves: string[];
+  /** Folhas, arcos e setas da porta. */
+  leaves: DoorLine[];
   illustrative: boolean;
   conflict: boolean;
 }
@@ -68,6 +94,8 @@ export interface FloorPlan {
   verticalM: number;
   /** Lados tão diferentes que o menor foi engrossado para aparecer. */
   distorted: boolean;
+  /** Espaço ocupado acima e à esquerda por portas que abrem para fora; as cotas ficam depois dele. */
+  outside: { top: number; left: number };
   openings: PlacedOpening[];
   issues: string[];
   hasIllustrativePositions: boolean;
@@ -131,6 +159,38 @@ export function openingPosition(
   const wall = opening.wall && wallsFor(surfaceType).includes(opening.wall) ? opening.wall : null;
   const offset = wall && opening.quantity === 1 ? (opening.offset_m ?? null) : null;
   return { wall, offset_m: offset };
+}
+
+/** A porta como é desenhada: sem tipo informado, só a largura decide se são uma ou duas folhas. */
+export function doorStyle(opening: Opening): { type: DoorType; side: DoorSide; swing: DoorSwing; twoLeaves: boolean } {
+  const wide = opening.width_m > DOUBLE_LEAF_FROM_M;
+  const type = opening.door_type ?? (wide ? "ABRIR_DUPLA" : "ABRIR");
+  return {
+    type,
+    side: opening.door_side ?? "INICIO",
+    swing: opening.door_swing ?? "DENTRO",
+    twoLeaves: type === "ABRIR_DUPLA" || (type === "CORRER" && wide),
+  };
+}
+
+/** O que dá para escolher: duas folhas não têm lado, e a de correr com duas corre dentro do próprio vão. */
+export function doorChoices(opening: Opening, surfaceType: SurfaceType): { side: boolean; swing: boolean } {
+  const { type, twoLeaves } = doorStyle(opening);
+  const plan = opening.kind === "porta" && surfaceType !== "MURO";
+  return { side: plan && !twoLeaves, swing: plan && !(type === "CORRER" && twoLeaves) };
+}
+
+/** Os campos da porta que valem para este vão, prontos para gravar. */
+export function doorFields(
+  opening: Opening,
+  surfaceType: SurfaceType,
+): Required<Pick<Opening, "door_type" | "door_side" | "door_swing">> {
+  const choices = doorChoices(opening, surfaceType);
+  return {
+    door_type: opening.kind === "porta" ? (opening.door_type ?? null) : null,
+    door_side: choices.side ? (opening.door_side ?? null) : null,
+    door_swing: choices.swing ? (opening.door_swing ?? null) : null,
+  };
 }
 
 /** Espelho da regra do backend: o motivo de o vão não caber na parede escolhida, ou null. */
@@ -237,34 +297,96 @@ function placePieces(pieces: Piece[], walls: OpeningWall[], lengthOf: (wall: Ope
   return { spots, issues };
 }
 
-/** Folha aberta para dentro e o arco que ela percorre; portas largas têm duas folhas. */
-function doorLeaves(spot: Spot, box: Box, face: Box): { paths: string[]; depth: number } {
-  const horizontal = spot.wall === "SUPERIOR" || spot.wall === "INFERIOR";
-  const inward = spot.wall === "SUPERIOR" || spot.wall === "ESQUERDA" ? 1 : -1;
-  const size = horizontal ? box.w : box.h;
-  const double = spot.piece.opening.width_m > DOUBLE_LEAF_FROM_M;
-  const depth = double ? size / 2 : size;
-  const n = (value: number) => value.toFixed(2);
-  const leaf = (from: number, direction: 1 | -1) => {
-    const edge = horizontal
-      ? inward > 0 ? face.y : face.y + face.h
-      : inward > 0 ? face.x : face.x + face.w;
-    const point = (along: number, across: number) =>
-      horizontal ? `${n(along)} ${n(edge + inward * across)}` : `${n(edge + inward * across)} ${n(along)}`;
-    const sweep = (horizontal ? 1 : -1) * inward * direction > 0 ? 0 : 1;
-    return `M${point(from, 0)} L${point(from, depth)} A${n(depth)} ${n(depth)} 0 0 ${sweep} ${point(from + direction * depth, 0)}`;
-  };
+const n = (value: number) => value.toFixed(2);
+
+/** Quanto a porta avança a partir da parede, com `size` sendo a largura do vão no desenho. */
+function doorDepth(opening: Opening, size: number): number {
+  const { type, twoLeaves } = doorStyle(opening);
+  if (type === "CORRER") return SLIDING_DEPTH;
+  return twoLeaves ? size / 2 : size;
+}
+
+/** Folhas, arcos e setas na planta. `box` é o vão, na espessura da parede. */
+function doorLeaves(opening: Opening, wall: OpeningWall, box: Box): DoorLine[] {
+  const { type, side, swing, twoLeaves } = doorStyle(opening);
+  const horizontal = wall === "SUPERIOR" || wall === "INFERIOR";
+  const inside = swing === "DENTRO";
+  const inward = wall === "SUPERIOR" || wall === "ESQUERDA" ? 1 : -1;
+  const out = inside ? inward : -inward;
   const start = horizontal ? box.x : box.y;
-  return { paths: double ? [leaf(start, 1), leaf(start + size, -1)] : [leaf(start, 1)], depth };
+  const size = horizontal ? box.w : box.h;
+  const near = horizontal ? box.y : box.x;
+  const edge = out > 0 ? near + WALL_THICKNESS : near;
+  const at = (along: number, across: number) => (horizontal ? `${n(along)} ${n(across)}` : `${n(across)} ${n(along)}`);
+  const line = (from: number, to: number, across: number) => `M${at(from, across)} L${at(to, across)}`;
+  const arrow = (from: number, to: number, across: number) => {
+    const back = to - Math.sign(to - from) * 4;
+    return `${line(from, to, across)} M${at(back, across - 3)} L${at(to, across)} L${at(back, across + 3)}`;
+  };
+
+  if (type === "CORRER" && twoLeaves) {
+    // Duas folhas em trilhos paralelos, dentro do vão
+    const middle = start + size / 2;
+    const overlap = size * 0.04;
+    const across = edge + out * 7;
+    return [
+      { d: line(start, middle + overlap, near + 2), clipped: false },
+      { d: line(middle - overlap, start + size, near + WALL_THICKNESS - 2), clipped: false },
+      { d: arrow(start + size * 0.15, start + size * 0.4, across), clipped: true },
+      { d: arrow(start + size * 0.85, start + size * 0.6, across), clipped: true },
+    ];
+  }
+  if (type === "CORRER") {
+    // A folha fecha o vão e corre ao lado da parede, para o lado escolhido
+    const toStart = side === "INICIO";
+    const across = edge + out * 3;
+    const [from, to] = toStart ? [start + size * 0.8, start + size * 0.2] : [start + size * 0.2, start + size * 0.8];
+    return [
+      { d: line(start, start + size, across), clipped: inside },
+      { d: toStart ? line(start, start - size, across) : line(start + size, start + 2 * size, across), clipped: inside, dashed: true },
+      { d: arrow(from, to, edge + out * 9), clipped: inside },
+    ];
+  }
+
+  const depth = doorDepth(opening, size);
+  const leaf = (from: number, direction: 1 | -1): DoorLine => {
+    const sweep = (horizontal ? 1 : -1) * out * direction > 0 ? 0 : 1;
+    const tip = edge + out * depth;
+    return {
+      d: `${line(from, from, edge)} L${at(from, tip)} A${n(depth)} ${n(depth)} 0 0 ${sweep} ${at(from + direction * depth, edge)}`,
+      clipped: inside,
+    };
+  };
+  if (twoLeaves) return [leaf(start, 1), leaf(start + size, -1)];
+  return [side === "INICIO" ? leaf(start, 1) : leaf(start + size, -1)];
+}
+
+/** No muro, visto de frente: a divisão das folhas e as setas da porta de correr. */
+function frontDoorLines(opening: Opening, box: Box): DoorLine[] {
+  const { type, twoLeaves } = doorStyle(opening);
+  const y = box.y + box.h / 2;
+  const middle = box.x + box.w / 2;
+  const arrow = (from: number, to: number) => {
+    const back = to - Math.sign(to - from) * 4;
+    return { d: `M${n(from)} ${n(y)} L${n(to)} ${n(y)} M${n(back)} ${n(y - 3)} L${n(to)} ${n(y)} L${n(back)} ${n(y + 3)}`, clipped: true };
+  };
+  const lines: DoorLine[] = twoLeaves ? [{ d: `M${n(middle)} ${n(box.y)} L${n(middle)} ${n(box.y + box.h)}`, clipped: true }] : [];
+  if (type === "CORRER" && twoLeaves) {
+    lines.push(arrow(box.x + box.w * 0.15, box.x + box.w * 0.4), arrow(box.x + box.w * 0.85, box.x + box.w * 0.6));
+  } else if (type === "CORRER") {
+    lines.push(arrow(box.x + box.w * 0.8, box.x + box.w * 0.2));
+  }
+  return lines;
 }
 
 function describe(piece: Piece, wall: OpeningWall): string {
-  const { width_m, height_m } = piece.opening;
+  const { width_m, height_m, kind, door_type } = piece.opening;
+  const type = kind === "porta" && door_type ? ` ${DOOR_TYPE_LABELS[door_type]},` : "";
   const where =
     piece.offset === null
       ? "posição ilustrativa"
       : `parede ${WALL_LABELS[wall]}, a ${formatMeters(piece.offset)} m do canto`;
-  return `${piece.name}: ${formatMeters(width_m)} × ${formatMeters(height_m)} m, ${where}`;
+  return `${piece.name}: ${formatMeters(width_m)} × ${formatMeters(height_m)} m,${type} ${where}`;
 }
 
 /** O desenho completo, ou null enquanto as medidas não formam uma superfície. */
@@ -282,8 +404,6 @@ export function buildFloorPlan(input: PlanInput): FloorPlan | null {
   const h = Math.max(MIN_SIDE, verticalM * scale);
   const scaleX = w / horizontalM;
   const scaleY = h / verticalM;
-  const drawable = VIEW_WIDTH - MARGIN.left;
-  const face: Box = { x: MARGIN.left + (drawable - w) / 2 - WALL_THICKNESS, y: MARGIN.top, w, h };
 
   const valid = input.openings
     .map((opening, index) => ({ opening, index }))
@@ -313,7 +433,18 @@ export function buildFloorPlan(input: PlanInput): FloorPlan | null {
     }
   }
 
+  // Quanto as portas avançam em cada parede, para dentro e para fora
   const depths = { SUPERIOR: 0, INFERIOR: 0, ESQUERDA: 0, DIREITA: 0, FRONTAL: 0 };
+  const outer = { ...depths };
+  for (const { piece, wall } of spots) {
+    if (piece.opening.kind !== "porta" || wall === "FRONTAL") continue;
+    const scaleOf = wall === "SUPERIOR" || wall === "INFERIOR" ? scaleX : scaleY;
+    const side = doorFields(piece.opening, input.surfaceType).door_swing === "FORA" ? outer : depths;
+    side[wall] = Math.max(side[wall], doorDepth(piece.opening, Math.min(piece.opening.width_m, lengthOf(wall)) * scaleOf));
+  }
+  const drawable = VIEW_WIDTH - MARGIN.left;
+  const sideMargin = (drawable - w) / 2 - WALL_THICKNESS;
+  const face: Box = { x: MARGIN.left + sideMargin + outer.ESQUERDA, y: MARGIN.top + outer.SUPERIOR, w, h };
   const openings = spots.map((spot): PlacedOpening => {
     const { piece, wall } = spot;
     const horizontal = wall === "SUPERIOR" || wall === "INFERIOR" || wall === "FRONTAL";
@@ -338,11 +469,10 @@ export function buildFloorPlan(input: PlanInput): FloorPlan | null {
       const x = wall === "ESQUERDA" ? face.x - WALL_THICKNESS : face.x + w;
       box = { x, y: face.y + start * scaleY, w: WALL_THICKNESS, h: size * scaleY };
     }
-    let leaves: string[] = [];
-    if (piece.opening.kind === "porta" && wall !== "FRONTAL" && size > 0) {
-      const door = doorLeaves(spot, box, face);
-      leaves = door.paths;
-      depths[wall] = Math.max(depths[wall], door.depth);
+    let leaves: DoorLine[] = [];
+    if (piece.opening.kind === "porta" && size > 0) {
+      const door = { ...piece.opening, ...doorFields(piece.opening, input.surfaceType) };
+      leaves = wall === "FRONTAL" ? frontDoorLines(door, box) : doorLeaves(door, wall, box);
     }
     return {
       ...box,
@@ -361,12 +491,13 @@ export function buildFloorPlan(input: PlanInput): FloorPlan | null {
   const grossWall = isWall ? lengthM * heightM : 2 * (widthM + lengthM) * heightM;
   return {
     view: isWall ? "FRONTAL" : "PLANTA",
-    viewWidth: VIEW_WIDTH,
-    viewHeight: MARGIN.top + h + MARGIN.bottom,
+    viewWidth: VIEW_WIDTH + outer.ESQUERDA + outer.DIREITA,
+    viewHeight: MARGIN.top + h + MARGIN.bottom + outer.SUPERIOR + outer.INFERIOR,
     face,
     horizontalM,
     verticalM,
     distorted: Math.abs(scaleX / scaleY - 1) > 0.01,
+    outside: { top: outer.SUPERIOR, left: outer.ESQUERDA },
     openings,
     issues,
     hasIllustrativePositions: pieces.some((piece) => piece.offset === null),

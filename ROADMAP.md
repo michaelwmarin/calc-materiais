@@ -84,6 +84,7 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão
 | 22A | Remoção de 2FA pelo painel e scripts de backup, sem item novo ([Operação](#operação-e-suporte)) | Não | Em produção (`d10a41c`, `0008_project_revisions`, 13 tabelas no backup, 945 testes) |
 | 22B | Testes automatizados de interface, sem item novo ([Operação](#operação-e-suporte)) | Não | Na `main` (`e446709`). Não muda a aplicação, então não exige deploy |
 | 22C | Imagens do GHCR para `amd64` e `arm64`, sem item novo ([Operação](#operação-e-suporte)) | Não | Concluído localmente. O build `arm64` só será validado no GitHub Actions, depois do push |
+| 23 | Tipo e direção das portas na prévia 2D, complemento do item 15 ([Operação](#operação-e-suporte)) | Não | Concluído localmente (951 testes). Falta publicar |
 
 **No Lote 14:**
 
@@ -190,6 +191,14 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão
 - **Como publica:** depois das verificações, cada arquitetura é construída em um runner nativo e enviada sem tag. As tags só são criadas quando os quatro builds passam; se um falhar, nenhuma das duas imagens é atualizada.
 - **Pendente:** o build `arm64` ainda não rodou. A confirmação vem da primeira execução no GitHub Actions. As dependências foram conferidas e têm versão pronta para ARM, sem compilação.
 - **O que não muda:** as imagens prontas continuam atendendo só na raiz do domínio, e a VM de produção segue com build local em `/materiais`.
+
+**No Lote 23** (sem migração: o banco continua em `0008_project_revisions`):
+
+- **Tipo de porta:** de abrir com 1 folha, de abrir com 2 folhas ou de correr.
+- **Direção:** lado das dobradiças, ou para onde a porta corre, e abertura para dentro ou para fora. No muro, visto de frente, só o tipo.
+- **Sem efeito nos cálculos:** só muda a prévia 2D. As portas já cadastradas continuam desenhadas como antes.
+- **Letra "m":** as medidas deixam de usar a fonte monoespaçada do aparelho, que em alguns mostrava o "m" em negrito como um bloco.
+- **Rollback para `d10a41c`:** as obras abrem, mas o tipo e a direção são ignorados, e se perdem se o cômodo for editado e salvo na versão antiga.
 
 ## Diretrizes técnicas
 

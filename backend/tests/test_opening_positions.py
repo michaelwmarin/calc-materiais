@@ -1,4 +1,4 @@
-"""Wall and distance of the openings: optional, checked when saved and with no effect on any figure."""
+"""Wall and distance of the openings, and how the doors open: optional, checked when saved and with no effect on any figure."""
 
 from copy import deepcopy
 from typing import Any
@@ -52,6 +52,8 @@ def test_the_position_is_optional(
         ({**DOOR, "wall": "DIREITA"}, {}),
         ({**WINDOW, "wall": "DIREITA", "quantity": 3}, {}),
         ({**DOOR, "wall": "FRONTAL", "offset_m": 19.2}, {"surface_type": "MURO", "length_m": 20.0}),
+        ({**DOOR, "door_type": "CORRER", "door_side": "FIM", "door_swing": "FORA"}, {}),
+        ({**DOOR, "width_m": 1.6, "door_type": "ABRIR_DUPLA", "door_swing": "FORA", "quantity": 2}, {}),
         # Longer than any wall, as it was already accepted: without a wall there is nothing to check
         ({**DOOR, "width_m": 9.0}, {}),
     ],
@@ -63,7 +65,8 @@ def test_valid_positions_are_kept(
     assert saved.status_code == 201, saved.text
     room = client.get(url, headers=admin_headers).json()["rooms"][0]
     kept = room["extras_config"]["openings"][0]
-    assert (kept["wall"], kept["offset_m"]) == (opening.get("wall"), opening.get("offset_m"))
+    for field in ("wall", "offset_m", "door_type", "door_side", "door_swing"):
+        assert kept[field] == opening.get(field)
     # Copied along with the project
     copy = client.post(f"{url}/duplicate", headers=admin_headers).json()
     assert copy["rooms"][0]["extras_config"] == room["extras_config"]
@@ -80,6 +83,9 @@ INVALID = [
     ({**DOOR, "wall": "FRONTAL", "offset_m": 3.5}, {"surface_type": "MURO"}, "parede frontal"),
     ({**DOOR, "wall": "NORTE"}, {}, "SUPERIOR"),
     ({**DOOR, "wall": "SUPERIOR", "offset_m": -0.1}, {}, "greater than or equal"),
+    ({**DOOR, "door_type": "PIVOTANTE"}, {}, "ABRIR_DUPLA"),
+    ({**WINDOW, "door_type": "CORRER"}, {}, "só para portas"),
+    ({**WINDOW, "door_swing": "FORA"}, {}, "só para portas"),
 ]
 
 
@@ -119,7 +125,7 @@ def test_a_measure_edited_alone_is_checked_with_the_saved_openings(
 def test_the_position_changes_no_figure(client: TestClient, admin_headers: dict[str, str], url: str) -> None:
     plain = [DOOR, {**WINDOW, "quantity": 2}, {**DOOR, "label": "Varanda"}]
     placed = [
-        {**DOOR, "wall": "INFERIOR", "offset_m": 0.3},
+        {**DOOR, "wall": "INFERIOR", "offset_m": 0.3, "door_type": "CORRER", "door_side": "FIM", "door_swing": "FORA"},
         {**WINDOW, "quantity": 2, "wall": "ESQUERDA"},
         {**DOOR, "label": "Varanda", "wall": "SUPERIOR", "offset_m": 1.0},
     ]

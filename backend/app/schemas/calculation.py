@@ -106,6 +106,9 @@ MAX_OPENINGS = 30
 OpeningKind = Literal["porta", "janela"]
 # As seen on the plan: the first two run along the width and the next two along the length; FRONTAL, on a MURO
 OpeningWall = Literal["SUPERIOR", "INFERIOR", "ESQUERDA", "DIREITA", "FRONTAL"]
+DoorType = Literal["ABRIR", "ABRIR_DUPLA", "CORRER"]
+DoorSide = Literal["INICIO", "FIM"]  # of the wall: left or top, and right or bottom
+DoorSwing = Literal["DENTRO", "FORA"]
 PieceUnit = Literal["UN", "METRO"]
 DoorsSource = Literal["LISTA", "MANUAL", "NENHUM"]
 LossPct = Annotated[float, Field(ge=0.0, le=50.0)]
@@ -121,6 +124,16 @@ class Opening(BaseModel):
     # Only for the 2D preview, never for the figures. Whether it fits the wall is checked in RoomCreate
     wall: OpeningWall | None = None
     offset_m: float | None = Field(default=None, ge=0.0, le=500.0)  # from the left or the top corner
+    # Doors only, and also just for the preview. None keeps the drawing of the rooms saved without them
+    door_type: DoorType | None = None
+    door_side: DoorSide | None = None  # where the hinges are, or where a sliding door goes to
+    door_swing: DoorSwing | None = None
+
+    @model_validator(mode="after")
+    def _door_fields_only_on_doors(self) -> Self:
+        if self.kind != "porta" and (self.door_type or self.door_side or self.door_swing):
+            raise ValueError("Tipo e abertura valem só para portas.")
+        return self
 
     @model_validator(mode="after")
     def _offset_of_a_single_piece_on_a_wall(self) -> Self:

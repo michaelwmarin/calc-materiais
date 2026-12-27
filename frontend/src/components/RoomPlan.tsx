@@ -46,18 +46,39 @@ function OpeningShape({ opening, view }: { opening: PlacedOpening; view: FloorPl
   );
 }
 
+function DoorLines({ openings, clipped }: { openings: PlacedOpening[]; clipped: boolean }) {
+  return (
+    <g fill="none" strokeWidth={1.4} pointerEvents="none">
+      {openings.flatMap(({ key, leaves, conflict }) =>
+        leaves
+          .filter((leaf) => leaf.clipped === clipped)
+          .map((leaf, index) => (
+            <path
+              key={`${key}-${index}`}
+              data-leaf=""
+              d={leaf.d}
+              stroke={conflict ? CONFLICT : DOOR}
+              strokeDasharray={leaf.dashed ? "3 3" : undefined}
+            />
+          )),
+      )}
+    </g>
+  );
+}
+
 /** Linha de cota acima ou à esquerda do desenho, com o texto fora dela. */
 function Dimensions({ plan }: { plan: FloorPlan }) {
   const { x, y, w, h } = plan.face;
-  const gap = WALL_THICKNESS + 7;
-  const left = x - gap - 7;
+  const gapTop = WALL_THICKNESS + 7 + plan.outside.top;
+  const gapLeft = WALL_THICKNESS + 7 + plan.outside.left;
+  const left = x - gapLeft - 7;
   const middle = y + h / 2;
   return (
     <g stroke="#94A3B8" strokeWidth={1}>
-      <path d={`M${x} ${y - gap}h${w}M${x} ${y - gap - 3}v6M${x + w} ${y - gap - 3}v6`} />
-      <path d={`M${x - gap} ${y}v${h}M${x - gap - 3} ${y}h6M${x - gap - 3} ${y + h}h6`} />
+      <path d={`M${x} ${y - gapTop}h${w}M${x} ${y - gapTop - 3}v6M${x + w} ${y - gapTop - 3}v6`} />
+      <path d={`M${x - gapLeft} ${y}v${h}M${x - gapLeft - 3} ${y}h6M${x - gapLeft - 3} ${y + h}h6`} />
       <g fill="#0F172A" stroke="none" fontSize={13} fontWeight={600} textAnchor="middle">
-        <text data-dimension="horizontal" x={x + w / 2} y={y - gap - 7}>
+        <text data-dimension="horizontal" x={x + w / 2} y={y - gapTop - 7}>
           {formatMeters(plan.horizontalM)} m
         </text>
         <text data-dimension="vertical" x={left} y={middle} transform={`rotate(-90 ${left} ${middle})`}>
@@ -122,17 +143,14 @@ function PlanDrawing({ name, plan }: { name: string; plan: FloorPlan }) {
           strokeWidth={3}
         />
       )}
-      {/* O arco de uma porta larga não atravessa a parede oposta de um corredor */}
-      <g clipPath={`url(#${id}-face)`} fill="none" strokeWidth={1.4}>
-        {plan.openings.flatMap(({ key, leaves, conflict }) =>
-          leaves.map((leaf, index) => (
-            <path key={`${key}-${index}`} data-leaf="" d={leaf} stroke={conflict ? CONFLICT : DOOR} />
-          )),
-        )}
-      </g>
       {plan.openings.map((opening) => (
         <OpeningShape key={opening.key} opening={opening} view={plan.view} />
       ))}
+      {/* O arco de uma porta larga não atravessa a parede oposta de um corredor */}
+      <g clipPath={`url(#${id}-face)`}>
+        <DoorLines openings={plan.openings} clipped />
+      </g>
+      <DoorLines openings={plan.openings} clipped={false} />
       {plan.showAreaLabel && (
         <g textAnchor="middle">
           <rect

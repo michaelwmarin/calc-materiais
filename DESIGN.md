@@ -1,7 +1,7 @@
 ---
 version: 1.0.0
 name: CalcMateriais — Architectural Spec Sheet
-description: Crisp engineering and construction-material estimation interface for the CalcObra suite. High-contrast slate typography, ceramic-terracotta primary action, architectural teal indicators, and tabular monospace numerals.
+description: Crisp engineering and construction-material estimation interface for the CalcObra suite. High-contrast slate typography, ceramic-terracotta primary action, architectural teal indicators, and tabular numerals.
 colors:
   canvas: "#F6F7F8"
   surface: "#FFFFFF"
@@ -52,7 +52,7 @@ typography:
     fontWeight: 600
     lineHeight: 1.3
   mono-metric:
-    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
+    fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
     fontSize: 18px
     fontWeight: 600
     lineHeight: 1.2
@@ -103,7 +103,7 @@ CalcMateriais is a technical construction material calculation workspace within 
 
 ## Typography
 - Clean geometric sans-serif system stack for instant, zero-latency deterministic builds and crisp readability across desktop and mobile.
-- Monospace (`tabular-nums`) for all dimensions (`m`, `m²`, `m³`), bag counts (`sacos`), paint volumes (`L`, `latas 18 L`, `galões 3,6 L`), and waste percentages.
+- System font with `tabular-nums` (class `font-mono-metric`), never a device monospace, whose bold `m` can render as a solid block, for all dimensions (`m`, `m²`, `m³`), bag counts (`sacos`), paint volumes (`L`, `latas 18 L`, `galões 3,6 L`), and waste percentages.
 
 ## Layout
 - Single-line top navigation bar (`64px` height, `max-w-7xl mx-auto`) with standardized CalcObra items: **Obras**, **Minha conta**, **Configurações**, **Sair**.

@@ -24,7 +24,8 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Medidas e quantidades: a fonte do sistema, com algarismos da mesma largura. Não usar uma monoespaçada
+   do aparelho: em algumas, o "m" em negrito vira um bloco. */
 .font-mono-metric {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-variant-numeric: tabular-nums;
 }
