@@ -910,6 +910,21 @@ export interface RevisionList {
   revisions: Revision[];
 }
 
+export interface RestoredParts {
+  updated: number;
+  recreated: number;
+  removed: number;
+}
+
+export interface RevisionRestore {
+  revision: Revision;
+  /** O estado anterior, salvo antes; null se a obra estava vazia. */
+  safety_revision: Revision | null;
+  rooms: RestoredParts;
+  elements: RestoredParts;
+  unchanged: string[];
+}
+
 /** Um cômodo ou elemento que não é igual nos dois lados. */
 export interface PartChange {
   id: string;

@@ -48,6 +48,20 @@ def get_owned_project(db: Session, project_id: str, user: User) -> Project:
     return project
 
 
+def lock_project(db: Session, project: Project) -> None:
+    """Wait for whoever is changing the project, and read it again. SQLite has no row locks and ignores it.
+
+    For what writes to several tables: saving a revision, restoring one and deleting the project. The project
+    itself always goes first: in any other order, two of them could wait for each other forever.
+    """
+    fresh = {"populate_existing": True}
+    if db.scalar(select(Project).where(Project.id == project.id).with_for_update(), execution_options=fresh) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Obra não encontrada.")
+    for model in (Room, ProjectElement):
+        db.scalars(select(model).where(model.project_id == project.id).with_for_update(), execution_options=fresh).all()
+    db.expire(project, ["rooms", "elements"])
+
+
 def _project_detail(project: Project) -> ProjectDetailOut:
     elements = [serialize_element(e) for e in known_elements(project)]
     return ProjectDetailOut(
@@ -180,6 +194,7 @@ def delete_project(
 ) -> None:
     project = get_owned_project(db, project_id, current_user)
     name = project.name
+    lock_project(db, project)
     db.delete(project)
     db.commit()
     audit("project_deleted", request, user=current_user.id, project=project_id, label=name)

@@ -87,6 +87,11 @@ export default function ObraDetalhePage() {
     void loadProject();
   }, [loadProject]);
 
+  // Atalho de outras páginas. Lido depois de montar, para o HTML do servidor ser o mesmo
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("aba") === "compras") setActiveTab("purchases");
+  }, []);
+
   async function handleUpdateProject(payload: ProjectPayload) {
     setError(null);
     try {

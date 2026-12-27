@@ -47,6 +47,7 @@ const EVENT_LABELS: Record<string, string> = {
   export_csv: "Exportação em CSV",
   revision_created: "Revisão salva",
   revision_deleted: "Revisão excluída",
+  revision_restored: "Revisão restaurada",
   purchase_plan_started: "Compras iniciadas",
   purchase_plan_updated: "Orçado atualizado",
   purchase_created: "Compra lançada",
@@ -80,7 +81,11 @@ const DETAIL_LABELS: Record<string, string> = {
   method: "método",
   project_id: "obra",
   purchase: "compra",
+  recreated: "recriados",
+  removed: "removidos",
+  revision: "revisão",
   role: "perfil",
+  safety_revision: "estado anterior salvo na revisão",
   size: "tamanho em bytes",
   active: "ativo",
   rooms: "cômodos",
@@ -88,6 +93,7 @@ const DETAIL_LABELS: Record<string, string> = {
   stage: "etapa",
   template: "modelo",
   two_factor: "com 2FA",
+  updated: "atualizados",
 };
 
 const INITIAL: AuditLogFilters = { page: 1, pageSize: 25, days: 7, eventType: "", status: "", q: "" };

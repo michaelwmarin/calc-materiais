@@ -17,6 +17,8 @@ import { ApiError } from "@/lib/api";
 export interface ConfirmRequest {
   title: string;
   message: string;
+  /** Lista abaixo da mensagem. */
+  details?: string[];
   /** Alerta destacado abaixo da mensagem. */
   warning?: string;
   confirmLabel: string;
@@ -24,6 +26,8 @@ export interface ConfirmRequest {
   busyLabel: string;
   /** Ação irreversível: botão vermelho e foco inicial em "Cancelar" */
   destructive?: boolean;
+  /** Não dá para confirmar agora; o motivo vai em `warning`. */
+  blocked?: boolean;
   /** O diálogo fecha quando a ação termina. Se ela falhar, continua aberto e mostra o erro. */
   onConfirm: () => Promise<void>;
 }
@@ -63,7 +67,7 @@ export function useConfirm(): AskConfirmation {
 }
 
 function ConfirmDialog({ request, onClose }: { request: ConfirmRequest; onClose: () => void }) {
-  const { title, message, warning, confirmLabel, busyLabel, destructive = false, onConfirm } = request;
+  const { title, message, details, warning, confirmLabel, busyLabel, destructive = false, blocked = false } = request;
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
   // O estado só muda na próxima renderização; a ref barra o segundo clique antes disso
@@ -89,12 +93,12 @@ function ConfirmDialog({ request, onClose }: { request: ConfirmRequest; onClose:
   }
 
   async function run() {
-    if (runningRef.current) return;
+    if (runningRef.current || blocked) return;
     runningRef.current = true;
     setBusy(true);
     setError(null);
     try {
-      await onConfirm();
+      await request.onConfirm();
       onClose();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Não foi possível concluir. Tente novamente.");
@@ -142,6 +146,13 @@ function ConfirmDialog({ request, onClose }: { request: ConfirmRequest; onClose:
           <p id="confirm-message" className="break-words text-sm leading-relaxed text-[#475569]">
             {message}
           </p>
+          {details && (
+            <ul className="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-[#475569]">
+              {details.map((detail) => (
+                <li key={detail}>{detail}</li>
+              ))}
+            </ul>
+          )}
           {warning && (
             <p
               id="confirm-warning"
@@ -173,7 +184,7 @@ function ConfirmDialog({ request, onClose }: { request: ConfirmRequest; onClose:
           <button
             ref={confirmRef}
             type="button"
-            aria-disabled={busy}
+            aria-disabled={busy || blocked}
             onClick={() => void run()}
             className={`rounded-md px-4 py-2 text-sm font-semibold text-white aria-disabled:cursor-not-allowed aria-disabled:opacity-60 cursor-pointer ${
               destructive ? "bg-[#B91C1C] hover:bg-[#991B1B]" : "bg-[#C2410C] hover:bg-[#9A3412]"

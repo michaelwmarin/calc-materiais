@@ -4,23 +4,32 @@ A snapshot is never calculated again: it keeps the measures already described an
 rounded, so that a new formula or a new field does not change, or fail to read, an old revision.
 """
 
+from datetime import UTC, datetime, timedelta
 from typing import Any
+import uuid
+
+from pydantic import TypeAdapter
+from sqlalchemy.orm import Session
 
 from app.models.element import ProjectElement
 from app.models.project import Project
 from app.models.room import Room
 from app.schemas.comparison import MaterialList
-from app.schemas.revision import FieldChange, PartChange, SnapshotPart
+from app.schemas.element import ElementCreate
+from app.schemas.revision import FieldChange, PartChange, RestoredParts, SnapshotPart
 from app.schemas.roof import RoofConfig
-from app.schemas.room import WALL_LABELS, RoomConfigs
+from app.schemas.room import WALL_LABELS, RoomConfigs, RoomCreate
 from app.services.aggregator import build_shopping_list
 from app.services.comparison import material_list
 from app.services.concrete import describe_measures
 from app.services.elements import known_elements, validate_config
 from app.services.formatting import _fmt_measure_pt, _fmt_num_pt, _fmt_trimmed_pt
-from app.services.rooms import ROOM_CONFIG_FIELDS, ROOM_FIELDS, room_openings_area
+from app.services.rooms import ROOM_CONFIG_FIELDS, ROOM_FIELDS, room_from_payload, room_openings_area
 
 SNAPSHOT_VERSION = 1
+# The id and the column values of each room or element of a snapshot
+SavedParts = list[tuple[str, dict[str, Any]]]
+_ELEMENT = TypeAdapter(ElementCreate)
 
 # Settings that open into others. A missing or disabled one shows up as "Desligado", alone
 _GROUPS = {
@@ -261,6 +270,58 @@ def _snapshot_element(element: ProjectElement) -> dict[str, Any]:
         "config": config.model_dump(),
         "measures": f"{size} ({total})" if size else total,
     }
+
+
+# --- Restoring ---
+
+
+def read_inputs(inputs: dict[str, Any]) -> tuple[SavedParts, SavedParts]:
+    """Rooms and elements ready to be written, checked as if they had just been filled in.
+
+    What did not exist when the revision was saved takes its default. Raises ValueError or KeyError when
+    something cannot be used, such as a type of element of a newer version.
+    """
+    if inputs["version"] != SNAPSHOT_VERSION:
+        raise ValueError("Snapshot de outra versão.")
+    rooms = [
+        (room["id"], room_from_payload(RoomCreate.model_validate({f: room[f] for f in ROOM_FIELDS if f in room})))
+        for room in inputs["rooms"]
+    ]
+    elements = [(e["id"], _ELEMENT.validate_python(e).model_dump()) for e in inputs["elements"]]
+    return rooms, elements
+
+
+def replace_parts(
+    db: Session,
+    model: type[Room] | type[ProjectElement],
+    project_id: str,
+    current: list[Room] | list[ProjectElement],
+    wanted: SavedParts,
+) -> RestoredParts:
+    """Leave the project with `wanted` alone, in this order. Nothing is committed here.
+
+    A deleted room or element comes back with its own id, a random UUID, so that it is still the same one in
+    the comparison with any revision.
+    """
+    existing = {part.id: part for part in current}
+    ids = {part_id for part_id, _ in wanted}
+    removed = [part for part in current if part.id not in ids]
+    for part in removed:
+        db.delete(part)
+    # The lists follow created_at, which a snapshot does not keep. All in the past: what is added later goes last
+    start = datetime.now(UTC) - timedelta(milliseconds=len(wanted))
+    recreated = 0
+    for position, (part_id, values) in enumerate(wanted):
+        part = existing.get(part_id)
+        if part is None:
+            recreated += 1
+            # Not expected, but an id taken by another project must not be touched
+            part = model(id=str(uuid.uuid4()) if db.get(model, part_id) else part_id, project_id=project_id)
+            db.add(part)
+        for field, value in values.items():
+            setattr(part, field, value)
+        part.created_at = start + timedelta(milliseconds=position)
+    return RestoredParts(updated=len(wanted) - recreated, recreated=recreated, removed=len(removed))
 
 
 # --- What changed ---

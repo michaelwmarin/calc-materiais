@@ -50,6 +50,20 @@ class RevisionListOut(BaseModel):
     revisions: list[RevisionOut]  # the newest first
 
 
+class RestoredParts(BaseModel):
+    updated: int  # still there: same id, with the values of the revision
+    recreated: int  # deleted after the revision: back with the id they had
+    removed: int  # not in the revision
+
+
+class RevisionRestoreOut(BaseModel):
+    revision: RevisionOut
+    safety_revision: RevisionOut | None  # the state before; None when there was nothing to keep
+    rooms: RestoredParts
+    elements: RestoredParts
+    unchanged: list[str]  # PT-BR, what a revision never brings back
+
+
 class SnapshotPart(BaseModel):
     """A room or an element, in one line."""
 

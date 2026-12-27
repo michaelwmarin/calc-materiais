@@ -1,16 +1,17 @@
-import { Trash } from "@phosphor-icons/react";
+import { ClockCounterClockwise, Trash } from "@phosphor-icons/react";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import type { Revision } from "@/types/domain";
 
 interface RevisionListProps {
   revisions: Revision[];
   limit: number;
+  onRestore: (revision: Revision) => void;
   onDelete: (revision: Revision) => void;
 }
 
 const count = (value: number, one: string, many: string) => `${value} ${value === 1 ? one : many}`;
 
-export function RevisionList({ revisions, limit, onDelete }: RevisionListProps) {
+export function RevisionList({ revisions, limit, onRestore, onDelete }: RevisionListProps) {
   return (
     <section aria-labelledby="revision-list" className="rounded-lg border border-[#E2E8F0] bg-white">
       <div className="flex items-center justify-between gap-3 border-b border-[#E2E8F0] px-4 py-2.5">
@@ -47,6 +48,15 @@ export function RevisionList({ revisions, limit, onDelete }: RevisionListProps) 
                   ].join(" · ")}
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={() => onRestore(revision)}
+                aria-label={`Restaurar a Rev. ${revision.revision_number}`}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-[#CBD5E1] px-2.5 py-1.5 text-sm font-medium text-[#0F172A] hover:bg-[#F1F5F9] cursor-pointer"
+              >
+                <ClockCounterClockwise size={16} />
+                Restaurar
+              </button>
               <button
                 type="button"
                 onClick={() => onDelete(revision)}

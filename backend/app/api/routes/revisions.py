@@ -1,16 +1,21 @@
-"""Revisions of a project (Obra): save the current state, list, compare and delete."""
+"""Revisions of a project (Obra): save the current state, list, compare, restore and delete."""
+
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
+from sqlalchemy.orm.exc import StaleDataError
 
 from app.api.deps import get_current_user
-from app.api.routes.projects import get_owned_project
+from app.api.routes.projects import get_owned_project, lock_project
 from app.core.audit import audit
 from app.core.database import get_db
+from app.models.element import ProjectElement
 from app.models.project import Project
 from app.models.revision import ProjectRevision
+from app.models.room import Room
 from app.models.user import User
 from app.schemas.comparison import MaterialList
 from app.schemas.revision import (
@@ -20,11 +25,15 @@ from app.schemas.revision import (
     RevisionInfo,
     RevisionListOut,
     RevisionOut,
+    RevisionRestoreOut,
 )
 from app.services.comparison import compare_lists
+from app.services.elements import known_elements
 from app.services.revisions import (
     compare_inputs,
     dump_materials,
+    read_inputs,
+    replace_parts,
     snapshot_inputs,
     snapshot_materials,
     snapshot_parts,
@@ -34,6 +43,11 @@ router = APIRouter(prefix="/api/projects/{project_id}/revisions", tags=["revisio
 
 MAX_REVISIONS_PER_PROJECT = 25
 CURRENT = "current"
+_NOT_RESTORED = [
+    "Compras: orçado, preços e lançamentos",
+    "Nome, tipo, endereço, observações e dados técnicos da obra",
+    "Perda global da lista, que não é salva na obra",
+]
 
 
 def _conflict(detail: str) -> HTTPException:
@@ -48,6 +62,37 @@ def _get_revision(db: Session, project: Project, revision_id: str) -> ProjectRev
     )
     if revision is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Revisão não encontrada.")
+    return revision
+
+
+def _add_revision(
+    db: Session,
+    project: Project,
+    inputs: dict[str, Any],
+    note: str | None,
+    global_loss_pct: float | None,
+    purpose: str = "salvar outra",
+) -> ProjectRevision:
+    # In a single query: whoever does not see a simultaneous save repeats its number, and is refused below
+    saved, last = db.execute(
+        select(func.count(), func.coalesce(func.max(ProjectRevision.revision_number), 0)).where(
+            ProjectRevision.project_id == project.id
+        )
+    ).one()
+    if saved >= MAX_REVISIONS_PER_PROJECT:
+        raise _conflict(
+            f"Esta obra já tem {MAX_REVISIONS_PER_PROJECT} revisões, que é o limite."
+            f" Exclua uma revisão antiga para {purpose}."
+        )
+    revision = ProjectRevision(
+        project_id=project.id,
+        revision_number=last + 1,
+        note=note,
+        global_loss_pct=global_loss_pct,
+        inputs_snapshot=inputs,
+        materials_snapshot=dump_materials(snapshot_materials(project, global_loss_pct)),
+    )
+    db.add(revision)
     return revision
 
 
@@ -113,30 +158,11 @@ def create_revision(
     db: Session = Depends(get_db),
 ) -> RevisionOut:
     project = get_owned_project(db, project_id, current_user)
+    lock_project(db, project)
     inputs = snapshot_inputs(project)
     if not inputs["rooms"] and not inputs["elements"]:
         raise _conflict("Cadastre um cômodo ou um elemento antes de salvar uma revisão.")
-    # In a single query: whoever does not see a simultaneous save repeats its number, and is refused below
-    saved, last = db.execute(
-        select(func.count(), func.coalesce(func.max(ProjectRevision.revision_number), 0)).where(
-            ProjectRevision.project_id == project.id
-        )
-    ).one()
-    if saved >= MAX_REVISIONS_PER_PROJECT:
-        raise _conflict(
-            f"Esta obra já tem {MAX_REVISIONS_PER_PROJECT} revisões, que é o limite."
-            " Exclua uma revisão antiga para salvar outra."
-        )
-    materials = snapshot_materials(project, payload.global_loss_pct)
-    revision = ProjectRevision(
-        project_id=project.id,
-        revision_number=last + 1,
-        note=payload.note,
-        global_loss_pct=payload.global_loss_pct,
-        inputs_snapshot=inputs,
-        materials_snapshot=dump_materials(materials),
-    )
-    db.add(revision)
+    revision = _add_revision(db, project, inputs, payload.note, payload.global_loss_pct)
     try:
         db.commit()
     except IntegrityError:
@@ -196,6 +222,67 @@ def compare_revision(
         rooms=rooms,
         elements=elements,
         materials=compare_lists(MaterialList.model_validate(first.materials_snapshot), materials),
+    )
+
+
+@router.post("/{revision_id}/restore", response_model=RevisionRestoreOut)
+def restore_revision(
+    project_id: str,
+    revision_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> RevisionRestoreOut:
+    """Put the rooms and elements of the revision in place of the current ones, which are saved before.
+
+    All in one transaction. Purchases and the data of the project itself are left alone.
+    """
+    project = get_owned_project(db, project_id, current_user)
+    lock_project(db, project)
+    revision = _get_revision(db, project, revision_id)
+    try:
+        rooms, elements = read_inputs(revision.inputs_snapshot)
+    except (KeyError, ValueError):
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Esta revisão tem dados que esta versão do sistema não aceita. A obra não foi alterada.",
+        ) from None
+    inputs = snapshot_inputs(project)
+    safety = None
+    try:
+        if inputs["rooms"] or inputs["elements"]:
+            note = f"Antes de restaurar Rev. {revision.revision_number}"
+            safety = _add_revision(db, project, inputs, note, None, "restaurar: a obra atual é salva antes")
+            db.flush()
+        restored_rooms = replace_parts(db, Room, project.id, project.rooms, rooms)
+        restored_elements = replace_parts(db, ProjectElement, project.id, known_elements(project), elements)
+        db.commit()
+    except (IntegrityError, StaleDataError):
+        db.rollback()
+        raise _conflict("A obra mudou enquanto era restaurada. Atualize a página e tente de novo.") from None
+    except Exception:
+        db.rollback()
+        raise
+    # Only this event: the revision saved along with it was not asked for, and is in the details
+    audit(
+        "revision_restored",
+        request,
+        user=current_user.id,
+        project=project.id,
+        label=project.name,
+        revision=revision.revision_number,
+        **({"safety_revision": safety.revision_number} if safety else {}),
+        updated=restored_rooms.updated + restored_elements.updated,
+        recreated=restored_rooms.recreated + restored_elements.recreated,
+        removed=restored_rooms.removed + restored_elements.removed,
+    )
+    return RevisionRestoreOut(
+        revision=_summary_of_loaded(revision),
+        safety_revision=_summary_of_loaded(safety) if safety else None,
+        rooms=restored_rooms,
+        elements=restored_elements,
+        unchanged=_NOT_RESTORED,
     )
 
 

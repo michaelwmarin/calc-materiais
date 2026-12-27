@@ -484,7 +484,7 @@ def test_access(
     base = f"/api/projects/{project['id']}/revisions"
     requests = [
         ("GET", base), ("POST", base), ("GET", f"{base}/{saved}"), ("DELETE", f"{base}/{saved}"),
-        ("GET", f"{base}/{saved}/compare?against=current"),
+        ("GET", f"{base}/{saved}/compare?against=current"), ("POST", f"{base}/{saved}/restore"),
     ]
     other = _other_user(client, db_session)
     client.cookies.clear()
@@ -504,7 +504,7 @@ def test_access(
         url = f"/api/projects/{mine}/revisions"
         for method, path in (
             ("GET", f"/{saved}"), ("DELETE", f"/{saved}"), ("GET", f"/{saved}/compare?against=current"),
-            ("GET", f"/{own}/compare?against={saved}"),
+            ("GET", f"/{own}/compare?against={saved}"), ("POST", f"/{saved}/restore"),
         ):
             assert client.request(method, url + path, headers=headers).status_code == 404
     assert call("GET")["revisions"][0]["id"] == saved

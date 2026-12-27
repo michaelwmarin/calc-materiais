@@ -21,7 +21,7 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **788 testes**, em SQLite na memória |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **810 testes**, em SQLite na memória |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
 
@@ -133,7 +133,7 @@ calc-materiais/
 │   │   ├── obras/page.tsx               # Lista de obras, nova obra, duplicação e obras-modelo
 │   │   ├── obras/[id]/page.tsx          # Cômodos, elementos fora deles, lista e compras
 │   │   ├── obras/[id]/comparar/page.tsx # Comparativo de cenários
-│   │   ├── obras/[id]/revisoes/page.tsx # Revisões: salvar, listar, comparar e excluir
+│   │   ├── obras/[id]/revisoes/page.tsx # Revisões: salvar, listar, comparar, restaurar e excluir
 │   │   ├── conta/page.tsx               # Senha, 2FA e identidade no PDF (BrandingSection)
 │   │   ├── configuracoes/page.tsx       # Abas Usuários, SMTP / E-mail e Auditoria (admin)
 │   │   ├── health/route.ts              # Verificação de saúde do frontend
@@ -153,7 +153,7 @@ calc-materiais/
 │   │   ├── WaterproofingSummary.tsx     # Impermeabilização no cartão do cômodo
 │   │   ├── DrywallCeilingSummary.tsx    # Forro de drywall no cartão do cômodo
 │   │   ├── compare/                     # Comparativo: atalhos, campos de cada cenário e resultado
-│   │   ├── revisions/                   # Revisões: formulário, lista, comparação e mudanças nas medidas
+│   │   ├── revisions/                   # Revisões: formulário, lista, comparação, mudanças nas medidas e aviso da restauração
 │   │   ├── MaterialDiffTable.tsx        # Duas listas de materiais lado a lado, sem saber de onde vêm
 │   │   ├── RoomPlan.tsx                 # Prévia 2D em SVG, no formulário e no cartão do cômodo
 │   │   └── ProjectFormModal.tsx, Modal.tsx
@@ -216,6 +216,7 @@ Atrás do Hub, os endereços externos recebem também o prefixo `/materiais`.
 | `POST /api/projects/{id}/compare` | Dono ou admin | Compara dois cenários: `a` e `b` são cômodos completos, com os limites de `RoomCreate`, e `loss_override_pct` é opcional. Só calcula: não grava nem gera evento de auditoria. Campo desconhecido no corpo responde `422` |
 | `GET/POST /api/projects/{id}/revisions` | Dono ou admin | Lista leve, com `limit`, e salvamento, com `note` e `global_loss_pct` opcionais. `409` no limite, em salvamentos simultâneos ou em obra vazia |
 | `GET/DELETE .../revisions/{revision_id}` · `GET .../revisions/{revision_id}/compare?against=` | Dono ou admin | Detalhe, exclusão e comparação com outra revisão ou com `current`. Revisão de outra obra: `404` |
+| `POST .../revisions/{revision_id}/restore` | Dono ou admin | Restaura cômodos e elementos, sem corpo. Responde a revisão, a cópia de segurança (`safety_revision`, `null` em obra vazia), as contagens e o que não mudou. `409` no limite de 25 ou em conflito; `422` se a revisão não for aceita pelos schemas atuais |
 | `GET/PUT /api/account/branding` · `GET/PUT/DELETE /api/account/branding/logo` | Conta conectada | Identidade no PDF da própria conta. A logo vai como bytes crus no corpo, em `image/png` ou `image/jpeg`; `413` acima de 1 MB (1.000.000 de bytes), `415` para outro tipo e `422` para conteúdo inválido |
 | `GET /api/projects/{id}/purchases` · `POST .../purchases/start` · `POST .../purchases/refresh` | Dono ou admin | Resumo Orçado × Comprado, início das compras e atualização do orçado. `409` ao iniciar duas vezes ou alterar antes de iniciar |
 | `PATCH .../purchases/items/{item_key}` · `POST .../purchases/entries` · `PUT/DELETE .../purchases/entries/{id}` | Dono ou admin | Preço previsto e conclusão manual; compras parciais (`buy_remaining` compra o que falta). Toda alteração devolve o resumo |
@@ -250,7 +251,11 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Rollback do comparativo**: sem migração e sem dado salvo, voltar para `7f233ff` não exige alterar dados nem limpar etapas.
 * **Revisões** (`services/revisions.py`): `inputs_snapshot` guarda cômodos e elementos com todas as configurações preenchidas e as medidas já descritas; `materials_snapshot`, a `MaterialList` sem memória de cálculo. Nenhum dos dois é recalculado depois, e um campo que não existia na época é ignorado na comparação. Na obra real de 12 cômodos, uma revisão tem cerca de 31 KB em JSON e 5 KB em disco, comprimida pelo PostgreSQL. Não entram endereço, responsável, ART/RRT, observações da obra, dono nem marca.
 * **Comparação de revisões**: `GET .../compare?against=` usa `compare_lists()`, o mesmo do comparativo de cenários. O estado atual é calculado com a perda global da revisão A, para não criar diferença artificial. Cômodos e elementos são alinhados pelo `id`: excluir e recriar um cômodo aparece como removido e adicionado. Um campo de configuração novo precisa de rótulo em `_FIELDS`, conferido por teste.
-* **Número e limite das revisões**: `max + 1` e 25 por obra (`MAX_REVISIONS_PER_PROJECT`). Só o número da revisão mais recente volta a ser usado, se ela for excluída. Salvamentos simultâneos disputam o mesmo número, e a constraint única recusa os demais com `409`. Criar e excluir gravam `revision_created` e `revision_deleted`, sem a observação.
+* **Número e limite das revisões**: `max + 1` e 25 por obra (`MAX_REVISIONS_PER_PROJECT`). Só o número da revisão mais recente volta a ser usado, se ela for excluída. Salvar, restaurar e excluir a obra passam por `lock_project()`, que trava primeiro a obra e depois cômodos e elementos (`SELECT ... FOR UPDATE`), sempre nessa ordem, para não haver deadlock. A constraint única continua como segunda barreira, com `409`. Criar e excluir gravam `revision_created` e `revision_deleted`, sem a observação.
+* **Restauração** (`restore_revision`): valida o snapshot inteiro antes de gravar (campos ausentes recebem o padrão atual) e faz tudo em uma transação, com a cópia de segurança. Atualiza pelo `id`, remove o que sobra e recria com o **`id` original** o que foi excluído, para `Rev. X × Atual` não mostrar removido e adicionado; só usa um `id` novo se o original já existir em outra obra. `created_at` é regravado em milissegundos crescentes, todos no passado, para manter a ordem da revisão. Elementos de tipo desconhecido não são tocados.
+* **O que a restauração não altera**: compras, nome, tipo, endereço, observações, responsável técnico e ART/RRT. A `global_loss_pct` pertence só à revisão e também não volta; a cópia de segurança a grava como `null`.
+* **Auditoria da restauração**: um único `revision_restored`, com o número da revisão, o da cópia de segurança e as contagens. A cópia automática não gera `revision_created`.
+* **Rollback do Lote 21**: testado com o código de `208bca7` sobre o mesmo PostgreSQL. Obra, lista, compras, CSV, PDF, revisões e auditoria abrem, sem perda; a rota de restauração responde `404`, e o evento aparece pelo código, sem rótulo.
 * **Rollback das revisões**: `600b9c5` funciona com a `0008` aplicada e revisões salvas, com resultados idênticos, e as exclui junto com a obra. Não executar `downgrade`, que apagaria as revisões, nem `alembic` pela imagem antiga, que não conhece a `0008`.
 * **Rollback do Lote 18**: testado com o código de `f54f37c` sobre dados gravados pela versão nova. Obra, lista, PDF, CSV, compras e revisões abrem. `reinforcement_*`, `sand_bulking_pct` e `purpose` são ignorados na leitura e ficam no banco, mas **são descartados se o cômodo ou o elemento for editado e salvo na versão antiga**. Com eles no orçado, `diverged` fica verdadeiro; não atualizar o orçado durante a reversão.
 * **Módulo novo por cômodo**: vira um campo opcional de `ExtrasConfig` (`calculation.py`), sem migração. Com o campo ausente, os resultados devem ser os mesmos de antes.
@@ -281,7 +286,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Auditoria** (`audit.py` e `audit_store.py`): `audit()` escreve no log e põe o evento numa fila em memória; uma thread grava na tabela com sessão própria, então uma falha do banco não afeta a requisição. Eventos provocáveis de fora têm teto de 20 por hora por origem (IPv4, `/64` ou conta) e 1.000 por dia no total; o excesso vira resumos em 1, 10, 100 etc. eventos descartados. A contagem usa o Redis, com memória como alternativa. A limpeza roda ao iniciar e a cada 6 horas. Um evento novo precisa de regra em `EVENT_RULES`, se for frequente, e de rótulo em `AuditLogPanel.tsx`.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **788 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **810 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
 
 ## 7. Comandos Úteis
@@ -316,10 +321,10 @@ docker compose exec nginx nginx -t
 
 ## 8. Roadmap / Pendências
 
-- **Em produção:** `f54f37c` (Lote 17, histórico de revisões), banco em `0008_project_revisions` e 13 tabelas no backup. A prévia é esquemática, sem escala, não entra no PDF e não substitui o projeto arquitetônico. O `RoomFormModal.tsx` mantém a janela e os dados quando o salvamento falha, e os modelos prontos trazem a lista de vãos.
-- **Lote 18** concluído localmente, aguardando deploy: perda global sem efeito em soleiras e peitoris por peça, `consumo:` no WhatsApp, tela de reforço, inchamento da areia e identificação da peça de concreto. Sem migração e com 788 testes. O retorno é para `f54f37c`.
-- **Higiene do Docker feita em 2026-12-26:** cache de build, imagens de retorno antigas e scripts de rollback antigos removidos. Restam as imagens de retorno `:pre-lote16` (`7f233ff`) e `:pre-lote17` (`600b9c5`), com um script para cada.
-- A restauração de uma revisão fica para o futuro.
+- **Em produção:** `208bca7` (Lote 18, ajustes nos cálculos), banco em `0008_project_revisions` e 13 tabelas no backup. A prévia é esquemática, sem escala, não entra no PDF e não substitui o projeto arquitetônico. O `RoomFormModal.tsx` mantém a janela e os dados quando o salvamento falha, e os modelos prontos trazem a lista de vãos.
+- **Lote 18** em produção: perda global sem efeito em soleiras e peitoris por peça, `consumo:` no WhatsApp, tela de reforço, inchamento da areia e identificação da peça de concreto. Sem migração. O retorno é para `f54f37c`.
+- **Higiene do Docker feita em 2026-12-26:** cache de build, imagens de retorno antigas e scripts de rollback antigos removidos. As imagens de retorno são `:pre-lote16` (`7f233ff`), `:pre-lote17` (`600b9c5`) e `:pre-lote18` (`f54f37c`), com um script para cada.
+- **Lote 21** concluído localmente, aguardando deploy nesta VM: restauração de uma revisão, com cópia de segurança automática da obra atual. Sem migração e com 810 testes. O retorno é para `208bca7`, sem perda de dados.
 - **Fase 4, na ordem:** Lote 15 (prévia 2D em SVG, na tela; em produção), Lote 16 (comparativo de cenários, sem salvar; em produção) e Lote 17 (histórico de revisões, com a migração `0008`; em produção). Com ele, a fase está fechada. Restam o item 18 (Fase 5) e o backlog da Fase 3, com as paredes de drywall. Detalhes no `ROADMAP.md`.
 - **`BASE_PATH` no backend:** no Lote 14, o `BasePathMiddleware`, em `main.py`, substitui o `root_path` do `FastAPI(...)`, que emitia aviso de depreciação. Não trocar pelo `--root-path` do Uvicorn: ele acrescenta o prefixo ao caminho, e `/materiais/api/...` passa a responder 404 quando o proxy o mantém. O `test_base_path.py` cobre os dois casos.
 - Permitir que o administrador remova o 2FA de um usuário pelo painel; hoje é preciso alterar o banco (ver `README.md`).

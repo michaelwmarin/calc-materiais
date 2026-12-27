@@ -20,6 +20,7 @@ import type {
   Revision,
   RevisionComparison,
   RevisionList,
+  RevisionRestore,
   RoomItem,
   RoomPayload,
   RoomTemplate,
@@ -257,6 +258,8 @@ export const api = {
     request<RevisionComparison>(
       `/api/projects/${projectId}/revisions/${revisionId}/compare?against=${encodeURIComponent(against)}`,
     ),
+  restoreRevision: (projectId: string, revisionId: string) =>
+    request<RevisionRestore>(`/api/projects/${projectId}/revisions/${revisionId}/restore`, { method: "POST" }),
   deleteRevision: (projectId: string, revisionId: string) =>
     request<void>(`/api/projects/${projectId}/revisions/${revisionId}`, { method: "DELETE" }),
   compareScenarios: (projectId: string, payload: ComparisonPayload) =>

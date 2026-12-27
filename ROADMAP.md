@@ -66,7 +66,7 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 
 15. **Prévia esquemática 2D (SVG) por ambiente.** Planta simples, paredes, área bruta, vãos descontados e paginação reta × diagonal. *(concluído, em produção: `7f233ff`)*
 16. **Comparativo de cenários.** Lado a lado: por exemplo, bloco cerâmico × bloco de concreto, ou tinta econômica × premium. A parede de drywall entra na comparação quando tiver cálculo (item 12). *(concluído, em produção: `600b9c5`)*
-17. **Histórico de revisões (snapshots).** Salva versões da obra por um botão e compara, por exemplo, a revisão 1 com a 2 ou com o estado atual. *(concluído, em produção: `f54f37c`, `0008_project_revisions`)*
+17. **Histórico de revisões (snapshots).** Salva versões da obra por um botão e compara, por exemplo, a revisão 1 com a 2 ou com o estado atual. *(concluído, em produção: `f54f37c`, `0008_project_revisions`)* A restauração de uma revisão está concluída localmente, no Lote 21.
 
 **Ordem de execução:**
 
@@ -76,7 +76,8 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 | 15 | Item 15: prévia 2D em SVG, na tela (abaixo) | Não | Em produção (`7f233ff`) |
 | 16 | Item 16: comparativo de cenários, sem salvar (abaixo) | Não | Em produção (`600b9c5`) |
 | 17 | Item 17: histórico de revisões (abaixo) | `0008` | Em produção (`f54f37c`, 13 tabelas no backup) |
-| 18 | Ajustes nos cálculos existentes, sem item novo (abaixo) | Não | Concluído localmente, aguardando deploy |
+| 18 | Ajustes nos cálculos existentes, sem item novo (abaixo) | Não | Em produção (`208bca7`, `0008_project_revisions`, 13 tabelas no backup) |
+| 21 | Restauração de uma revisão, complemento do item 17 (abaixo) | Não | Concluído localmente, aguardando deploy nesta VM |
 
 **No Lote 14:**
 
@@ -120,7 +121,16 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 - **Identificação da peça:** "Verga ou contraverga" e "Calçada ou piso externo", opcionais, nos formatos que combinam. É só um texto: não cria formato nem muda o cálculo. O aviso de que não há aço nem armadura continua em todas as saídas.
 - **Rollback para `f54f37c`:** as obras abrem, mas a tela, o inchamento e a identificação são ignorados, e **se perdem se o cômodo ou o elemento for editado e salvo na versão antiga**. Detalhes no `README.md`.
 
-**Fechamento da Fase 4 — evolução futura, sem data:** restaurar uma revisão, devolvendo à obra as medidas salvas nela. O backlog da Fase 3 (acima) e o item 18 (Fase 5) também continuam pendentes.
+**No Lote 21** (sem migração: o banco continua em `0008_project_revisions`):
+
+- **O que faz:** o botão "Restaurar", na página Revisões, devolve à obra os cômodos e os elementos fora dos cômodos salvos naquela revisão. O que foi criado depois dela sai da obra, e o que foi excluído volta.
+- **Cópia de segurança:** a obra atual é salva antes, sozinha, como uma nova revisão com a observação "Antes de restaurar Rev. X". Para desfazer, basta restaurar essa revisão. Uma obra vazia não tem o que salvar.
+- **O que não muda:** Compras (orçado, preços e lançamentos), nome, tipo, endereço, observações e responsável técnico. A perda global também não, porque não é salva na obra. Se o cálculo ficar diferente do orçado, a aba Compras avisa.
+- **Limite:** com 25 revisões, é preciso excluir uma antiga antes de restaurar, a não ser que a obra esteja vazia.
+- **Tudo ou nada:** se algo falhar, a obra continua como estava e nenhuma revisão é criada.
+- **Rollback para `208bca7`:** não há perda de dados. As obras restauradas e as revisões automáticas abrem normalmente; só o botão "Restaurar" deixa de existir.
+
+**Fechamento da Fase 4:** com a restauração, não resta evolução planejada para o item 17. O backlog da Fase 3 (acima) e o item 18 (Fase 5) continuam pendentes.
 
 ## Fase 5 — Modo aberto
 
