@@ -1,6 +1,7 @@
 import { openingPosition } from "@/lib/floorPlan";
 import type {
   DrywallCeilingConfig,
+  DrywallWallConfig,
   ExtrasConfig,
   MasonryConfig,
   Opening,
@@ -91,12 +92,48 @@ export const DEFAULT_DRYWALL_CEILING: DrywallCeilingConfig = {
   tape_roll_m: 50,
   compound_kg_m2: 0.45,
   compound_pail_kg: 15,
+  joiners_enabled: false,
+  joiners_un_bar: 1,
+  metal_screws_enabled: false,
+  metal_screws_un_m2: 2,
+  anchors_enabled: false,
+  anchors_un_hanger: 1,
+  insulation_enabled: false,
+  insulation_type: "VIDRO",
+  insulation_roll_m2: 15,
 };
 
-/** Extras no formulário, onde impermeabilização e forro estão sempre preenchidos, ligados ou não. */
+export const DEFAULT_DRYWALL_WALL: DrywallWallConfig = {
+  enabled: false,
+  source: "SUPERFICIE",
+  manual_length_m: 3,
+  manual_height_m: 2.7,
+  manual_openings_m2: 0,
+  board_type: "ST",
+  board_size: "120x240",
+  boards_per_face: 1,
+  stud_spacing_cm: 60,
+  profile_mm: "48",
+  profile_bar_m: 3,
+  loss_pct: 10,
+  screws_un_m: 7.5,
+  metal_screws_un_m2: 2,
+  finishing: true,
+  tape_type: "PAPEL",
+  tape_m_m2: 1.5,
+  tape_roll_m: 50,
+  compound_kg_m2: 0.45,
+  compound_pail_kg: 15,
+  insulation_enabled: false,
+  insulation_type: "VIDRO",
+  insulation_roll_m2: 15,
+};
+
+/** Extras no formulário, onde impermeabilização, forro e parede estão sempre preenchidos, ligados ou não. */
 export interface FormExtras extends ExtrasConfig {
   waterproofing: WaterproofingConfig;
   drywall_ceiling: DrywallCeilingConfig;
+  drywall_wall: DrywallWallConfig;
 }
 
 export const DEFAULT_EXTRAS: FormExtras = {
@@ -117,6 +154,7 @@ export const DEFAULT_EXTRAS: FormExtras = {
   },
   waterproofing: DEFAULT_WATERPROOFING,
   drywall_ceiling: DEFAULT_DRYWALL_CEILING,
+  drywall_wall: DEFAULT_DRYWALL_WALL,
 };
 
 /** Limites da API para os campos de rodapé, soleira e peitoril. */
@@ -161,6 +199,27 @@ export const DRYWALL_LIMITS = {
   tape_roll_m: { min: 5, max: 500 },
   compound_kg_m2: { min: 0.05, max: 5 },
   compound_pail_kg: { min: 0.5, max: 50 },
+  joiners_un_bar: { min: 0.1, max: 10 },
+  metal_screws_un_m2: { min: 0.1, max: 20 },
+  anchors_un_hanger: { min: 1, max: 10 },
+  insulation_roll_m2: { min: 1, max: 100 },
+} as const;
+
+/** Limites da API para os campos da parede de drywall. */
+export const DRYWALL_WALL_LIMITS = {
+  manual_length_m: { min: 0.1, max: 500 },
+  manual_height_m: { min: 0.1, max: 30 },
+  manual_openings_m2: { min: 0, max: 1000 },
+  stud_spacing_cm: { min: 20, max: 60 },
+  profile_bar_m: { min: 0.5, max: 12 },
+  loss_pct: { min: 0, max: 50 },
+  screws_un_m: { min: 1, max: 50 },
+  metal_screws_un_m2: { min: 0.1, max: 20 },
+  tape_m_m2: { min: 0.1, max: 20 },
+  tape_roll_m: { min: 5, max: 500 },
+  compound_kg_m2: { min: 0.05, max: 5 },
+  compound_pail_kg: { min: 0.5, max: 50 },
+  insulation_roll_m2: { min: 1, max: 100 },
 } as const;
 
 export const MAX_OPENINGS = 30;
@@ -240,6 +299,7 @@ export function fillExtras(saved: ExtrasConfig | null): FormExtras {
       protection: { ...waterproofing.protection, ...proofing?.protection },
     },
     drywall_ceiling: { ...DEFAULT_DRYWALL_CEILING, ...saved?.drywall_ceiling },
+    drywall_wall: { ...DEFAULT_DRYWALL_WALL, ...saved?.drywall_wall },
   };
 }
 
@@ -277,7 +337,10 @@ export function cleanExtras(extras: FormExtras, surfaceType: SurfaceType): Extra
   const drywall_ceiling = extras.drywall_ceiling.enabled
     ? cleanGroup(extras.drywall_ceiling, DEFAULT_DRYWALL_CEILING, DRYWALL_LIMITS)
     : null;
-  if (openings.length === 0 && !finishes.enabled && !waterproofing && !drywall_ceiling) return null;
+  const drywall_wall = extras.drywall_wall.enabled
+    ? cleanGroup(extras.drywall_wall, DEFAULT_DRYWALL_WALL, DRYWALL_WALL_LIMITS)
+    : null;
+  if (openings.length === 0 && !finishes.enabled && !waterproofing && !drywall_ceiling && !drywall_wall) return null;
   const defaults = DEFAULT_EXTRAS.finishes;
   return {
     ...extras,
@@ -290,5 +353,6 @@ export function cleanExtras(extras: FormExtras, surfaceType: SurfaceType): Extra
     },
     waterproofing,
     drywall_ceiling,
+    drywall_wall,
   };
 }

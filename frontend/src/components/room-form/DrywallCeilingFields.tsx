@@ -1,5 +1,6 @@
 import { DRYWALL_LIMITS as LIMITS } from "@/components/room-form/defaults";
 import { FIELD_GRID_CLASS, FieldGroup, SelectField } from "@/components/room-form/FieldGroup";
+import { InsulationFields } from "@/components/room-form/InsulationFields";
 import { ModuleSection, type ModuleFieldsProps } from "@/components/room-form/ModuleSection";
 import { NumberField } from "@/components/room-form/NumberField";
 import { BOARD_SIZES, BOARD_TYPES, PERIMETER_PROFILES } from "@/lib/drywall";
@@ -96,10 +97,41 @@ export function DrywallCeilingFields({ config, setConfig, surfaceType }: Drywall
             </div>
           </details>
 
+          <div className="space-y-1">
+            <p className="text-xs font-semibold text-[#0F172A]">Acessórios (opcionais)</p>
+            <div className="divide-y divide-[#E2E8F0] rounded bg-[#F8FAFC]">
+              <FieldGroup
+                label="União F530 (emenda das barras)"
+                enabled={config.joiners_enabled}
+                onToggle={(joiners_enabled) => change({ joiners_enabled })}
+              >
+                <div className={FIELD_GRID_CLASS}>{numberField("joiners_un_bar", "Uniões por barra")}</div>
+              </FieldGroup>
+              <FieldGroup
+                label="Parafuso metal-metal"
+                enabled={config.metal_screws_enabled}
+                onToggle={(metal_screws_enabled) => change({ metal_screws_enabled })}
+              >
+                <div className={FIELD_GRID_CLASS}>{numberField("metal_screws_un_m2", "Unidades por m²")}</div>
+              </FieldGroup>
+              <FieldGroup
+                label="Bucha ou pino de fixação na laje"
+                enabled={config.anchors_enabled}
+                onToggle={(anchors_enabled) => change({ anchors_enabled })}
+              >
+                <div className={FIELD_GRID_CLASS}>{numberField("anchors_un_hanger", "Un. por tirante")}</div>
+              </FieldGroup>
+              <InsulationFields
+                idPrefix="drywall"
+                config={config}
+                onChange={change}
+              />
+            </div>
+          </div>
+
           <p className="text-xs text-[#475569]">
-            Os consumos são referências e variam por fabricante e espaçamento: confira a ficha técnica. Não
-            entram nesta estimativa: união F530, bucha ou pino de fixação na laje, parafuso metal-metal e
-            isolamento (lã de vidro ou de rocha).
+            Os consumos são referências e variam por fabricante e espaçamento: confira a ficha técnica. A fixação
+            do perfil de contorno nas paredes não entra nesta estimativa.
           </p>
         </div>
       )}

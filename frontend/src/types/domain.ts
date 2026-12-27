@@ -221,8 +221,16 @@ export interface WaterproofingConfig {
 export type BoardType = "ST" | "RU" | "RF";
 export type BoardSize = "120x180" | "120x240";
 export type PerimeterProfile = "TABICA" | "CANTONEIRA";
+export type InsulationType = "VIDRO" | "PET" | "ROCHA";
 
-export interface DrywallCeilingConfig {
+/** Lã termoacústica, igual no forro e na parede. */
+export interface InsulationConfig {
+  insulation_enabled: boolean;
+  insulation_type: InsulationType;
+  insulation_roll_m2: number;
+}
+
+export interface DrywallCeilingConfig extends InsulationConfig {
   enabled: boolean;
   board_type: BoardType;
   board_size: BoardSize;
@@ -240,6 +248,45 @@ export interface DrywallCeilingConfig {
   tape_roll_m: number;
   compound_kg_m2: number;
   compound_pail_kg: number;
+  /** Acessórios, desligados por padrão. */
+  joiners_enabled: boolean;
+  joiners_un_bar: number;
+  metal_screws_enabled: boolean;
+  metal_screws_un_m2: number;
+  anchors_enabled: boolean;
+  anchors_un_hanger: number;
+}
+
+export type DrywallWallSource = "SUPERFICIE" | "MANUAL";
+export type DrywallProfile = "48" | "70" | "90";
+export type DrywallTape = "PAPEL" | "TELADA";
+
+export interface DrywallWallConfig extends InsulationConfig {
+  enabled: boolean;
+  /** SUPERFICIE: todas as paredes do cômodo, ou o muro inteiro. MANUAL: só o trecho informado. */
+  source: DrywallWallSource;
+  manual_length_m: number;
+  manual_height_m: number;
+  manual_openings_m2: number;
+  board_type: BoardType;
+  board_size: BoardSize;
+  /** 1 ou 2. */
+  boards_per_face: number;
+  stud_spacing_cm: number;
+  /** Só identifica guias e montantes. */
+  profile_mm: DrywallProfile;
+  profile_bar_m: number;
+  loss_pct: number;
+  /** Por metro de montante, em cada face. */
+  screws_un_m: number;
+  metal_screws_un_m2: number;
+  finishing: boolean;
+  tape_type: DrywallTape;
+  /** Fita e massa por m² de cada face. */
+  tape_m_m2: number;
+  tape_roll_m: number;
+  compound_kg_m2: number;
+  compound_pail_kg: number;
 }
 
 /** Coluna JSON comum aos módulos que não têm coluna própria. */
@@ -248,9 +295,10 @@ export interface ExtrasConfig {
   /** De onde sai a área descontada das paredes; com a lista vazia, vale sempre a manual. */
   openings_source: "LISTA" | "MANUAL";
   finishes: FinishesConfig;
-  /** Os dois abaixo ficam ausentes ou nulos com o módulo desligado. */
+  /** Os três abaixo ficam ausentes ou nulos com o módulo desligado. */
   waterproofing?: WaterproofingConfig | null;
   drywall_ceiling?: DrywallCeilingConfig | null;
+  drywall_wall?: DrywallWallConfig | null;
 }
 
 export interface RoomGeometryResult {
@@ -421,6 +469,39 @@ export interface DrywallCeilingResult {
   screws_count: number;
   tape_m: number;
   compound_kg: number;
+  /** 0 com o acessório desligado. */
+  joiners: number;
+  metal_screws: number;
+  anchors: number;
+  insulation_m2: number;
+}
+
+export interface DrywallWallResult {
+  source: DrywallWallSource;
+  board_type: BoardType;
+  board_size: BoardSize;
+  boards_per_face: number;
+  stud_spacing_cm: number;
+  profile_mm: DrywallProfile;
+  profile_bar_m: number;
+  length_m: number;
+  height_m: number;
+  /** De uma face, sem os vãos. */
+  area_m2: number;
+  loss_pct: number;
+  boards_m2: number;
+  boards_count: number;
+  guides_m: number;
+  guides_bars_count: number;
+  studs_count: number;
+  studs_m: number;
+  studs_bars_count: number;
+  screws: number;
+  long_screws: number;
+  metal_screws: number;
+  tape_m: number;
+  compound_kg: number;
+  insulation_m2: number;
 }
 
 export interface RoomCalculationSummary {
@@ -432,6 +513,7 @@ export interface RoomCalculationSummary {
   finishes: FinishesResult | null;
   waterproofing: WaterproofingResult | null;
   drywall_ceiling: DrywallCeilingResult | null;
+  drywall_wall: DrywallWallResult | null;
 }
 
 export interface RoomPayload {
@@ -673,6 +755,7 @@ export interface ItemCalculation {
   reserve?: string | null;
   water_note?: string | null;
   sand_note?: string | null;
+  estimate_note?: string | null;
   parcels: CalculationParcel[];
 }
 

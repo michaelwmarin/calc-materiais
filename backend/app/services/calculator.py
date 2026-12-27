@@ -7,7 +7,7 @@ Covers the construction stages based on standard Brazilian TCPO/SINAPI consumpti
 4. Pintura (sealer, putty, paint broken into 18 L cans and 3.6 L gallons)
 
 Openings, baseboards, thresholds and window sills are in `finishes.py`; waterproofing, in `waterproofing.py`;
-the drywall ceiling, in `drywall.py`; the concrete, which belongs to no room, in `concrete.py`.
+drywall ceilings and walls, in `drywall.py`; the concrete, which belongs to no room, in `concrete.py`.
 """
 
 from dataclasses import dataclass
@@ -31,7 +31,7 @@ from app.schemas.calculation import (
     TilingConfig,
     TilingResult,
 )
-from app.services.drywall import calculate_drywall_ceiling
+from app.services.drywall import calculate_drywall_ceiling, calculate_drywall_wall
 from app.services.finishes import calculate_finishes, effective_openings_area
 from app.services.formatting import _fmt_int_pt
 from app.services.mortar import MORTAR_MIX_SPECS, compute_mortar_layer
@@ -427,6 +427,7 @@ def calculate_room(
         if pt_cfg.enabled:
             painting_res = calculate_painting(geometry, pt_cfg, loss_override_pct)
 
+    sides = [length_m] if surface_type == "MURO" else [width_m, length_m] * 2
     return RoomCalculationSummary(
         geometry=geometry,
         masonry=masonry_res,
@@ -436,4 +437,7 @@ def calculate_room(
         finishes=calculate_finishes(geometry, extras, loss_override_pct) if extras else None,
         waterproofing=calculate_waterproofing(geometry, extras, loss_override_pct) if extras else None,
         drywall_ceiling=calculate_drywall_ceiling(geometry, extras, loss_override_pct) if extras else None,
+        drywall_wall=(
+            calculate_drywall_wall(geometry, sides, ceiling_height_m, extras, loss_override_pct) if extras else None
+        ),
     )

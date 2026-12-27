@@ -2,7 +2,7 @@ import { BOARD_SIZES, PERIMETER_PROFILES } from "@/lib/drywall";
 import { formatNumber } from "@/lib/format";
 import type { DrywallCeilingResult } from "@/types/domain";
 
-function Bars({ count, length }: { count: number; length: number }) {
+export function Bars({ count, length }: { count: number; length: number }) {
   return (
     <>
       <strong>
@@ -15,6 +15,13 @@ function Bars({ count, length }: { count: number; length: number }) {
 
 /** Quadro do cômodo com o forro de drywall. */
 export function DrywallCeilingSummary({ result }: { result: DrywallCeilingResult }) {
+  const units = (label: string, demand: number) => demand > 0 && `${label}: ${Math.ceil(demand)} un`;
+  const accessories = [
+    units("União F530", result.joiners),
+    units("Metal-metal", result.metal_screws),
+    units("Bucha ou pino", result.anchors),
+    result.insulation_m2 > 0 && `Lã: ${formatNumber(result.insulation_m2, 1)} m²`,
+  ].filter(Boolean);
   return (
     <div className="rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 space-y-1.5 text-xs">
       <div className="font-bold text-[#0F172A]">
@@ -38,6 +45,9 @@ export function DrywallCeilingSummary({ result }: { result: DrywallCeilingResult
         {result.tape_m > 0 &&
           ` · Fita: ${formatNumber(result.tape_m, 1)} m · Massa: ${formatNumber(result.compound_kg, 1)} kg`}
       </div>
+      {accessories.length > 0 && (
+        <div className="font-mono-metric text-[#334155]">Acessórios: {accessories.join(" · ")}</div>
+      )}
       <p className="text-[#475569]">Consumos de referência, editáveis no cômodo: confira a ficha do fabricante.</p>
     </div>
   );

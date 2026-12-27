@@ -70,7 +70,17 @@ FULL: dict[str, Any] = {
             "enabled": True, "board_type": "RU", "board_size": "120x240", "perimeter_profile": "CANTONEIRA",
             "perimeter_bar_m": 2.5, "loss_pct": 8.0, "f530_m_m2": 2.0, "f530_bar_m": 6.0, "hangers_un_m2": 2.0,
             "screws_un_m2": 16.0, "finishing": False, "tape_m_m2": 1.6, "tape_roll_m": 150.0,
-            "compound_kg_m2": 0.5, "compound_pail_kg": 5.0,
+            "compound_kg_m2": 0.5, "compound_pail_kg": 5.0, "joiners_enabled": True, "joiners_un_bar": 2.0,
+            "metal_screws_enabled": True, "metal_screws_un_m2": 3.0, "anchors_enabled": True, "anchors_un_hanger": 2.0,
+            "insulation_enabled": True, "insulation_type": "PET", "insulation_roll_m2": 12.0,
+        },
+        "drywall_wall": {
+            "enabled": True, "source": "MANUAL", "manual_length_m": 4.5, "manual_height_m": 2.6,
+            "manual_openings_m2": 1.7, "board_type": "RF", "board_size": "120x180", "boards_per_face": 2,
+            "stud_spacing_cm": 40.0, "profile_mm": "70", "profile_bar_m": 6.0, "loss_pct": 8.0, "screws_un_m": 9.0,
+            "metal_screws_un_m2": 3.0, "finishing": False, "tape_type": "TELADA", "tape_m_m2": 1.6,
+            "tape_roll_m": 90.0, "compound_kg_m2": 0.6, "compound_pail_kg": 28.0, "insulation_enabled": True,
+            "insulation_type": "ROCHA", "insulation_roll_m2": 9.6,
         },
     },
 }

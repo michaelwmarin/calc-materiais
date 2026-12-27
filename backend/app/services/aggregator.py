@@ -11,6 +11,7 @@ from app.schemas.calculation import (
     BoardSize,
     BoardType,
     ConstructionStage,
+    InsulationType,
     PerimeterProfile,
     ShoppingListCategoryGroup,
     ShoppingListItem,
@@ -56,6 +57,7 @@ BOARD_LABELS: dict[BoardType, str] = {
 }
 BOARD_SIZE_TEXTS: dict[BoardSize, str] = {"120x180": "1,20 × 1,80 m", "120x240": "1,20 × 2,40 m"}
 PERIMETER_LABELS: dict[PerimeterProfile, str] = {"TABICA": "Tabica", "CANTONEIRA": "Cantoneira"}
+INSULATION_LABELS: dict[InsulationType, str] = {"VIDRO": "vidro", "PET": "PET", "ROCHA": "rocha"}
 DEMAND_LABELS = {"m²": "área estimada", "m": "comprimento estimado"}
 
 
@@ -467,12 +469,28 @@ def build_shopping_list(
         add_packages(
             "FORRO_DRYWALL", key, "Canaleta F530", "barra", key[1], "m", f"{_fmt_measure_pt(key[1])} m"
         )
+    for prefix, name in (("drywall_guide", "Guia"), ("drywall_stud", "Montante")):
+        for key in _variants(parcels, prefix):
+            size_text = f"{_fmt_measure_pt(key[2])} m"
+            add_packages("FORRO_DRYWALL", key, f"{name} de {key[1]} mm para drywall", "barra", key[2], "m", size_text)
     add_units("FORRO_DRYWALL", "drywall_hanger", "Tirante com regulador F530", "Conjuntos, já com a perda")
-    add_units("FORRO_DRYWALL", "drywall_screw", "Parafuso GN25 (chapa no perfil)", "Unidades, já com a perda")
-    for key in _variants(parcels, "drywall_tape"):
-        add_packages("FORRO_DRYWALL", key, "Fita para juntas de drywall", "rolo", key[1], "m")
+    for key, material in (
+        ("drywall_joiner", "União F530"),
+        ("drywall_anchor", "Bucha ou pino de fixação na laje"),
+        ("drywall_screw", "Parafuso GN25 (chapa no perfil)"),
+        ("drywall_long_screw", "Parafuso GN35 (segunda chapa no perfil)"),
+        ("drywall_metal_screw", "Parafuso metal-metal (perfil no perfil)"),
+    ):
+        add_units("FORRO_DRYWALL", key, material, "Unidades, já com a perda")
+    for prefix, material in (
+        ("drywall_tape", "Fita para juntas de drywall"), ("drywall_mesh_tape", "Fita telada para juntas de drywall"),
+    ):
+        for key in _variants(parcels, prefix):
+            add_packages("FORRO_DRYWALL", key, material, "rolo", key[1], "m")
     for key in _variants(parcels, "drywall_compound"):
         add_packages("FORRO_DRYWALL", key, "Massa para juntas de drywall", "balde", key[1], "kg")
+    for key in _variants(parcels, "drywall_insulation"):
+        add_packages("FORRO_DRYWALL", key, f"Lã de {INSULATION_LABELS[key[1]]} para drywall", "rolo", key[2], "m²")
 
     # Rodapés, Soleiras e Peitoris
     for key in _variants(parcels, "baseboard"):

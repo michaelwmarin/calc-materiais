@@ -18,6 +18,7 @@ import {
   type FormExtras,
 } from "@/components/room-form/defaults";
 import { DrywallCeilingFields } from "@/components/room-form/DrywallCeilingFields";
+import { DrywallWallFields } from "@/components/room-form/DrywallWallFields";
 import { FinishesFields } from "@/components/room-form/FinishesFields";
 import {
   DEFAULT_GEOMETRY,
@@ -34,6 +35,7 @@ import { TilingFields } from "@/components/room-form/TilingFields";
 import { WaterproofingFields } from "@/components/room-form/WaterproofingFields";
 import { RoomPlan } from "@/components/RoomPlan";
 import { api, ApiError } from "@/lib/api";
+import { wetWallModules, withoutWetWalls } from "@/lib/drywall";
 import { positionProblem, type PlanInput } from "@/lib/floorPlan";
 import type {
   MasonryConfig,
@@ -131,7 +133,7 @@ export function RoomFormModal({ open, initialRoom, startAtOpenings = false, onCl
   }
 
   /** Altera um só dos módulos guardados nos extras. */
-  function extrasSetter<K extends "finishes" | "waterproofing" | "drywall_ceiling">(key: K) {
+  function extrasSetter<K extends "finishes" | "waterproofing" | "drywall_ceiling" | "drywall_wall">(key: K) {
     return (action: SetStateAction<FormExtras[K]>) =>
       setExtras((prev) => ({ ...prev, [key]: typeof action === "function" ? action(prev[key]) : action }));
   }
@@ -255,6 +257,17 @@ export function RoomFormModal({ open, initialRoom, startAtOpenings = false, onCl
           config={extras.drywall_ceiling}
           setConfig={extrasSetter("drywall_ceiling")}
           surfaceType={geometry.surfaceType}
+        />
+        <DrywallWallFields
+          config={extras.drywall_wall}
+          setConfig={extrasSetter("drywall_wall")}
+          surfaceType={geometry.surfaceType}
+          wetModules={wetWallModules(masonry, plaster)}
+          onTurnOffWetModules={() => {
+            const dry = withoutWetWalls(masonry, plaster);
+            setMasonry(dry.masonry);
+            setPlaster(dry.plaster);
+          }}
         />
 
         {error && (

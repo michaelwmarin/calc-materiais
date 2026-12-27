@@ -14,6 +14,7 @@ from app.schemas.calculation import (
     CalculationParcel,
     CalculationPart,
     CalculationTerm,
+    DrywallWallResult,
     ExtrasConfig,
     ItemCalculation,
     PaintingConfig,
@@ -27,6 +28,7 @@ from app.schemas.calculation import (
 )
 from app.services.calculator import BLOCK_SPECS, SCREED_NAME, SCREED_WATER_L_PER_KG
 from app.services.concrete import CONCRETE_WATER_L_PER_KG
+from app.services.drywall import INNER_BOARD_SCREWS, WALL_FACES, WALL_GUIDES
 from app.services.formatting import _fmt_measure_pt, _fmt_num_pt, _fmt_trimmed_pt
 from app.services.mortar import MORTAR_MIX_SPECS
 
@@ -194,6 +196,52 @@ def _piece_terms(result: PiecesResult) -> list[CalculationTerm]:
     return terms
 
 
+def _add_drywall_wall(parcels: ParcelsByMaterial, room: Room, wall: DrywallWallResult, source: str) -> None:
+    """The same product as in the ceiling has the same key: it is bought, and rounded up, only once."""
+    config = ExtrasConfig.model_validate(room.extras_config or {}).drywall_wall
+    assert config  # what the result was calculated from
+
+    def add(key: Hashable, term: CalculationTerm, subtotal: float, unit: str) -> None:
+        if subtotal > 0:
+            parcel = make_parcel(source, [term], wall.loss_pct, subtotal, unit, room_id=room.id)
+            parcel.is_partition = True
+            parcels[key].append(parcel)
+
+    def over_wall(per_m2: float, unit: str, detail: str | None = None) -> CalculationTerm:
+        return make_term("Parede", wall.area_m2, per_m2, unit, detail)
+
+    def over_faces(per_m2: float, unit: str) -> CalculationTerm:
+        return over_wall(WALL_FACES * per_m2, unit, f"{WALL_FACES} faces × {_fmt_trimmed_pt(per_m2, 4)} {unit}/m²")
+
+    count, height = wall.studs_count, f"{_fmt_measure_pt(wall.height_m)} m"
+    faces = f"{WALL_FACES} faces × {wall.boards_per_face} {'chapa' if wall.boards_per_face == 1 else 'chapas'}"
+    boards = over_wall(WALL_FACES * wall.boards_per_face, "m²", faces)
+    add(("drywall_board", wall.board_type, wall.board_size), boards, wall.boards_m2, "m²")
+    guides = make_term("Extensão", wall.length_m, WALL_GUIDES, "m", f"{WALL_GUIDES} guias", "linear")
+    add(("drywall_guide", wall.profile_mm, wall.profile_bar_m), guides, wall.guides_m, "m")
+    studs = make_term("Montantes", count, wall.height_m, "m", height, "unit", f"{count} montantes")
+    add(("drywall_stud", wall.profile_mm, wall.profile_bar_m), studs, wall.studs_m, "m")
+
+    def along_studs(share: float, detail: str = "") -> CalculationTerm:
+        per_m = f"{WALL_FACES} faces × {_fmt_trimmed_pt(config.screws_un_m, 4)} un/m{detail}"
+        per_stud_m = WALL_FACES * config.screws_un_m * share
+        text = f"({count} montantes × {height})"
+        return make_term("Montantes", count * wall.height_m, per_stud_m, "un", per_m, "linear", text)
+
+    if wall.boards_per_face == 1:
+        add("drywall_screw", along_studs(1.0), wall.screws, "un")
+    else:
+        add("drywall_screw", along_studs(INNER_BOARD_SCREWS, " ÷ 3 na primeira chapa"), wall.screws, "un")
+        add("drywall_long_screw", along_studs(1.0), wall.long_screws, "un")
+    add("drywall_metal_screw", over_wall(config.metal_screws_un_m2, "un"), wall.metal_screws, "un")
+    tape = "drywall_tape" if config.tape_type == "PAPEL" else "drywall_mesh_tape"
+    add((tape, config.tape_roll_m), over_faces(config.tape_m_m2, "m"), wall.tape_m, "m")
+    compound = over_faces(config.compound_kg_m2, "kg")
+    add(("drywall_compound", config.compound_pail_kg), compound, wall.compound_kg, "kg")
+    wool = ("drywall_insulation", config.insulation_type, config.insulation_roll_m2)
+    add(wool, over_wall(1.0, "m²", ""), wall.insulation_m2, "m²")
+
+
 def add_room_parcels(parcels: ParcelsByMaterial, room: Room, calc: RoomCalculationSummary) -> None:
     """Append what one room demands of each material, skipping materials it does not use."""
 
@@ -323,6 +371,22 @@ def add_room_parcels(parcels: ParcelsByMaterial, room: Room, calc: RoomCalculati
         add(("drywall_tape", config.tape_roll_m), over_ceiling(config.tape_m_m2, "m"), loss, ceiling.tape_m, "m")
         compound = over_ceiling(config.compound_kg_m2, "kg")
         add(("drywall_compound", config.compound_pail_kg), compound, loss, ceiling.compound_kg, "kg")
+        per_bar = config.f530_m_m2 / config.f530_bar_m * config.joiners_un_bar
+        bars = f"{_fmt_trimmed_pt(config.f530_m_m2, 4)} m/m² ÷ {_fmt_measure_pt(config.f530_bar_m)} m por barra"
+        joiners = over_ceiling(per_bar, "un", f"{bars} × {_fmt_trimmed_pt(config.joiners_un_bar, 4)} un")
+        add("drywall_joiner", joiners, loss, ceiling.joiners, "un")
+        add("drywall_metal_screw", over_ceiling(config.metal_screws_un_m2, "un"), loss, ceiling.metal_screws, "un")
+        per_hanger = (
+            f"{_fmt_trimmed_pt(config.hangers_un_m2, 4)} tirantes/m² × {_fmt_trimmed_pt(config.anchors_un_hanger, 4)} un"
+        )
+        anchors = over_ceiling(config.hangers_un_m2 * config.anchors_un_hanger, "un", per_hanger)
+        add("drywall_anchor", anchors, loss, ceiling.anchors, "un")
+        wool = ("drywall_insulation", config.insulation_type, config.insulation_roll_m2)
+        add(wool, over_ceiling(1.0, "m²", ""), loss, ceiling.insulation_m2, "m²")
+
+    if wall := calc.drywall_wall:
+        # Told apart in the memory of what both use
+        _add_drywall_wall(parcels, room, wall, f"{room.name} (parede)" if calc.drywall_ceiling else room.name)
 
     if finishes := calc.finishes:
         if baseboard := finishes.baseboard:
@@ -390,6 +454,15 @@ def _describe_bulking(parcels: list[CalculationParcel]) -> str | None:
     return f"{start} Areia úmida ocupa mais volume, conforme a umidade e a granulometria."
 
 
+def _describe_drywall_wall(parcels: list[CalculationParcel]) -> str | None:
+    if not any(parcel.is_partition for parcel in parcels):
+        return None
+    return (
+        "Parede de drywall: estimativa de materiais com consumos de referência. Não substitui o projeto executivo,"
+        " estrutural ou acústico."
+    )
+
+
 def build_item_calculation(
     parcels: list[CalculationParcel], rounding: str, reserve: str | None = None
 ) -> ItemCalculation:
@@ -401,6 +474,7 @@ def build_item_calculation(
         reserve=reserve,
         water_note=_describe_water(parcels),
         sand_note=_describe_bulking(parcels),
+        estimate_note=_describe_drywall_wall(parcels),
         parcels=parcels,
     )
 

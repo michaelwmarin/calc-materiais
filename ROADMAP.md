@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11 e 13 a 17 estão concluídos e em produção**, e o item 12 está concluído em parte (forro). Com isso, o escopo principal da Fase 3 e a Fase 4 estão fechados; o item 18 está planejado, sem data definida. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11 e 13 a 17 estão concluídos e em produção**. O item 12 tem o forro em produção e as paredes de drywall concluídas localmente (Lote 19). Com isso, o escopo principal da Fase 3 e a Fase 4 estão fechados; o item 18 está planejado, sem data definida. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -34,9 +34,10 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 9. ✅ **Rodapés, soleiras e peitoris.** *Concluído, em produção (`b026cc0`).* Lista opcional de portas e janelas no cômodo, que pode substituir a área de vãos informada à mão. Rodapé pelo perímetro sem as portas, com perda, comprado por metro ou em barras calculadas pelo total da obra. Soleiras por porta e peitoris por janela, em peças ou metros.
 10. ✅ **Contrapiso e regularização.** *Concluído, em produção (`cfe8cd0`).* A camada de contrapiso de "Revestimento de Base" ganhou espessura média de regularização e perda própria, opcionais. Cimento e areia continuam somados aos do reboco na lista; a memória de cálculo mostra a parcela do contrapiso à parte e a água estimada, que não é item de compra. Sem os campos novos, os números são os mesmos de antes.
 11. ✅ **Impermeabilização de áreas molhadas.** *Concluído, em produção (`45062ef`).* Um sistema por cômodo: argamassa polimérica, manta asfáltica com primer ou membrana acrílica, com consumos e embalagens editáveis. Calcula o piso, a subida nas paredes sem as portas e uma área extra, além da proteção mecânica opcional. Usa a coluna `rooms.extras_config`, sem migração, e a etapa fica entre Revestimento de Base e Pisos e Azulejos. A tela de reforço, opcional, veio no Lote 18. **Rollback:** uma versão anterior não abre o modo loja das obras com itens desta etapa no orçado; o que fazer antes está no `README.md`.
-12. 🟡 **Forro e drywall.** *Forro concluído, em produção (`9df4ee1`), sem migração; paredes de drywall pendentes.*
+12. 🟡 **Forro e drywall.** *Forro concluído, em produção (`9df4ee1`), sem migração. Paredes de drywall e acessórios do forro concluídos localmente, no Lote 19, aguardando deploy.*
     - **Feito (forro):** estrutura F530 pela área do teto e pelo perímetro. Chapas ST, RU ou RF em dois tamanhos, tabica ou cantoneira, canaleta F530, tirante com regulador, parafuso GN25 e, opcionais, fita e massa para juntas. Consumos, perda, barras e embalagens são editáveis, e tudo é arredondado no total da obra. Usa `rooms.extras_config`, e a etapa "Forro e Drywall" fica entre Pisos e Azulejos e Rodapés.
-    - **Evolução futura:** paredes de drywall (guias e montantes) e acessórios que o forro ainda não calcula: união F530, bucha ou pino de fixação na laje, parafuso metal-metal e isolamento termoacústico (lã de vidro ou de rocha).
+    - **Feito (Lote 19):** paredes de drywall, com guias e montantes, e os acessórios do forro: união F530, bucha ou pino de fixação na laje, parafuso metal-metal e lã termoacústica. Detalhes na Fase 4, em "No Lote 19".
+    - **Evolução futura:** fixação das guias e do perfil de contorno, banda acústica, cantoneiras e reforços para portas e cargas.
     - **Rollback:** vale o mesmo cuidado do item 11, descrito no `README.md`.
 
 **Preparação no banco (Lote 9):** a migração `0006` cria em `rooms` uma única coluna JSON genérica, `extras_config`, vazia nos cômodos existentes. Os itens 11 (impermeabilização) e 12 (forro de drywall) já a usam, sem nova migração.
@@ -56,7 +57,7 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 
 **Fechamento da Fase 3 — backlog futuro, sem data:**
 
-- paredes de drywall (guias e montantes) e os acessórios do forro listados no item 12;
+- os complementos do drywall listados como evolução futura no item 12;
 - dimensionamento de aço e armadura no concreto;
 - cálculo estrutural de tesouras, flecha e vento no telhado.
 
@@ -65,8 +66,8 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 ## Fase 4 — Visualização e versões
 
 15. **Prévia esquemática 2D (SVG) por ambiente.** Planta simples, paredes, área bruta, vãos descontados e paginação reta × diagonal. *(concluído, em produção: `7f233ff`)*
-16. **Comparativo de cenários.** Lado a lado: por exemplo, bloco cerâmico × bloco de concreto, ou tinta econômica × premium. A parede de drywall entra na comparação quando tiver cálculo (item 12). *(concluído, em produção: `600b9c5`)*
-17. **Histórico de revisões (snapshots).** Salva versões da obra por um botão e compara, por exemplo, a revisão 1 com a 2 ou com o estado atual. *(concluído, em produção: `f54f37c`, `0008_project_revisions`)* A restauração de uma revisão está concluída localmente, no Lote 21.
+16. **Comparativo de cenários.** Lado a lado: por exemplo, bloco cerâmico × bloco de concreto, ou tinta econômica × premium. A parede de drywall entra na comparação a partir do Lote 19. *(concluído, em produção: `600b9c5`)*
+17. **Histórico de revisões (snapshots).** Salva versões da obra por um botão e compara, por exemplo, a revisão 1 com a 2 ou com o estado atual. *(concluído, em produção: `f54f37c`, `0008_project_revisions`)* A restauração de uma revisão, do Lote 21, também está em produção (`d8c1144`).
 
 **Ordem de execução:**
 
@@ -77,7 +78,8 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 | 16 | Item 16: comparativo de cenários, sem salvar (abaixo) | Não | Em produção (`600b9c5`) |
 | 17 | Item 17: histórico de revisões (abaixo) | `0008` | Em produção (`f54f37c`, 13 tabelas no backup) |
 | 18 | Ajustes nos cálculos existentes, sem item novo (abaixo) | Não | Em produção (`208bca7`, `0008_project_revisions`, 13 tabelas no backup) |
-| 21 | Restauração de uma revisão, complemento do item 17 (abaixo) | Não | Concluído localmente, aguardando deploy nesta VM |
+| 21 | Restauração de uma revisão, complemento do item 17 (abaixo) | Não | Em produção (`d8c1144`, `0008_project_revisions`, 13 tabelas no backup) |
+| 19 | Paredes de drywall e acessórios do forro, complemento do item 12 (abaixo) | Não | Concluído localmente, aguardando deploy nesta VM |
 
 **No Lote 14:**
 
@@ -101,7 +103,7 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 - **Preços:** opcionais, digitados na hora e somados só no navegador. O total considera apenas os itens com preço nos dois cenários e informa quantos são.
 - **Nada é salvo:** nem cenários nem preços vão para o banco, e o Modo loja não muda.
 - **Preparação para os próximos itens:** o cálculo de um cômodo sem banco serve ao item 18, e a tabela lado a lado, ao item 17.
-- **Limite:** paredes de drywall seguem pendentes e não entram na comparação.
+- **Limite na época:** sem paredes de drywall, que passam a entrar na comparação no Lote 19.
 
 **No Lote 17:**
 
@@ -129,6 +131,18 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 - **Limite:** com 25 revisões, é preciso excluir uma antiga antes de restaurar, a não ser que a obra esteja vazia.
 - **Tudo ou nada:** se algo falhar, a obra continua como estava e nenhuma revisão é criada.
 - **Rollback para `208bca7`:** não há perda de dados. As obras restauradas e as revisões automáticas abrem normalmente; só o botão "Restaurar" deixa de existir.
+
+**No Lote 19** (sem migração: tudo fica em `rooms.extras_config`, e o banco continua em `0008_project_revisions`):
+
+- **Paredes de drywall:** módulo "Parede de Drywall" do cômodo, desligado por padrão. Mede todas as paredes do ambiente, a divisória inteira (tipo Muro) ou só um trecho informado. Calcula chapas nas duas faces, guias, montantes, parafusos, fita, massa e, opcional, lã termoacústica.
+- **Padrões, todos editáveis:** montante a cada 60 cm, 1 chapa ST de 1,20 × 2,40 m por face, perfil de 48 mm, barras de 3 m e perda de 10%. Aceita espaçamento de 20 a 60 cm, 2 chapas por face e chapas RU ou RF.
+- **Sem material em dobro:** se alvenaria, chapisco ou reboco cobrirem as mesmas paredes, o formulário avisa e oferece desligá-los. Nada é desligado sozinho.
+- **Acessórios do forro:** união F530, parafuso metal-metal, bucha ou pino na laje e lã, um a um e desligados por padrão. Forros já salvos não mudam nenhum número.
+- **Lista:** a mesma etapa "Forro e Drywall", sem etapa nova. O produto igual no forro e na parede, como o parafuso GN25, é somado e arredondado uma vez só, e a memória separa as duas parcelas.
+- **Comparativo:** dois atalhos novos, "Alvenaria × drywall" e "Drywall (60 × 40 cm)".
+- **Revisões:** as anteriores ao lote voltam com os campos novos desligados.
+- **Referências:** tabelas de consumo Knauf W111 e W112 e cadernos SINAPI de paredes e forros em drywall. São estimativas comerciais, sem caráter de projeto executivo, estrutural ou acústico.
+- **Rollback para `d8c1144`:** as obras abrem, mas a parede e os acessórios são ignorados, e **se perdem se o cômodo for editado e salvo na versão antiga**. Detalhes no `README.md`.
 
 **Fechamento da Fase 4:** com a restauração, não resta evolução planejada para o item 17. O backlog da Fase 3 (acima) e o item 18 (Fase 5) continuam pendentes.
 

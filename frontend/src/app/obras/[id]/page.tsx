@@ -18,6 +18,7 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { DrywallCeilingSummary } from "@/components/DrywallCeilingSummary";
+import { DrywallWallSummary } from "@/components/DrywallWallSummary";
 import { ElementsPanel } from "@/components/ElementsPanel";
 import { FinishesSummary } from "@/components/FinishesSummary";
 import { ProjectFormModal } from "@/components/ProjectFormModal";
@@ -333,7 +334,7 @@ export default function ObraDetalhePage() {
                 <div className="space-y-4">
                   {project.rooms.map((room) => {
                     const { geometry, ...modules } = room.calculation;
-                    const { masonry, plaster, tiling, painting, finishes, waterproofing, drywall_ceiling } =
+                    const { masonry, plaster, tiling, painting, finishes, waterproofing, drywall_ceiling, drywall_wall } =
                       modules;
                     const screed = plaster?.layers.find((l) => l.loss_pct !== plaster.loss_pct);
                     return (
@@ -498,6 +499,8 @@ export default function ObraDetalhePage() {
                           {waterproofing && <WaterproofingSummary result={waterproofing} />}
 
                           {drywall_ceiling && <DrywallCeilingSummary result={drywall_ceiling} />}
+
+                          {drywall_wall && <DrywallWallSummary result={drywall_wall} hasMasonry={!!masonry} />}
 
                           {finishes && <FinishesSummary finishes={finishes} />}
 

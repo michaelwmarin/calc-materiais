@@ -11,6 +11,7 @@ import {
 import { formatNumber } from "@/lib/format";
 import type {
   BlockType,
+  DrywallWallConfig,
   MasonryConfig,
   PaintingConfig,
   PlasterConfig,
@@ -34,13 +35,23 @@ export interface Measures {
   heightM: number;
 }
 
-export type PresetId = "blocks" | "paint" | "tiles" | "custom";
+export type PresetId = "blocks" | "drywall" | "drywall_spacing" | "paint" | "tiles" | "custom";
 
 export const PRESETS: { id: PresetId; label: string; hint: string }[] = [
   {
     id: "blocks",
     label: "Alvenaria (blocos)",
-    hint: "Bloco cerâmico × bloco de concreto, os dois de 14 cm. Paredes de drywall ainda não têm cálculo: entram em um lote futuro.",
+    hint: "Bloco cerâmico × bloco de concreto, os dois de 14 cm. Só a alvenaria, sem revestimento.",
+  },
+  {
+    id: "drywall",
+    label: "Alvenaria × drywall",
+    hint: "Bloco com chapisco e reboco nos dois lados × parede de drywall com as juntas tratadas, nas mesmas paredes. A fixação das guias e os reforços do drywall não entram.",
+  },
+  {
+    id: "drywall_spacing",
+    label: "Drywall (60 × 40 cm)",
+    hint: "A mesma parede com montantes a cada 60 cm × 40 cm. Para comparar 1 × 2 chapas por face, ou com e sem lã, mude os campos de cada cenário.",
   },
   {
     id: "paint",
@@ -55,7 +66,7 @@ export const PRESETS: { id: PresetId; label: string; hint: string }[] = [
   {
     id: "custom",
     label: "Personalizado (A × B)",
-    hint: "Os dois cenários começam iguais ao cômodo. Mude o que quiser em cada um. Paredes de drywall ainda não têm cálculo.",
+    hint: "Os dois cenários começam iguais ao cômodo. Mude o que quiser em cada um, inclusive a parede e o forro de drywall.",
   },
 ];
 
@@ -93,6 +104,7 @@ function allOff({ masonry, plaster, tiling, painting, extras }: Scenario): Scena
       finishes: { ...extras.finishes, enabled: false },
       waterproofing: { ...extras.waterproofing, enabled: false },
       drywall_ceiling: { ...extras.drywall_ceiling, enabled: false },
+      drywall_wall: { ...extras.drywall_wall, enabled: false },
     },
   };
 }
@@ -112,7 +124,29 @@ export function buildScenarios(preset: PresetId, room: RoomPayload): { a: Scenar
     ...off,
     tiling: { ...saved.tiling, enabled: true, floor_enabled: true, laying_pattern, loss_pct },
   });
+  const drywall = (changes: Partial<DrywallWallConfig>): Scenario => ({
+    ...off,
+    extras: { ...off.extras, drywall_wall: { ...saved.extras.drywall_wall, ...changes, enabled: true } },
+  });
   switch (preset) {
+    case "drywall":
+      return {
+        a: {
+          ...off,
+          masonry: { ...saved.masonry, enabled: true },
+          plaster: {
+            ...saved.plaster,
+            enabled: true,
+            chapisco: { ...saved.plaster.chapisco, enabled: true, faces: 2 },
+            reboco: { ...saved.plaster.reboco, enabled: true, faces: 2 },
+            contrapiso: { ...saved.plaster.contrapiso, enabled: false },
+          },
+        },
+        // As mesmas paredes da alvenaria, mesmo que o cômodo só use drywall em um trecho
+        b: drywall({ source: "SUPERFICIE" }),
+      };
+    case "drywall_spacing":
+      return { a: drywall({ stud_spacing_cm: 60 }), b: drywall({ stud_spacing_cm: 40 }) };
     case "blocks":
       return { a: blocks("CERAMICO_14x19x19"), b: blocks("CONCRETO_14x19x39") };
     case "paint":
@@ -125,8 +159,16 @@ export function buildScenarios(preset: PresetId, room: RoomPayload): { a: Scenar
 }
 
 /** Resumo do que está sendo comparado, tirado dos campos e não do atalho, que pode ter sido editado. */
-export function describeScenario(preset: PresetId, { masonry, painting, tiling }: Scenario): string {
+export function describeScenario(preset: PresetId, { masonry, painting, tiling, extras }: Scenario): string {
+  const { enabled, stud_spacing_cm, boards_per_face, insulation_enabled } = extras.drywall_wall;
+  const drywall = enabled
+    ? `Drywall ${formatNumber(stud_spacing_cm)} cm · ${boards_per_face} ${boards_per_face === 1 ? "chapa" : "chapas"} por face${insulation_enabled ? " · com lã" : ""}`
+    : null;
   switch (preset) {
+    case "drywall":
+      return [masonry.enabled && BLOCK_NAMES[masonry.block_type], drywall].filter(Boolean).join(" + ") || "Sem parede";
+    case "drywall_spacing":
+      return drywall ?? "Sem parede";
     case "blocks":
       return masonry.enabled ? BLOCK_NAMES[masonry.block_type] : "Sem alvenaria";
     case "paint":

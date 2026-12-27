@@ -185,7 +185,7 @@ export function ShoppingListPanel({
       ) : !data || data.items.length === 0 ? (
         <div className="rounded-lg border border-dashed border-[#CBD5E1] bg-white p-10 text-center text-sm text-[#475569]">
           Nenhum item calculado ainda. Adicione cômodos e habilite ao menos um módulo de cálculo
-          (Alvenaria, Revestimento, Impermeabilização, Pisos/Azulejos, Forro de Drywall,
+          (Alvenaria, Revestimento, Impermeabilização, Pisos/Azulejos, Forro ou Parede de Drywall,
           Rodapés ou Pintura), ou cadastre concreto ou telhado em Fora dos Cômodos.
         </div>
       ) : (

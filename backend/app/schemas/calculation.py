@@ -229,6 +229,8 @@ BoardSize = Literal["120x180", "120x240"]  # cm
 PerimeterProfile = Literal["TABICA", "CANTONEIRA"]
 BarLength = Annotated[float, Field(ge=0.5, le=12.0)]
 PerSquareMeter = Annotated[float, Field(ge=0.1, le=20.0)]
+InsulationType = Literal["VIDRO", "PET", "ROCHA"]
+InsulationRoll = Annotated[float, Field(ge=1.0, le=100.0)]  # m²
 
 
 class DrywallCeilingConfig(BaseModel):
@@ -249,6 +251,46 @@ class DrywallCeilingConfig(BaseModel):
     tape_roll_m: float = Field(default=50.0, ge=5.0, le=500.0)
     compound_kg_m2: float = Field(default=0.45, ge=0.05, le=5.0)
     compound_pail_kg: float = Field(default=15.0, ge=0.5, le=50.0)
+    # Accessories. All off by default, so that the ceilings saved before them keep their figures. Flat on
+    # purpose: d8c1144 fails to compare a revision that has a group unknown to it
+    joiners_enabled: bool = False
+    joiners_un_bar: float = Field(default=1.0, ge=0.1, le=10.0)  # união F530, per bar of the profile
+    metal_screws_enabled: bool = False
+    metal_screws_un_m2: PerSquareMeter = 2.0
+    anchors_enabled: bool = False
+    anchors_un_hanger: float = Field(default=1.0, ge=1.0, le=10.0)
+    insulation_enabled: bool = False
+    insulation_type: InsulationType = "VIDRO"
+    insulation_roll_m2: InsulationRoll = 15.0
+
+
+class DrywallWallConfig(BaseModel):
+    """Drywall partition: one row of studs, boards on both faces. Commercial references, not a design."""
+
+    enabled: bool = False
+    # SUPERFICIE: every wall of the room, or the whole MURO, without its openings. MANUAL: the stretch below
+    source: Literal["SUPERFICIE", "MANUAL"] = "SUPERFICIE"
+    manual_length_m: float = Field(default=3.0, ge=0.1, le=500.0)
+    manual_height_m: float = Field(default=2.7, ge=0.1, le=30.0)
+    manual_openings_m2: float = Field(default=0.0, ge=0.0, le=1000.0)
+    board_type: BoardType = "ST"
+    board_size: BoardSize = "120x240"
+    boards_per_face: int = Field(default=1, ge=1, le=2)
+    stud_spacing_cm: float = Field(default=60.0, ge=20.0, le=60.0)
+    profile_mm: Literal["48", "70", "90"] = "48"  # identifies the guides and the studs, not used in the sum
+    profile_bar_m: BarLength = 3.0
+    loss_pct: LossPct = 10.0
+    screws_un_m: float = Field(default=7.5, ge=1.0, le=50.0)  # chapa no perfil, per meter of stud and face
+    metal_screws_un_m2: PerSquareMeter = 2.0
+    finishing: bool = True  # tape and compound for the joints of both faces
+    tape_type: Literal["PAPEL", "TELADA"] = "PAPEL"
+    tape_m_m2: PerSquareMeter = 1.5  # per face, as the compound
+    tape_roll_m: float = Field(default=50.0, ge=5.0, le=500.0)
+    compound_kg_m2: float = Field(default=0.45, ge=0.05, le=5.0)
+    compound_pail_kg: float = Field(default=15.0, ge=0.5, le=50.0)
+    insulation_enabled: bool = False
+    insulation_type: InsulationType = "VIDRO"
+    insulation_roll_m2: InsulationRoll = 15.0
 
 
 class ExtrasConfig(BaseModel):
@@ -260,6 +302,7 @@ class ExtrasConfig(BaseModel):
     finishes: FinishesConfig = Field(default_factory=FinishesConfig)
     waterproofing: WaterproofingConfig | None = None
     drywall_ceiling: DrywallCeilingConfig | None = None
+    drywall_wall: DrywallWallConfig | None = None
 
 
 class RoomGeometryResult(BaseModel):
@@ -446,6 +489,40 @@ class DrywallCeilingResult(BaseModel):
     screws_count: int
     tape_m: Rounded3  # 0 without the finishing, as the compound
     compound_kg: Rounded3
+    # 0 with the accessory off
+    joiners: Rounded3 = 0.0
+    metal_screws: Rounded3 = 0.0
+    anchors: Rounded3 = 0.0
+    insulation_m2: Rounded3 = 0.0
+
+
+class DrywallWallResult(BaseModel):
+    """Demands with loss, for both faces. The counts are rounded up for this room alone."""
+
+    source: Literal["SUPERFICIE", "MANUAL"]
+    board_type: BoardType
+    board_size: BoardSize
+    boards_per_face: int
+    stud_spacing_cm: float
+    profile_mm: str
+    profile_bar_m: float
+    length_m: float
+    height_m: float
+    area_m2: Rounded3  # one face, without the openings
+    loss_pct: float
+    boards_m2: Rounded3
+    boards_count: int
+    guides_m: Rounded3
+    guides_bars_count: int
+    studs_count: int  # pieces of the height of the wall, before loss
+    studs_m: Rounded3
+    studs_bars_count: int
+    screws: Rounded3  # GN25
+    long_screws: Rounded3  # GN35, only with two boards on each face
+    metal_screws: Rounded3
+    tape_m: Rounded3  # 0 without the finishing, as the compound
+    compound_kg: Rounded3
+    insulation_m2: Rounded3  # 0 without it
 
 
 class RoomCalculationSummary(BaseModel):
@@ -457,6 +534,7 @@ class RoomCalculationSummary(BaseModel):
     finishes: FinishesResult | None = None
     waterproofing: WaterproofingResult | None = None
     drywall_ceiling: DrywallCeilingResult | None = None
+    drywall_wall: DrywallWallResult | None = None
 
 
 class CalculationTerm(BaseModel):
@@ -495,6 +573,7 @@ class CalculationParcel(BaseModel):
     reserve_boxes: int = 0  # whole boxes of tiles on top of the subtotal
     water_liters: Rounded2 = 0.0  # estimate for the mortar, not part of the demand
     sand_bulking_pct: float | None = None  # only in the sand of the concrete, already in the terms
+    is_partition: bool = False
 
 
 class ItemCalculation(BaseModel):
@@ -505,6 +584,7 @@ class ItemCalculation(BaseModel):
     reserve: str | None = None  # calculated boxes + reserve = total; None without a reserve
     water_note: str | None = None  # PT-BR estimate of the water; None when there is none
     sand_note: str | None = None  # PT-BR, only for the sand of the concrete: the bulking in use, or its absence
+    estimate_note: str | None = None  # PT-BR, only for what goes into the drywall walls
     parcels: list[CalculationParcel]
 
 

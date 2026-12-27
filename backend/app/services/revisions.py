@@ -50,9 +50,29 @@ _GROUPS = {
     "acrylic": "Membrana acrílica",
     "protection": "Proteção mecânica",
     "drywall_ceiling": "Forro de drywall",
+    "drywall_wall": "Parede de drywall",
 }
 # Label and unit of each setting. test_revisions.py checks that none of the schemas is missing
 _FIELDS = {
+    "anchors_enabled": ("Bucha ou pino na laje", ""),
+    "anchors_un_hanger": ("Buchas ou pinos por tirante", ""),
+    "boards_per_face": ("Chapas por face", ""),
+    "insulation_enabled": ("Lã termoacústica", ""),
+    "insulation_roll_m2": ("Rolo de lã", "m²"),
+    "insulation_type": ("Tipo de lã", ""),
+    "joiners_enabled": ("União F530", ""),
+    "joiners_un_bar": ("Uniões por barra", ""),
+    "manual_height_m": ("Altura informada", "m"),
+    "manual_length_m": ("Extensão informada", "m"),
+    "manual_openings_m2": ("Vãos informados", "m²"),
+    "metal_screws_enabled": ("Parafuso metal-metal", ""),
+    "metal_screws_un_m2": ("Parafusos metal-metal por m²", ""),
+    "profile_bar_m": ("Barra de guias e montantes", "m"),
+    "profile_mm": ("Perfil", ""),
+    "screws_un_m": ("Parafusos por metro de montante", ""),
+    "source": ("Medida da parede", ""),
+    "stud_spacing_cm": ("Espaçamento dos montantes", "cm"),
+    "tape_type": ("Fita", ""),
     "adhesive_consumption_kg_m2": ("Consumo de argamassa colante", "kg/m²"),
     "adhesive_type": ("Argamassa colante", ""),
     "base": ("Base da área", ""),
@@ -162,6 +182,9 @@ _FIELDS = {
     "wood_loss_pct": ("Perda do madeiramento", "%"),
 }
 _VALUES = {
+    "48": "48 mm",
+    "70": "70 mm",
+    "90": "90 mm",
     "120x180": "1,20 × 1,80 m",
     "120x240": "1,20 × 2,40 m",
     "AREA": "Área inclinada",
@@ -185,17 +208,24 @@ _VALUES = {
     "METALICA": "Metálica",
     "METRO": "Metro",
     "NENHUMA": "Nenhuma",
+    "MANUAL": "Trecho informado",
     "OBRA": "Virado em obra",
+    "PAPEL": "Papel",
+    "PET": "Lã de PET",
     "PILAR": "Pilar",
     "PROJECAO": "Projeção",
     "RETO": "Reta",
+    "ROCHA": "Lã de rocha",
     "SAPATA": "Sapata, bloco ou base",
     "SIMPLES": "Simples",
+    "SUPERFICIE": "Paredes do cômodo",
     "TABICA": "Tabica",
+    "TELADA": "Telada",
     "TERMOACUSTICA": "Termoacústica",
     "TIJOLO_MACICO": "Tijolo maciço",
     "UN": "Unidade",
     "USINADO": "Usinado",
+    "VIDRO": "Lã de vidro",
     "VERGA": "Verga ou contraverga",
     "VIGA": "Viga ou baldrame",
     "VOLUME": "Volume direto",
@@ -378,21 +408,27 @@ def _room_fields(room: dict[str, Any]) -> dict[str, str]:
     fields["Portas e janelas"] = "; ".join(map(_describe_opening, extras.get("openings", []))) or "Sem lista"
     for key in ("masonry_config", "plaster_config", "tiling_config", "painting_config"):
         _add_group(fields, _GROUPS[key], room.get(key))
-    for key in ("finishes", "waterproofing", "drywall_ceiling"):
+    for key in ("finishes", "waterproofing", "drywall_ceiling", "drywall_wall"):
         config = extras.get(key)
         if key == "waterproofing" and config:
             chosen = _WATERPROOFING_SETTINGS.get(config["system"])
             unused = {name for name in _WATERPROOFING_SETTINGS.values() if name != chosen}
-            # A revision saved before the mesh had none
-            config = {"reinforcement_enabled": False, **config}
-            config = {
-                name: value
-                for name, value in config.items()
-                if name not in unused
-                and (config["reinforcement_enabled"] or name == "reinforcement_enabled" or not name.startswith("reinforcement_"))
-            }
+            config = _in_use({name: value for name, value in config.items() if name not in unused}, ("reinforcement",))
+        elif key == "drywall_ceiling" and config:
+            config = _in_use(config, ("joiners", "metal_screws", "anchors", "insulation"))
+        elif key == "drywall_wall" and config:
+            config = _in_use(config, ("insulation",))
+            if config["source"] != "MANUAL":
+                config = {name: value for name, value in config.items() if not name.startswith("manual_")}
         _add_group(fields, _GROUPS[key], config)
     return fields
+
+
+def _in_use(config: dict[str, Any], options: tuple[str, ...]) -> dict[str, Any]:
+    """Without the settings of the options that are off. A revision saved before an option had it off."""
+    config = {**{f"{option}_enabled": False for option in options}, **config}
+    off = tuple(f"{option}_" for option in options if not config[f"{option}_enabled"])
+    return {name: value for name, value in config.items() if name.endswith("_enabled") or not name.startswith(off)}
 
 
 def _element_fields(element: dict[str, Any]) -> dict[str, str]:

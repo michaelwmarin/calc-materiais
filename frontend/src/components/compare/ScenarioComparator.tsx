@@ -161,7 +161,7 @@ export function ScenarioComparator({ projectId, rooms, initialRoom }: ScenarioCo
 
         <fieldset className="min-w-0 space-y-2">
           <legend className="text-sm font-semibold text-[#0F172A]">O que comparar</legend>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {PRESETS.map(({ id, label }) => (
               <button
                 key={id}

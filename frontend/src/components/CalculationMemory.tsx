@@ -8,8 +8,9 @@ export function CalculationMemory({ calculation }: { calculation: ItemCalculatio
   return (
     <div className="rounded-md border border-[#E2E8F0] bg-white p-3 text-xs text-[#475569]">
       <ul className="divide-y divide-[#E2E8F0]">
+        {/* Um cômodo pode ter duas parcelas do mesmo item: a do forro e a da parede de drywall */}
         {parcels.map((parcel, index) => (
-          <li key={parcel.room_id ?? index} className="py-2 first:pt-0">
+          <li key={`${parcel.room_id}-${index}`} className="py-2 first:pt-0">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4">
               <span className="font-semibold text-[#0F172A] break-words min-w-0">
                 {parcel.room_name}
@@ -56,6 +57,7 @@ export function CalculationMemory({ calculation }: { calculation: ItemCalculatio
       <div className="mt-1">{calculation.rounding}</div>
       {calculation.water_note && <div className="mt-1 text-[#0F766E]">{calculation.water_note}</div>}
       {calculation.sand_note && <div className="mt-1 text-[#0F766E]">{calculation.sand_note}</div>}
+      {calculation.estimate_note && <div className="mt-1 text-[#92400E]">{calculation.estimate_note}</div>}
       {reserve && (
         <div className="mt-2 border-t border-[#CBD5E1] pt-2">
           <div className="font-semibold text-[#0F172A]">Reserva técnica (à parte da perda)</div>

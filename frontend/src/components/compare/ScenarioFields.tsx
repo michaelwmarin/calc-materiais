@@ -2,12 +2,14 @@ import type { SetStateAction } from "react";
 import type { PresetId, Scenario } from "@/components/compare/scenarios";
 import type { FormExtras } from "@/components/room-form/defaults";
 import { DrywallCeilingFields } from "@/components/room-form/DrywallCeilingFields";
+import { DrywallWallFields } from "@/components/room-form/DrywallWallFields";
 import { FinishesFields } from "@/components/room-form/FinishesFields";
 import { MasonryFields } from "@/components/room-form/MasonryFields";
 import { PaintingFields } from "@/components/room-form/PaintingFields";
 import { PlasterFields } from "@/components/room-form/PlasterFields";
 import { TilingFields } from "@/components/room-form/TilingFields";
 import { WaterproofingFields } from "@/components/room-form/WaterproofingFields";
+import { wetWallModules, withoutWetWalls } from "@/lib/drywall";
 import type { SurfaceType } from "@/types/domain";
 
 interface ScenarioFieldsProps {
@@ -23,7 +25,7 @@ export function ScenarioFields({ preset, scenario, surfaceType, onChange }: Scen
     return (action: SetStateAction<Scenario[K]>) =>
       onChange((prev) => ({ ...prev, [key]: typeof action === "function" ? action(prev[key]) : action }));
   }
-  function extrasSetter<K extends "finishes" | "waterproofing" | "drywall_ceiling">(key: K) {
+  function extrasSetter<K extends "finishes" | "waterproofing" | "drywall_ceiling" | "drywall_wall">(key: K) {
     return (action: SetStateAction<FormExtras[K]>) =>
       onChange((prev) => ({
         ...prev,
@@ -36,6 +38,26 @@ export function ScenarioFields({ preset, scenario, surfaceType, onChange }: Scen
   const painting = (
     <PaintingFields config={scenario.painting} setConfig={setter("painting")} surfaceType={surfaceType} />
   );
+  const plaster = <PlasterFields config={scenario.plaster} setConfig={setter("plaster")} />;
+  const drywallWall = (
+    <DrywallWallFields
+      config={scenario.extras.drywall_wall}
+      setConfig={extrasSetter("drywall_wall")}
+      surfaceType={surfaceType}
+      wetModules={wetWallModules(scenario.masonry, scenario.plaster)}
+      onTurnOffWetModules={() => onChange((prev) => ({ ...prev, ...withoutWetWalls(prev.masonry, prev.plaster) }))}
+    />
+  );
+  if (preset === "drywall_spacing") return drywallWall;
+  if (preset === "drywall") {
+    return (
+      <div className="space-y-4">
+        {masonry}
+        {plaster}
+        {drywallWall}
+      </div>
+    );
+  }
   if (preset === "blocks") return masonry;
   if (preset === "tiles") return tiling;
   if (preset === "paint") return painting;
@@ -44,7 +66,7 @@ export function ScenarioFields({ preset, scenario, surfaceType, onChange }: Scen
   return (
     <div className="space-y-4">
       {masonry}
-      <PlasterFields config={scenario.plaster} setConfig={setter("plaster")} />
+      {plaster}
       {tiling}
       {painting}
       <FinishesFields
@@ -65,6 +87,7 @@ export function ScenarioFields({ preset, scenario, surfaceType, onChange }: Scen
         setConfig={extrasSetter("drywall_ceiling")}
         surfaceType={surfaceType}
       />
+      {drywallWall}
     </div>
   );
 }

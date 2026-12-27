@@ -14,7 +14,8 @@ const lossByMeter = (pieces: PiecesResult | null | undefined) =>
 export function differingGlobalLoss({ rooms, elements }: ProjectDetail, { enabled, pct }: GlobalLoss): number | null {
   if (!enabled) return null;
   const saved = rooms.flatMap(({ calculation }) => {
-    const { masonry, plaster, tiling, painting, finishes, waterproofing, drywall_ceiling } = calculation;
+    const { masonry, plaster, tiling, painting, finishes, waterproofing, drywall_ceiling, drywall_wall } =
+      calculation;
     return [
       masonry?.loss_pct,
       ...(plaster?.layers.map((layer) => layer.loss_pct) ?? []),
@@ -27,6 +28,7 @@ export function differingGlobalLoss({ rooms, elements }: ProjectDetail, { enable
       waterproofing?.protection?.loss_pct,
       waterproofing?.reinforcement?.loss_pct,
       drywall_ceiling?.loss_pct,
+      drywall_wall?.loss_pct,
     ];
   });
   for (const element of elements) {
