@@ -25,7 +25,7 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Testes de interface | Playwright `1.66` e Chromium do Alpine, em `e2e/` | 8 cenários em 3 larguras (**24 testes**), contra as imagens finais, com PostgreSQL e Redis descartáveis. Fora do `check.sh` |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | CI, sob demanda | GitHub Actions (`e2e.yml`) | Executa `scripts/check-e2e.sh`, só por disparo manual |
-| Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, somente se o `ci.yml` passar |
+| Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, para `amd64` e `arm64`, somente se o `ci.yml` passar |
 
 ### Modos de Operação
 
@@ -315,7 +315,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Testes de interface** (`scripts/check-e2e.sh`): monta as imagens finais com a tag `:e2e`, sem tocar nas `latest`, e sobe PostgreSQL, Redis, dois backends (calculadora desligada e ligada), frontend e Nginx. Todos dividem a rede de um contêiner criado com `--network none`: só existe o endereço local, sem portas publicadas nem caminho até a produção. O script confere isso antes de gravar dados. Os segredos são gerados a cada execução, e o `trap` remove os contêineres mesmo em erro.
 * **Tabelas dos testes de interface**: criadas pelos modelos (`create_all`), e não pelo Alembic. A suíte não testa migrações.
 * **Vigia do console** (`e2e/support/test.ts`): reprova o teste por erro no console, exceção ou diálogo nativo. O navegador registra toda resposta de erro, então cada cenário libera, por rota e status, só as que provoca. Capturas, traces e logs ficam em `e2e/test-results/`, só em falha.
-* **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (somente `amd64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`.
+* **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (`amd64` e `arm64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`. Jobs: `checks`, `build` (componente × arquitetura, em `ubuntu-latest` e `ubuntu-24.04-arm`, com envio só por digest) e `merge` (confere as duas arquiteturas e cria as tags com `imagetools create`). Os digests passam entre os jobs em artefatos `digests-<componente>-<arquitetura>`. No GHCR, as imagens sem tag fazem parte do manifesto e não devem ser apagadas. **O build `arm64` ainda não rodou no GitHub Actions.**
 
 ## 7. Comandos Úteis
 
@@ -357,14 +357,15 @@ docker compose exec nginx nginx -t
 - **Em produção:** `d10a41c` (Lote 22A, remoção de 2FA pelo painel), com a calculadora rápida desligada, banco em `0008_project_revisions` e 13 tabelas no backup. A prévia é esquemática, sem escala, não entra no PDF e não substitui o projeto arquitetônico. O `RoomFormModal.tsx` mantém a janela e os dados quando o salvamento falha, e os modelos prontos trazem a lista de vãos.
 - **Lote 18** em produção: perda global sem efeito em soleiras e peitoris por peça, `consumo:` no WhatsApp, tela de reforço, inchamento da areia e identificação da peça de concreto. Sem migração. O retorno é para `f54f37c`.
 - **Higiene do Docker feita em 2026-12-26:** cache de build, imagens de retorno antigas e scripts de rollback antigos removidos. As imagens de retorno são `:pre-lote16` (`7f233ff`), `:pre-lote17` (`600b9c5`), `:pre-lote18` (`f54f37c`), `:pre-lote21` (`208bca7`), `:pre-lote19` (`d8c1144`) e, criadas nos deploys seguintes, `:pre-lote20` (`8f6af53`) e `:pre-lote22a` (`812c0a1`), com um script para cada.
-- **Lote 22B** concluído localmente: testes de interface com Playwright, em `e2e/`. Não muda a aplicação, então não exige deploy.
+- **Lote 22C** concluído localmente: publicação das imagens para `amd64` e `arm64`, só no `docker-publish.yml`. Falta validar o build `arm64` na primeira execução no GitHub Actions, depois do push.
+- **Lote 22B** na `main` (`e446709`): testes de interface com Playwright, em `e2e/`. Não muda a aplicação, então não exige deploy.
 - **Lote 22A** em produção: remoção de 2FA pelo painel e scripts de backup e restauração. Sem migração e com 945 testes. O retorno é para `812c0a1`, sem perda de dados.
 - **Lote 20** em produção: calculadora rápida sem login. Sem migração e desligada por padrão, até ativar `docker-compose.override.yml`, `.env` e o limite em `/opt/proxy`. O retorno é para `8f6af53` ou, sem trocar de versão, desligar a flag.
 - **Lote 19** em produção: paredes de drywall, acessórios do forro e atalhos no comparativo. Sem migração e sem etapa nova. O retorno é para `d8c1144`.
 - **Lote 21** em produção: restauração de uma revisão, com cópia de segurança automática da obra atual. Sem migração. O retorno é para `208bca7`, sem perda de dados.
 - **Fase 4, na ordem:** Lote 15 (prévia 2D em SVG, na tela; em produção), Lote 16 (comparativo de cenários, sem salvar; em produção) e Lote 17 (histórico de revisões, com a migração `0008`; em produção). Com ele, a fase está fechada. Resta o backlog da Fase 3. Detalhes no `ROADMAP.md`.
 - **`BASE_PATH` no backend:** no Lote 14, o `BasePathMiddleware`, em `main.py`, substitui o `root_path` do `FastAPI(...)`, que emitia aviso de depreciação. Não trocar pelo `--root-path` do Uvicorn: ele acrescenta o prefixo ao caminho, e `/materiais/api/...` passa a responder 404 quando o proxy o mantém. O `test_base_path.py` cobre os dois casos.
-- Publicar imagens compatíveis com prefixo de URL e com ARM.
+- Publicar imagens compatíveis com prefixo de URL.
 - Manter revisão técnica por profissional habilitado; testes não garantem a adequação dos quantitativos a uma obra real.
 
 ## 9. Convenções para Próximas Alterações

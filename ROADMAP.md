@@ -82,7 +82,8 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão
 | 19 | Paredes de drywall e acessórios do forro, complemento do item 12 (abaixo) | Não | Em produção (`8f6af53`, `0008_project_revisions`, 13 tabelas no backup) |
 | 20 | Item 18: calculadora rápida sem login ([Fase 5](#fase-5--modo-aberto)) | Não | Em produção (`812c0a1`, `0008_project_revisions`, 13 tabelas no backup), desligada por padrão |
 | 22A | Remoção de 2FA pelo painel e scripts de backup, sem item novo ([Operação](#operação-e-suporte)) | Não | Em produção (`d10a41c`, `0008_project_revisions`, 13 tabelas no backup, 945 testes) |
-| 22B | Testes automatizados de interface, sem item novo ([Operação](#operação-e-suporte)) | Não | Concluído localmente. Não muda a aplicação, então não exige deploy |
+| 22B | Testes automatizados de interface, sem item novo ([Operação](#operação-e-suporte)) | Não | Na `main` (`e446709`). Não muda a aplicação, então não exige deploy |
+| 22C | Imagens do GHCR para `amd64` e `arm64`, sem item novo ([Operação](#operação-e-suporte)) | Não | Concluído localmente. O build `arm64` só será validado no GitHub Actions, depois do push |
 
 **No Lote 14:**
 
@@ -173,13 +174,20 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão
 - **`SECRET_KEY`:** não entra no backup. Precisa ser guardada à parte para abrir os segredos de 2FA e SMTP ao restaurar em outra VM.
 - **Rollback para `812c0a1`:** nada se perde. Só o botão deixa de existir, e a Auditoria mostra o evento pelo código.
 
-**No Lote 22B** (só testes: sem migração e sem mudança na aplicação):
+**No Lote 22B** (na `main`, `e446709`; só testes: sem migração e sem mudança na aplicação):
 
 - **O que é:** uma suíte com Playwright e Chromium, em `e2e/`, que usa o sistema como uma pessoa usaria, em 390, 768 e 1280 px. Roda com `./scripts/check-e2e.sh` e só precisa do Docker.
 - **O que cobre:** login, largura das telas e botão "Sair"; obra com drywall e concreto, da tela à lista e ao WhatsApp; comparativo; revisões, restauração e Compras; CSV e PDF; remoção de 2FA e Auditoria; calculadora sem login, ligada e desligada.
 - **O que reprova um teste:** além do que cada cenário confere, qualquer erro no console, exceção ou diálogo nativo do navegador que ele não tenha provocado.
 - **Isolamento:** banco, Redis, backend e frontend são descartáveis, numa rede sem saída e sem portas publicadas. O `.env` e os contêineres de produção não são usados.
 - **Quando roda:** à parte. Não entra no `./scripts/check.sh`, com ou sem `--fast`, nem na publicação das imagens. No GitHub, só pelo disparo manual do workflow `e2e.yml`.
+
+**No Lote 22C** (só o workflow de publicação: sem migração e sem mudança na aplicação ou nos Dockerfiles):
+
+- **O que muda:** cada imagem do GHCR passa a atender `linux/amd64` e `linux/arm64` com as mesmas tags de antes.
+- **Como publica:** depois das verificações, cada arquitetura é construída em um runner nativo e enviada sem tag. As tags só são criadas quando os quatro builds passam; se um falhar, nenhuma das duas imagens é atualizada.
+- **Pendente:** o build `arm64` ainda não rodou. A confirmação vem da primeira execução no GitHub Actions. As dependências foram conferidas e têm versão pronta para ARM, sem compilação.
+- **O que não muda:** as imagens prontas continuam atendendo só na raiz do domínio, e a VM de produção segue com build local em `/materiais`.
 
 ## Diretrizes técnicas
 

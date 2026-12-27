@@ -18,7 +18,7 @@ Aplicação web para estimar materiais de construção: alvenaria, revestimento 
 | [2. Docker com build local](#opção-2-docker-com-build-local) | Desenvolver, alterar o código ou usar um prefixo de URL |
 | [3. Sem Docker](#opção-3-sem-docker) | Servidores onde não é possível usar Docker |
 
-As opções com Docker requerem Linux com `openssl`, Docker Engine, Docker Compose v2 e as portas 80 e 443 livres. As imagens prontas exigem um servidor `amd64` (x86-64) e atendem apenas na raiz do domínio. Em ARM, ou para usar um prefixo como `/materiais`, use o build local.
+As opções com Docker requerem Linux com `openssl`, Docker Engine, Docker Compose v2 e as portas 80 e 443 livres. As imagens prontas atendem apenas na raiz do domínio. Para usar um prefixo como `/materiais`, use o build local.
 
 Em todas elas, comece baixando o repositório:
 
@@ -63,6 +63,8 @@ docker compose restart nginx
 O `git pull` atualiza os arquivos do Compose e do Nginx. O `alembic` aplica mudanças no banco, quando houver. O `restart` faz o Nginx encontrar os containers recriados.
 
 > Se o download falhar com `denied` ou `unauthorized`, as imagens ainda não estão públicas. Entre com `docker login ghcr.io`, usando um token do GitHub com a permissão `read:packages`, ou use a opção 2.
+
+**Arquiteturas:** as imagens do GHCR passam a ter um manifesto multi-arch, para `linux/amd64` e `linux/arm64`, e o Docker baixa a certa para o servidor. Isso vale a partir da primeira publicação com o workflow novo. Se o download em ARM falhar com `no matching manifest`, a versão ainda é só `amd64`: use a opção 2. A instalação de referência, em `/materiais`, continua com build local, porque o prefixo é gravado no build do frontend.
 
 ### Opção 2: Docker com build local
 

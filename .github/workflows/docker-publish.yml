@@ -11,6 +11,12 @@ on:
 env:
   REGISTRY: ghcr.io
   OWNER: michaelwmarin
+  # Usadas no build (rótulos) e no merge (tags publicadas)
+  TAG_RULES: |
+    type=raw,value=latest,enable={{is_default_branch}}
+    type=semver,pattern={{version}}
+    type=semver,pattern={{major}}.{{minor}}
+    type=sha,prefix=sha-
 
 permissions:
   contents: read
@@ -19,25 +25,32 @@ jobs:
   checks:
     uses: ./.github/workflows/ci.yml
 
-  # Só publica se todas as verificações passarem
-  build-and-push:
+  # Só constrói se todas as verificações passarem. Cada arquitetura usa um runner nativo e
+  # envia a imagem sem tag, só pelo digest; as tags são criadas no job merge.
+  #
+  # O runner ubuntu-24.04-arm é hospedado pelo GitHub. Em repositório privado, consome os
+  # minutos do plano, como o ubuntu-latest. Se não estiver disponível para a conta, o job
+  # fica na fila e nada é publicado. Alternativa, bem mais lenta: usar ubuntu-latest também
+  # no arm64, com docker/setup-qemu-action antes do Buildx.
+  build:
+    name: Build ${{ matrix.component }} (${{ matrix.arch }})
     needs: checks
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
     strategy:
       fail-fast: false
       matrix:
+        component: [backend, frontend]
+        arch: [amd64, arm64]
         include:
-          - component: backend
-            context: ./backend
-            dockerfile: ./backend/Dockerfile
-            image_name: calc-materiais-backend
-          - component: frontend
-            context: ./frontend
-            dockerfile: ./frontend/Dockerfile
-            image_name: calc-materiais-frontend
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      IMAGE_NAME: calc-materiais-${{ matrix.component }}
 
     steps:
       - name: Checkout repository
@@ -57,20 +70,99 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ matrix.image_name }}
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=sha,prefix=sha-
+          images: ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ env.IMAGE_NAME }}
+          tags: ${{ env.TAG_RULES }}
 
-      - name: Build and push image
+      # Sem NEXT_PUBLIC_BASE_PATH: as imagens publicadas atendem na raiz do domínio
+      - name: Build and push by digest
+        id: build
         uses: docker/build-push-action@v6
         with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.dockerfile }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          context: ./${{ matrix.component }}
+          file: ./${{ matrix.component }}/Dockerfile
+          platforms: linux/${{ matrix.arch }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ env.OWNER }}/${{ env.IMAGE_NAME }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.component }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.component }}-${{ matrix.arch }}
+
+      # Um arquivo vazio, cujo nome é o digest sem o prefixo sha256:
+      - name: Export digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+
+      - name: Upload digest
+        uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ matrix.component }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
+  # Só roda se os quatro builds passarem: une as duas arquiteturas e cria as tags.
+  # No GHCR, as imagens de cada arquitetura aparecem sem tag. O manifesto depende delas:
+  # não apagar.
+  merge:
+    name: Publish ${{ matrix.component }} (multi-arch)
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [backend, frontend]
+    env:
+      IMAGE_NAME: calc-materiais-${{ matrix.component }}
+
+    steps:
+      - name: Download digests
+        uses: actions/download-artifact@v4
+        with:
+          pattern: digests-${{ matrix.component }}-*
+          path: ${{ runner.temp }}/digests
+          merge-multiple: true
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ env.IMAGE_NAME }}
+          tags: ${{ env.TAG_RULES }}
+
+      # Confere as duas arquiteturas antes de mover as tags
+      - name: Create multi-arch manifest
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ env.OWNER }}/${{ env.IMAGE_NAME }}
+          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          mapfile -t digests < <(find "$RUNNER_TEMP/digests" -type f -printf '%f\n')
+          mapfile -t tags <<< "$IMAGE_TAGS"
+          sources=("${digests[@]/#/$IMAGE@sha256:}")
+
+          platforms="$(docker buildx imagetools create --dry-run "${sources[@]}" \
+            | jq -r '.manifests[].platform | "\(.os)/\(.architecture)"' \
+            | grep -v '^unknown/' | sort | paste -sd ' ')"
+          if [ "$platforms" != "linux/amd64 linux/arm64" ]; then
+            echo "::error::Arquiteturas inesperadas no manifesto: $platforms"
+            exit 1
+          fi
+
+          docker buildx imagetools create "${tags[@]/#/--tag=}" "${sources[@]}"
+          docker buildx imagetools inspect "${tags[0]}"
