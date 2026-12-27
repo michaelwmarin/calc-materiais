@@ -193,6 +193,13 @@ export interface WaterproofingConfig {
   /** Só vale quando a lista de vãos não tem portas. */
   doors_width_m: number;
   extra_area_m2: number;
+  reinforcement_enabled: boolean;
+  /** Faixa no encontro do piso com as paredes. */
+  reinforcement_width_m: number;
+  /** Ralos, cantos e outros pontos. */
+  reinforcement_extra_m2: number;
+  reinforcement_roll_m2: number;
+  reinforcement_loss_pct: number;
   polymer: CoatingConfig;
   acrylic: CoatingConfig;
   sheet: {
@@ -382,6 +389,16 @@ export interface WaterproofingResult {
   primer_l_m2: number;
   primer_liters: number;
   protection: PlasterLayerResult | null;
+  /** As áreas são sem a perda; os rolos valem para o cômodo isolado. */
+  reinforcement: {
+    width_m: number;
+    strip_area_m2: number;
+    extra_area_m2: number;
+    loss_pct: number;
+    demand_m2: number;
+    roll_area_m2: number;
+    rolls_count: number;
+  } | null;
 }
 
 /** Demandas já com a perda; as contagens valem para o cômodo isolado. */
@@ -441,11 +458,14 @@ export interface RoomItem extends RoomPayload {
 
 export type ElementType = "CONCRETO" | "TELHADO";
 export type ConcreteShape = "SAPATA" | "PILAR" | "VIGA" | "LAJE" | "VOLUME";
+/** Só identifica a peça: não muda o cálculo. */
+export type ConcretePurpose = "VERGA" | "CALCADA";
 export type ConcreteSupply = "OBRA" | "USINADO";
 export type ConcreteMix = "1:2:3" | "1:2,5:3,5" | "1:3:4" | "CUSTOM";
 
 export interface ConcreteConfig {
   shape: ConcreteShape;
+  purpose: ConcretePurpose | null;
   quantity: number;
   length_m: number;
   width_m: number;
@@ -459,6 +479,8 @@ export interface ConcreteConfig {
   cement_kg_m3: number;
   sand_m3_m3: number;
   gravel_m3_m3: number;
+  /** 0: o traço-base, sem correção. */
+  sand_bulking_pct: number;
   loss_pct: number;
 }
 
@@ -650,6 +672,7 @@ export interface ItemCalculation {
   rounding: string;
   reserve?: string | null;
   water_note?: string | null;
+  sand_note?: string | null;
   parcels: CalculationParcel[];
 }
 

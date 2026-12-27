@@ -55,6 +55,7 @@ export function CalculationMemory({ calculation }: { calculation: ItemCalculatio
       </div>
       <div className="mt-1">{calculation.rounding}</div>
       {calculation.water_note && <div className="mt-1 text-[#0F766E]">{calculation.water_note}</div>}
+      {calculation.sand_note && <div className="mt-1 text-[#0F766E]">{calculation.sand_note}</div>}
       {reserve && (
         <div className="mt-2 border-t border-[#CBD5E1] pt-2">
           <div className="font-semibold text-[#0F172A]">Reserva técnica (à parte da perda)</div>

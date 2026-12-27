@@ -19,7 +19,7 @@ from app.models.room import Room
 from app.schemas.calculation import ShoppingListResponse
 from app.schemas.element import ConcreteConfig
 from app.schemas.roof import RoofConfig
-from app.services.concrete import STRUCTURAL_NOTE, calculate_concrete, describe_measures
+from app.services.concrete import STRUCTURAL_NOTE, calculate_concrete, describe_measures, element_title
 from app.services.elements import known_elements
 from app.services.formatting import _fmt_datetime_brt, _fmt_num_pt, _fmt_qty_pt, _fmt_trimmed_pt
 from app.services.roof import METAL_LABELS, ROOF_NOTE, SYSTEM_LABELS, describe_roof
@@ -367,7 +367,7 @@ def _render_pdf(
             continue
         concrete = ConcreteConfig.model_validate(element.config)
         concrete_rows.append([
-            element.name,
+            element_title(element.name, concrete),
             "Usinado" if concrete.supply == "USINADO" else "Virado em obra",
             describe_measures(concrete) or "Volume informado",
             _fmt_trimmed_pt(calculate_concrete(concrete).volume_m3, 4),

@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from app.schemas.element import ConcreteConfig, ConcreteMix, ConcreteResult
+from app.schemas.element import ConcreteConfig, ConcreteMix, ConcretePurpose, ConcreteResult
 from app.services.formatting import _fmt_int_pt, _fmt_measure_pt, _fmt_trimmed_pt
 from app.services.rounding import _ceil_clean, _exact
 
@@ -13,6 +13,11 @@ READY_MIX_STEP_M3 = 0.5  # ready-mixed concrete is ordered in steps of half a cu
 STRUCTURAL_NOTE = (
     "Concreto: estimativa somente do concreto, sem aço nem armadura. Não substitui o projeto estrutural."
 )
+
+
+PURPOSE_LABELS: dict[ConcretePurpose, str] = {
+    "VERGA": "Verga ou contraverga", "CALCADA": "Calçada ou piso externo",
+}
 
 
 @dataclass(frozen=True)
@@ -38,6 +43,11 @@ def mix_spec(config: ConcreteConfig) -> ConcreteMixSpec:
     )
 
 
+def element_title(name: str, config: ConcreteConfig) -> str:
+    """The name of the element, followed by what the piece is for, when informed."""
+    return f"{name} ({PURPOSE_LABELS[config.purpose]})" if config.purpose else name
+
+
 def ready_mix_order(volume_m3: float) -> float:
     return _ceil_clean(volume_m3 / READY_MIX_STEP_M3) * READY_MIX_STEP_M3
 
@@ -53,7 +63,7 @@ def calculate_concrete(config: ConcreteConfig, loss_override_pct: float | None =
         spec = mix_spec(config)
         result.cement_kg = _exact(with_loss * spec.cement_kg)
         result.cement_bags_50kg = _ceil_clean(result.cement_kg / CEMENT_BAG_KG)
-        result.sand_m3 = _exact(with_loss * spec.sand_m3)
+        result.sand_m3 = _exact(with_loss * spec.sand_m3 * (1.0 + config.sand_bulking_pct / 100.0))
         result.gravel_m3 = _exact(with_loss * spec.gravel_m3)
         result.water_liters = _exact(result.cement_kg * CONCRETE_WATER_L_PER_KG)
     return result

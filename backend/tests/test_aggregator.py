@@ -414,9 +414,9 @@ def test_whatsapp_text_has_packages_and_essential_specs() -> None:
         "- Rejunte cimentício / acrílico: 2 sacos de 5 kg + 1 de 1 kg (total: 11 kg)",
         "",
         "*Pintura*",
-        "- Selador / Fundo preparador: 2 galões de 3,6 L (total: 6,8 L)",
+        "- Selador / Fundo preparador: 2 galões de 3,6 L (consumo: 6,8 L)",
         "- Massa corrida PVA: 3 barricas de 25 kg",
-        "- Tinta acrílica / látex: 1 lata de 18 L + 1 galão de 3,6 L (total: 20,5 L)",
+        "- Tinta acrílica / látex: 1 lata de 18 L + 1 galão de 3,6 L (consumo: 20,5 L)",
         "",
         "Quantidades já com a margem de perda.",
     ]

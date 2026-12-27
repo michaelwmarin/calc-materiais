@@ -185,7 +185,25 @@ def test_the_global_loss_replaces_theirs() -> None:
     extras = _extras(DOOR, baseboard={}, threshold={})
     items = _items(extras, loss=0)
     assert items[BAR].calculation and items[BAR].calculation.unrounded_quantity == 12.4
-    assert _items(extras, loss=10)["rodapes-soleiras:threshold:un:15.0:0.8"].quantity == 3  # 2,2 pieces
+    changed = _items(extras, loss=10)[BAR].calculation
+    assert changed and changed.unrounded_quantity == 13.64  # the bars take the global loss
+
+
+@pytest.mark.parametrize("quantity", [1, 10])
+@pytest.mark.parametrize(("opening", "piece"), [(DOOR, "threshold"), (WINDOW, "sill")])
+def test_the_global_loss_leaves_the_pieces_alone(opening: dict[str, Any], piece: str, quantity: int) -> None:
+    extras = _extras({**opening, "quantity": quantity}, **{piece: {}})
+    [item] = _items(extras, loss=10).values()
+    assert (item.quantity, item.unit) == (quantity, "un")
+    assert item.calculation and item.calculation.parcels[0].loss_pct == 0
+
+    # Their own loss is still there, and what is bought by the meter takes the global one
+    own = _extras({**opening, "quantity": 10}, **{piece: {"loss_pct": 10}})
+    assert [i.quantity for i in _items(own, loss=30).values()] == [11]
+    meters = _extras({**opening, "quantity": quantity}, **{piece: {"unit": "METRO"}})
+    [without], [with_loss] = (list(_items(meters, loss=loss).values()) for loss in (0, 10))
+    assert without.calculation and with_loss.calculation
+    assert with_loss.calculation.unrounded_quantity == pytest.approx(without.calculation.unrounded_quantity * 1.1)
 
 
 # --- API, exports and purchases -----------------------------------------------------------

@@ -56,6 +56,8 @@ FULL: dict[str, Any] = {
         },
         "waterproofing": {
             "enabled": True, "system": "MANTA_ASFALTICA", "upturn_enabled": False, "upturn_height_m": 0.4,
+            "reinforcement_enabled": True, "reinforcement_width_m": 0.3, "reinforcement_extra_m2": 0.5,
+            "reinforcement_roll_m2": 25.0, "reinforcement_loss_pct": 12.0,
             "doors_width_m": 0.8, "extra_area_m2": 3.5,
             "polymer": {"consumption_kg_m2": 4.0, "package_kg": 20.0, "loss_pct": 7.0},
             "sheet": {

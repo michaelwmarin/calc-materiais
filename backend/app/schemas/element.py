@@ -17,6 +17,11 @@ ElementType = Literal["CONCRETO", "TELHADO"]
 ConcreteShape = Literal["SAPATA", "PILAR", "VIGA", "LAJE", "VOLUME"]
 ConcreteSupply = Literal["OBRA", "USINADO"]
 ConcreteMix = Literal["1:2:3", "1:2,5:3,5", "1:3:4", "CUSTOM"]
+# What the piece is for: only a text. A new shape would keep the previous version from opening the project
+ConcretePurpose = Literal["VERGA", "CALCADA"]
+_PURPOSE_SHAPES: dict[ConcretePurpose, tuple[ConcreteShape, ...]] = {
+    "VERGA": ("VIGA", "VOLUME"), "CALCADA": ("LAJE", "VOLUME"),
+}
 MAX_CONCRETE_M3 = 10_000
 
 Meters = Annotated[float, Field(ge=0.01, le=500.0)]
@@ -27,6 +32,7 @@ class ConcreteConfig(BaseModel):
     """Concrete alone, without steel. Each shape uses only its own measures; the others are just kept."""
 
     shape: ConcreteShape = "SAPATA"
+    purpose: ConcretePurpose | None = None
     quantity: int = Field(default=1, ge=1, le=1000)
     # SAPATA: length x width x height. PILAR: section (length x width) x height. VIGA: section (width x height) x length
     length_m: Meters = 0.8
@@ -42,7 +48,15 @@ class ConcreteConfig(BaseModel):
     cement_kg_m3: float = Field(default=350.0, ge=50.0, le=800.0)
     sand_m3_m3: BulkPerM3 = 0.49
     gravel_m3_m3: BulkPerM3 = 0.74
+    # Extra volume of damp sand, mixed on site with any mix. 0: the base mix, without correction
+    sand_bulking_pct: float = Field(default=0.0, ge=0.0, le=40.0)
     loss_pct: LossPct = 5.0
+
+    @model_validator(mode="after")
+    def _purpose_fits_the_shape(self) -> Self:
+        if self.purpose and self.shape not in _PURPOSE_SHAPES[self.purpose]:
+            raise ValueError("A identificação da peça não combina com o formato escolhido.")
+        return self
 
     @model_validator(mode="after")
     def _plausible_volume(self) -> Self:

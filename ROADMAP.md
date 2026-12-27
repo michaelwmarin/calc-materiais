@@ -1,6 +1,6 @@
 # Roadmap do CalcMateriais
 
-Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11 e 13 a 17 estão concluídos** (o 17 aguarda deploy e a migração `0008`), e o item 12 está concluído em parte (forro). Com isso, o escopo principal da Fase 3 e a Fase 4 estão fechados; o item 18 está planejado, sem data definida. A ordem das fases é a ordem sugerida de execução.
+Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4) e os itens 5 a 11 e 13 a 17 estão concluídos e em produção**, e o item 12 está concluído em parte (forro). Com isso, o escopo principal da Fase 3 e a Fase 4 estão fechados; o item 18 está planejado, sem data definida. A ordem das fases é a ordem sugerida de execução.
 
 | Fase | Tema | Itens |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 
 9. ✅ **Rodapés, soleiras e peitoris.** *Concluído, em produção (`b026cc0`).* Lista opcional de portas e janelas no cômodo, que pode substituir a área de vãos informada à mão. Rodapé pelo perímetro sem as portas, com perda, comprado por metro ou em barras calculadas pelo total da obra. Soleiras por porta e peitoris por janela, em peças ou metros.
 10. ✅ **Contrapiso e regularização.** *Concluído, em produção (`cfe8cd0`).* A camada de contrapiso de "Revestimento de Base" ganhou espessura média de regularização e perda própria, opcionais. Cimento e areia continuam somados aos do reboco na lista; a memória de cálculo mostra a parcela do contrapiso à parte e a água estimada, que não é item de compra. Sem os campos novos, os números são os mesmos de antes.
-11. ✅ **Impermeabilização de áreas molhadas.** *Concluído, em produção (`45062ef`).* Um sistema por cômodo: argamassa polimérica, manta asfáltica com primer ou membrana acrílica, com consumos e embalagens editáveis. Calcula o piso, a subida nas paredes sem as portas e uma área extra, além da proteção mecânica opcional. Usa a coluna `rooms.extras_config`, sem migração, e a etapa fica entre Revestimento de Base e Pisos e Azulejos. A tela de reforço não foi incluída. **Rollback:** uma versão anterior não abre o modo loja das obras com itens desta etapa no orçado; o que fazer antes está no `README.md`.
+11. ✅ **Impermeabilização de áreas molhadas.** *Concluído, em produção (`45062ef`).* Um sistema por cômodo: argamassa polimérica, manta asfáltica com primer ou membrana acrílica, com consumos e embalagens editáveis. Calcula o piso, a subida nas paredes sem as portas e uma área extra, além da proteção mecânica opcional. Usa a coluna `rooms.extras_config`, sem migração, e a etapa fica entre Revestimento de Base e Pisos e Azulejos. A tela de reforço, opcional, veio no Lote 18. **Rollback:** uma versão anterior não abre o modo loja das obras com itens desta etapa no orçado; o que fazer antes está no `README.md`.
 12. 🟡 **Forro e drywall.** *Forro concluído, em produção (`9df4ee1`), sem migração; paredes de drywall pendentes.*
     - **Feito (forro):** estrutura F530 pela área do teto e pelo perímetro. Chapas ST, RU ou RF em dois tamanhos, tabica ou cantoneira, canaleta F530, tirante com regulador, parafuso GN25 e, opcionais, fita e massa para juntas. Consumos, perda, barras e embalagens são editáveis, e tudo é arredondado no total da obra. Usa `rooms.extras_config`, e a etapa "Forro e Drywall" fica entre Pisos e Azulejos e Rodapés.
     - **Evolução futura:** paredes de drywall (guias e montantes) e acessórios que o forro ainda não calcula: união F530, bucha ou pino de fixação na laje, parafuso metal-metal e isolamento termoacústico (lã de vidro ou de rocha).
@@ -57,7 +57,6 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 **Fechamento da Fase 3 — backlog futuro, sem data:**
 
 - paredes de drywall (guias e montantes) e os acessórios do forro listados no item 12;
-- tela de reforço na impermeabilização;
 - dimensionamento de aço e armadura no concreto;
 - cálculo estrutural de tesouras, flecha e vento no telhado.
 
@@ -67,7 +66,7 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 
 15. **Prévia esquemática 2D (SVG) por ambiente.** Planta simples, paredes, área bruta, vãos descontados e paginação reta × diagonal. *(concluído, em produção: `7f233ff`)*
 16. **Comparativo de cenários.** Lado a lado: por exemplo, bloco cerâmico × bloco de concreto, ou tinta econômica × premium. A parede de drywall entra na comparação quando tiver cálculo (item 12). *(concluído, em produção: `600b9c5`)*
-17. **Histórico de revisões (snapshots).** Salva versões da obra por um botão e compara, por exemplo, a revisão 1 com a 2 ou com o estado atual. *(concluído, aguardando deploy e a migração `0008`)*
+17. **Histórico de revisões (snapshots).** Salva versões da obra por um botão e compara, por exemplo, a revisão 1 com a 2 ou com o estado atual. *(concluído, em produção: `f54f37c`, `0008_project_revisions`)*
 
 **Ordem de execução:**
 
@@ -76,7 +75,8 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 | 14 | Ajustes antes da prévia 2D, sem item novo (abaixo) | Não | Em produção (`cd990b2`, `FastAPIDeprecationWarning` zerado) |
 | 15 | Item 15: prévia 2D em SVG, na tela (abaixo) | Não | Em produção (`7f233ff`) |
 | 16 | Item 16: comparativo de cenários, sem salvar (abaixo) | Não | Em produção (`600b9c5`) |
-| 17 | Item 17: histórico de revisões (abaixo) | `0008` | Concluído, aguardando deploy e a migração |
+| 17 | Item 17: histórico de revisões (abaixo) | `0008` | Em produção (`f54f37c`, 13 tabelas no backup) |
+| 18 | Ajustes nos cálculos existentes, sem item novo (abaixo) | Não | Concluído localmente, aguardando deploy |
 
 **No Lote 14:**
 
@@ -111,6 +111,15 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 - **Duplicar obra:** a cópia começa sem revisões. Excluir a obra exclui as dela.
 - **Banco:** a migração `0008` só cria a tabela `project_revisions`, e o backup passa de 12 para 13 tabelas. A versão `600b9c5` funciona com a tabela já criada e a ignora. Não é preciso desfazer a migração para voltar de versão, e desfazê-la apagaria as revisões.
 
+**No Lote 18** (sem migração: o banco continua em `0008_project_revisions`):
+
+- **Perda global:** não muda mais soleiras e peitoris comprados por peça, que ficam com a perda própria. Antes, 1 soleira com 10% virava 2. Os comprados por metro e os rodapés continuam seguindo o ajuste global.
+- **WhatsApp:** tinta, selador e primer mostram `consumo:`, porque o número é o volume calculado, e não a soma das latas. O rejunte continua com `total:`, que é a soma dos sacos.
+- **Tela de reforço:** opcional e desligada por padrão, em poliéster ou véu, dentro da etapa Impermeabilização. É uma faixa no encontro do piso com as paredes, mais uma área para ralos e cantos, com largura, rolo e perda editáveis.
+- **Inchamento da areia:** percentual opcional no concreto virado em obra, de 0 a 40%, que aumenta só a areia. Com 0%, o padrão, vale o traço-base, sem correção.
+- **Identificação da peça:** "Verga ou contraverga" e "Calçada ou piso externo", opcionais, nos formatos que combinam. É só um texto: não cria formato nem muda o cálculo. O aviso de que não há aço nem armadura continua em todas as saídas.
+- **Rollback para `f54f37c`:** as obras abrem, mas a tela, o inchamento e a identificação são ignorados, e **se perdem se o cômodo ou o elemento for editado e salvo na versão antiga**. Detalhes no `README.md`.
+
 **Fechamento da Fase 4 — evolução futura, sem data:** restaurar uma revisão, devolvendo à obra as medidas salvas nela. O backlog da Fase 3 (acima) e o item 18 (Fase 5) também continuam pendentes.
 
 ## Fase 5 — Modo aberto
@@ -127,4 +136,10 @@ Evolução planejada do produto, em 5 fases e 18 itens. **A Fase 1 (itens 1 a 4)
 
 ## Fora de escopo (no momento)
 
-- Link público de compartilhamento somente leitura: removido do planejamento.
+Removidos do planejamento:
+
+- link público de compartilhamento somente leitura;
+- cópia de backup fora do servidor (off-site);
+- validação com um provedor SMTP real;
+- confirmação do e-mail no cadastro público;
+- emissão automática de certificados TLS (Let's Encrypt).

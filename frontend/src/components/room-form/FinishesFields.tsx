@@ -18,6 +18,9 @@ export function FinishesFields({ config, setConfig, openings, surfaceType }: Fin
   const change = <K extends "baseboard" | "threshold" | "sill">(key: K, changes: Partial<FinishesConfig[K]>) =>
     setConfig((p) => ({ ...p, [key]: { ...p[key], ...changes } }));
 
+  const ownLoss = (unit: PieceUnit) =>
+    unit === "UN" ? " Por peça, o ajuste global da lista não muda esta perda." : "";
+
   const count = (kind: Opening["kind"]) =>
     openings.reduce((sum, o) => sum + (o.kind === kind ? o.quantity : 0), 0);
   const doors = count("porta");
@@ -148,6 +151,7 @@ export function FinishesFields({ config, setConfig, openings, surfaceType }: Fin
             {doors > 0
               ? `Uma por porta da lista: ${doors} ${doors === 1 ? "peça" : "peças"}. Se a porta liga dois cômodos, use a soleira em só um deles.`
               : "Sem portas na lista, informe a quantidade e o comprimento das soleiras."}
+            {ownLoss(threshold.unit)}
           </p>
         </FieldGroup>
 
@@ -192,6 +196,7 @@ export function FinishesFields({ config, setConfig, openings, surfaceType }: Fin
             {windows > 0
               ? `Um por janela da lista: ${windows} ${windows === 1 ? "peça" : "peças"}, com a sobra dos dois lados.`
               : "O peitoril usa as janelas da lista. Adicione ao menos uma em “Portas e janelas”."}
+            {ownLoss(sill.unit)}
           </p>
         </FieldGroup>
       </div>

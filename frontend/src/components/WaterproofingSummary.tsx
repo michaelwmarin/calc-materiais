@@ -4,7 +4,7 @@ import type { WaterproofingResult } from "@/types/domain";
 
 /** Quadro do cômodo com o sistema de impermeabilização e a proteção mecânica. */
 export function WaterproofingSummary({ result }: { result: WaterproofingResult }) {
-  const { protection } = result;
+  const { protection, reinforcement } = result;
   const isSheet = result.system === "MANTA_ASFALTICA";
   const overlap = isSheet ? `sobreposição ${formatNumber((result.consumption_per_m2 - 1) * 100)}% · ` : "";
   const [one, many] = WATERPROOFING_PACKAGES[result.system];
@@ -27,6 +27,16 @@ export function WaterproofingSummary({ result }: { result: WaterproofingResult }
         de {formatNumber(result.package_size)} {result.demand_unit}
         {result.primer_liters > 0 && ` · Primer: ${formatNumber(result.primer_liters, 1)} L`}
       </div>
+      {reinforcement && (
+        <div className="font-mono-metric text-[#334155]">
+          Tela de reforço: {formatNumber(reinforcement.demand_m2)} m² com perda de{" "}
+          {formatNumber(reinforcement.loss_pct)}% →{" "}
+          <strong>
+            {reinforcement.rolls_count} {reinforcement.rolls_count === 1 ? "rolo" : "rolos"}
+          </strong>{" "}
+          de {formatNumber(reinforcement.roll_area_m2)} m²
+        </div>
+      )}
       {protection && (
         <div className="font-mono-metric text-[#334155]">
           Proteção mecânica: {formatNumber(protection.thickness_mm)} mm ·{" "}

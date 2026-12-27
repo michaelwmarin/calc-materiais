@@ -75,9 +75,10 @@ def _calculate_baseboard(
 def _calculate_pieces(
     config: ThresholdConfig | SillConfig, pieces: list[FinishPiece], override: float | None
 ) -> PiecesResult | None:
+    """The global loss replaces the one of the meters only: a whole piece does not become two because of it."""
     if not pieces:
         return None
-    loss_pct = config.loss_pct if override is None else override
+    loss_pct = config.loss_pct if override is None or config.unit == "UN" else override
     factor = 1.0 + loss_pct / 100.0
     return PiecesResult(
         unit=config.unit,

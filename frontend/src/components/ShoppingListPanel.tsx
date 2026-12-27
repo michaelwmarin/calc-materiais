@@ -117,6 +117,11 @@ export function ShoppingListPanel({
               </span>
             </div>
           )}
+          {globalLoss.enabled && (
+            <p className="basis-full text-xs text-[#475569]">
+              Não muda soleiras e peitoris comprados por peça, que ficam com a perda própria.
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

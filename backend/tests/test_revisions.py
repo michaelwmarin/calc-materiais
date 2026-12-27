@@ -306,6 +306,53 @@ def test_modules_turned_on_and_off(call: Call, project: dict[str, Any]) -> None:
     assert room["changes"] == [{"field": "Impermeabilização · Manta asfáltica · Rolo", "a": "10 m²", "b": "15 m²"}]
 
 
+def _strip(data: Any, names: set[str]) -> Any:
+    if isinstance(data, dict):
+        return {key: _strip(value, names) for key, value in data.items() if key not in names}
+    return [_strip(value, names) for value in data] if isinstance(data, list) else data
+
+
+def test_mesh_bulking_and_purpose(call: Call, project: dict[str, Any], db_session: Session) -> None:
+    beam = {**FOOTING, "config": {**FOOTING["config"], "shape": "VIGA"}}
+    element = call("POST", "/elements", beam, 201)
+    room = f"/rooms/{project['room']}"
+    call("PUT", room, {**ROOM, "extras_config": {"waterproofing": {"enabled": True}}})
+    revision = _save(call)
+
+    # As if it had been saved by the version before these settings
+    new = {
+        "purpose", "sand_bulking_pct", "reinforcement_enabled", "reinforcement_width_m", "reinforcement_extra_m2",
+        "reinforcement_roll_m2", "reinforcement_loss_pct",
+    }
+    row = db_session.get(ProjectRevision, revision["id"])
+    assert row
+    old = _strip(row.inputs_snapshot, new)
+    assert old != row.inputs_snapshot
+    row.inputs_snapshot = old
+    db_session.commit()
+    assert _nothing_changed(_compare(call, revision))
+
+    call("PUT", room, {**ROOM, "extras_config": {"waterproofing": {"enabled": True, "reinforcement_enabled": True}}})
+    config = {**beam["config"], "purpose": "VERGA", "sand_bulking_pct": 25}
+    call("PUT", f"/elements/{element['id']}", {**beam, "config": config})
+    result = _compare(call, revision)
+    text = str([result["rooms"], result["elements"]])
+    for expected in ("Tela de reforço", "Verga ou contraverga", "Inchamento da areia", "25%"):
+        assert expected in text
+    [mesh] = [r["b"] for r in result["materials"]["rows"] if r["a"] is None]
+    assert mesh["material"] == "Tela de reforço (poliéster/véu)"
+
+    # With the mesh on both sides, its settings are compared too
+    revision = _save(call)
+    assert _nothing_changed(_compare(call, revision))
+    wider = {"enabled": True, "reinforcement_enabled": True, "reinforcement_width_m": 0.5}
+    call("PUT", room, {**ROOM, "extras_config": {"waterproofing": wider}})
+    [change] = _compare(call, revision)["rooms"][0]["changes"]
+    assert (change["field"], change["a"], change["b"]) == (
+        "Impermeabilização · Largura da faixa de tela", "0,2 m", "0,5 m"
+    )
+
+
 def test_a_wall(call: Call, project: dict[str, Any]) -> None:
     wall = {"name": "Muro", "surface_type": "MURO", "length_m": 20, "ceiling_height_m": 2}
     created = call("POST", "/rooms", wall, 201)

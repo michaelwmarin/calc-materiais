@@ -13,7 +13,9 @@ def _bold(text: str) -> str:
 def _item_line(item: ShoppingListItem) -> str:
     quantity = f"{_fmt_qty_pt(item.quantity)} {unit_text(item.unit, item.quantity)}"
     if item.packaging_note:
-        quantity = f"{item.packaging_note} (total: {quantity})"
+        # Paint, sealer and primer show the calculated volume, below what the cans hold; the packs of grout add up
+        label = "total" if item.package_quantity is None else "consumo"
+        quantity = f"{item.packaging_note} ({label}: {quantity})"
     material = item.material
     if item.unit == "caixas":
         # The store needs the box size; the trailing parenthesis only repeats the estimated consumption

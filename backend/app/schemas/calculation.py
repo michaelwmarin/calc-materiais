@@ -215,6 +215,13 @@ class WaterproofingConfig(BaseModel):
     sheet: SheetConfig = Field(default_factory=SheetConfig)
     acrylic: AcrylicConfig = Field(default_factory=AcrylicConfig)
     protection: ProtectionConfig = Field(default_factory=ProtectionConfig)
+    # Tela de reforço: a strip where the floor meets the walls, plus the drains and corners informed by hand.
+    # Flat on purpose: f54f37c fails to compare a revision that has a group unknown to it
+    reinforcement_enabled: bool = False
+    reinforcement_width_m: float = Field(default=0.2, ge=0.05, le=2.0)
+    reinforcement_extra_m2: float = Field(default=0.0, ge=0.0, le=500.0)
+    reinforcement_roll_m2: float = Field(default=50.0, ge=1.0, le=500.0)
+    reinforcement_loss_pct: LossPct = 10.0  # overlaps and cuts included
 
 
 BoardType = Literal["ST", "RU", "RF"]
@@ -382,6 +389,18 @@ class FinishesResult(BaseModel):
     sill: PiecesResult | None = None
 
 
+class ReinforcementResult(BaseModel):
+    """Tela de reforço: areas before loss, and the demand with it."""
+
+    width_m: float
+    strip_area_m2: Rounded3
+    extra_area_m2: float
+    loss_pct: float
+    demand_m2: Rounded3
+    roll_area_m2: float
+    rolls_count: int  # rounded up for this room alone
+
+
 class WaterproofingResult(BaseModel):
     system: WaterproofingSystem
     floor_area_m2: float
@@ -401,6 +420,7 @@ class WaterproofingResult(BaseModel):
     primer_l_m2: float
     primer_liters: Rounded2
     protection: PlasterLayerResult | None = None
+    reinforcement: ReinforcementResult | None = None
 
 
 class DrywallCeilingResult(BaseModel):
@@ -474,6 +494,7 @@ class CalculationParcel(BaseModel):
     parts: list[CalculationPart] = []  # add up to the subtotal; empty when there is nothing to split
     reserve_boxes: int = 0  # whole boxes of tiles on top of the subtotal
     water_liters: Rounded2 = 0.0  # estimate for the mortar, not part of the demand
+    sand_bulking_pct: float | None = None  # only in the sand of the concrete, already in the terms
 
 
 class ItemCalculation(BaseModel):
@@ -483,6 +504,7 @@ class ItemCalculation(BaseModel):
     rounding: str
     reserve: str | None = None  # calculated boxes + reserve = total; None without a reserve
     water_note: str | None = None  # PT-BR estimate of the water; None when there is none
+    sand_note: str | None = None  # PT-BR, only for the sand of the concrete: the bulking in use, or its absence
     parcels: list[CalculationParcel]
 
 

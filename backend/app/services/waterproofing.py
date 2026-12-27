@@ -3,6 +3,7 @@
 from app.schemas.calculation import (
     CoatingConfig,
     ExtrasConfig,
+    ReinforcementResult,
     RoomGeometryResult,
     WaterproofingConfig,
     WaterproofingResult,
@@ -16,6 +17,23 @@ PROTECTION_NAME = "Proteção mecânica"
 
 def _coating(config: WaterproofingConfig) -> CoatingConfig:
     return config.polymer if config.system == "ARGAMASSA_POLIMERICA" else config.acrylic
+
+
+def _reinforcement(config: WaterproofingConfig, net_perimeter_m: float, loss_pct: float) -> ReinforcementResult | None:
+    strip = _exact(net_perimeter_m * config.reinforcement_width_m)
+    area = strip + config.reinforcement_extra_m2
+    if not config.reinforcement_enabled or area <= 0:
+        return None
+    demand = area * (1.0 + loss_pct / 100.0)
+    return ReinforcementResult(
+        width_m=config.reinforcement_width_m,
+        strip_area_m2=strip,
+        extra_area_m2=config.reinforcement_extra_m2,
+        loss_pct=round(loss_pct, 2),
+        demand_m2=_exact(demand),
+        roll_area_m2=config.reinforcement_roll_m2,
+        rolls_count=_ceil_clean(demand / config.reinforcement_roll_m2),
+    )
 
 
 def calculate_waterproofing(
@@ -78,4 +96,5 @@ def calculate_waterproofing(
         primer_l_m2=config.sheet.primer_l_m2 if primer_liters else 0.0,
         primer_liters=_exact(primer_liters),
         protection=protection,
+        reinforcement=_reinforcement(config, net_perimeter, loss(config.reinforcement_loss_pct)),
     )

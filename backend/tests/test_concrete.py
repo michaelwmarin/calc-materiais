@@ -166,6 +166,56 @@ def test_water_is_only_in_the_memory() -> None:
     assert "gua estimada" not in (shopping.whatsapp_text or "")
 
 
+def test_sand_bulking_changes_only_the_sand() -> None:
+    base = _items(FOOTING)
+    assert _items({**FOOTING, "sand_bulking_pct": 0}) == base
+    damp = _items({**FOOTING, "sand_bulking_pct": 25})
+    before, after = base.pop(SAND).calculation, damp.pop(SAND).calculation
+    assert damp == base
+    assert before and after
+    assert after.unrounded_quantity == pytest.approx(before.unrounded_quantity * 1.25, abs=1e-4)
+    assert "de inchamento" not in before.parcels[0].formula
+    assert "0,49 m³/m³ × 1,25 de inchamento" in after.parcels[0].formula
+    assert before.sand_note and before.sand_note.startswith("Inchamento da areia: 0%, o traço-base, sem correção.")
+    assert after.sand_note and "aumenta só o volume da areia" in after.sand_note
+    assert all("umidade e a granulometria" in note for note in (before.sand_note, after.sand_note))
+    # Custom mixes follow it too, and the ready mix has no sand
+    custom = {"mix": "CUSTOM", "sand_m3_m3": 0.6, "volume_m3": 1, "shape": "VOLUME", "loss_pct": 0}
+    assert _result(**custom, sand_bulking_pct=40).sand_m3 == pytest.approx(0.84)
+    assert _result(**SLAB, sand_bulking_pct=40) == _result(**SLAB)
+
+
+def test_the_purpose_is_only_a_text() -> None:
+    for config, label in ((BEAM, "Verga ou contraverga"), (SLAB, "Calçada ou piso externo")):
+        purpose = "VERGA" if config is BEAM else "CALCADA"
+        plain, named = _list(config), _list({**config, "purpose": purpose})
+        assert [(i.item_key, i.quantity) for i in named.items] == [(i.item_key, i.quantity) for i in plain.items]
+        assert named.structural_note == STRUCTURAL_NOTE
+        assert named.items[0].calculation
+        assert named.items[0].calculation.parcels[0].room_name == f"Elemento 0 ({label})"
+
+
+@pytest.mark.parametrize(
+    ("shape", "purpose", "valid"),
+    [
+        ("VIGA", "VERGA", True), ("VOLUME", "VERGA", True), ("LAJE", "VERGA", False), ("SAPATA", "VERGA", False),
+        ("LAJE", "CALCADA", True), ("VOLUME", "CALCADA", True), ("VIGA", "CALCADA", False),
+        ("PILAR", "CALCADA", False), ("VIGA", "OUTRA", False),
+    ],
+)
+def test_the_purpose_fits_the_shape(
+    client: TestClient, admin_headers: dict[str, str], url: str, shape: str, purpose: str, valid: bool
+) -> None:
+    created = _add(client, admin_headers, url, {"shape": shape, "purpose": purpose}, 201 if valid else 422)
+    if valid:
+        assert (created["config"]["shape"], created["config"]["purpose"]) == (shape, purpose)
+
+
+@pytest.mark.parametrize(("pct", "code"), [(-0.1, 422), (0, 201), (40, 201), (40.1, 422)])
+def test_bulking_limits(client: TestClient, admin_headers: dict[str, str], url: str, pct: float, code: int) -> None:
+    _add(client, admin_headers, url, {"sand_bulking_pct": pct}, code)
+
+
 def test_the_cement_note_counts_only_what_is_mixed_on_site() -> None:
     both = _list(FOOTING, rooms=[_wall()])
     note = both.cement_note or ""

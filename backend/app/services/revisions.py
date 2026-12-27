@@ -100,6 +100,7 @@ _FIELDS = {
     "perimeter_profile": ("Perfil do perímetro", ""),
     "primer": ("Primer", ""),
     "primer_l_m2": ("Consumo de primer", "L/m²"),
+    "purpose": ("Identificação da peça", ""),
     "purlin_bar_m": ("Barra da terça", "m"),
     "purlin_spacing_m": ("Espaçamento das terças", "m"),
     "purlins_enabled": ("Terças", ""),
@@ -109,6 +110,11 @@ _FIELDS = {
     "rafter_bar_m": ("Barra do caibro", "m"),
     "rafter_spacing_m": ("Espaçamento dos caibros", "m"),
     "rafters_enabled": ("Caibros", ""),
+    "reinforcement_enabled": ("Tela de reforço", ""),
+    "reinforcement_extra_m2": ("Tela em ralos e cantos", "m²"),
+    "reinforcement_loss_pct": ("Perda da tela", "%"),
+    "reinforcement_roll_m2": ("Rolo da tela", "m²"),
+    "reinforcement_width_m": ("Largura da faixa de tela", "m"),
     "ridge_bar_m": ("Barra da cumeeira", "m"),
     "ridge_enabled": ("Cumeeira", ""),
     "ridge_length_m": ("Comprimento da cumeeira", "m"),
@@ -116,6 +122,7 @@ _FIELDS = {
     "ridge_sale": ("Venda da cumeeira", ""),
     "ridge_un_m": ("Peças de cumeeira por metro", ""),
     "roll_area_m2": ("Rolo", "m²"),
+    "sand_bulking_pct": ("Inchamento da areia", "%"),
     "sand_m3_m3": ("Areia", "m³/m³"),
     "screws_un_m2": ("Parafusos por m²", ""),
     "sealer_yield_m2_per_l": ("Rendimento do selador", "m²/L"),
@@ -151,6 +158,7 @@ _VALUES = {
     "AREA": "Área inclinada",
     "ARGAMASSA_POLIMERICA": "Argamassa polimérica",
     "BARRA": "Barra",
+    "CALCADA": "Calçada ou piso externo",
     "CANTONEIRA": "Cantoneira",
     "CERAMICA": "Cerâmica",
     "CERAMICO_14x19x19": "Cerâmico 14x19x19",
@@ -179,6 +187,7 @@ _VALUES = {
     "TIJOLO_MACICO": "Tijolo maciço",
     "UN": "Unidade",
     "USINADO": "Usinado",
+    "VERGA": "Verga ou contraverga",
     "VIGA": "Viga ou baldrame",
     "VOLUME": "Volume direto",
 }
@@ -313,7 +322,14 @@ def _room_fields(room: dict[str, Any]) -> dict[str, str]:
         if key == "waterproofing" and config:
             chosen = _WATERPROOFING_SETTINGS.get(config["system"])
             unused = {name for name in _WATERPROOFING_SETTINGS.values() if name != chosen}
-            config = {name: value for name, value in config.items() if name not in unused}
+            # A revision saved before the mesh had none
+            config = {"reinforcement_enabled": False, **config}
+            config = {
+                name: value
+                for name, value in config.items()
+                if name not in unused
+                and (config["reinforcement_enabled"] or name == "reinforcement_enabled" or not name.startswith("reinforcement_"))
+            }
         _add_group(fields, _GROUPS[key], config)
     return fields
 
@@ -325,11 +341,14 @@ def _element_fields(element: dict[str, Any]) -> dict[str, str]:
         fields["Medidas"] = element["measures"]
         used = _roof_settings(config)
     else:
+        # A revision saved before these settings had the base mix and no purpose
+        config = {"purpose": None, "sand_bulking_pct": 0.0, **config}
         fields["Tipo"] = _text(config["shape"], "")
+        fields["Identificação da peça"] = _text(config["purpose"] or "Nenhuma", "")
         fields["Medidas"] = element["measures"]
         used = ["supply", "loss_pct"]
         if config["supply"] == "OBRA":
-            used.append("mix")
+            used += ["mix", "sand_bulking_pct"]
             if config["mix"] == "CUSTOM":
                 used += ["cement_kg_m3", "sand_m3_m3", "gravel_m3_m3"]
     _add_group(fields, "", {key: config[key] for key in used if key in config})

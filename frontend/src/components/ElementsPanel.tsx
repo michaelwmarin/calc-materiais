@@ -5,7 +5,7 @@ import { PencilSimple, Plus, Trash, WarningCircle } from "@phosphor-icons/react"
 import { useConfirm } from "@/components/ConfirmProvider";
 import { ElementFormModal } from "@/components/ElementFormModal";
 import { api } from "@/lib/api";
-import { CONCRETE_SHAPES, CONCRETE_SUPPLIES, STRUCTURAL_NOTE } from "@/lib/concrete";
+import { CONCRETE_PURPOSES, CONCRETE_SHAPES, CONCRETE_SUPPLIES, STRUCTURAL_NOTE } from "@/lib/concrete";
 import { formatNumber } from "@/lib/format";
 import { METAL_MODELS, ROOF_NOTE, ROOF_SYSTEMS } from "@/lib/roof";
 import type {
@@ -56,7 +56,8 @@ function ConcreteResultBox({ element: { config, calculation: result } }: { eleme
           <strong>
             {result.cement_bags_50kg} {result.cement_bags_50kg === 1 ? "saco" : "sacos"} cim. 50 kg
           </strong>{" "}
-          · <strong>{formatNumber(result.sand_m3)} m³ areia</strong> ·{" "}
+          · <strong>{formatNumber(result.sand_m3)} m³ areia</strong>
+          {config.sand_bulking_pct > 0 && ` (inchamento ${formatNumber(config.sand_bulking_pct)}%)`} ·{" "}
           <strong>{formatNumber(result.gravel_m3)} m³ brita</strong>
         </div>
       )}
@@ -244,7 +245,11 @@ export function ElementsPanel({ projectId, elements, onChange }: ElementsPanelPr
           <ElementCard
             key={element.id}
             {...actions(element)}
-            kind={CONCRETE_SHAPES[element.config.shape]}
+            kind={
+              element.config.purpose
+                ? `${CONCRETE_PURPOSES[element.config.purpose]} · ${CONCRETE_SHAPES[element.config.shape]}`
+                : CONCRETE_SHAPES[element.config.shape]
+            }
             measures={describeMeasures(element.config)}
           >
             <ConcreteResultBox element={element} />

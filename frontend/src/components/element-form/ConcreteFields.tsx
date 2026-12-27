@@ -5,13 +5,15 @@ import {
   changeShape,
   CONCRETE_LIMITS as LIMITS,
   CONCRETE_MIXES,
+  CONCRETE_PURPOSES,
   CONCRETE_SHAPES,
   CONCRETE_SUPPLIES,
   concreteVolume,
   MAX_CONCRETE_M3,
+  purposesOf,
 } from "@/lib/concrete";
 import { formatNumber } from "@/lib/format";
-import type { ConcreteConfig, ConcreteShape } from "@/types/domain";
+import type { ConcreteConfig, ConcretePurpose, ConcreteShape } from "@/types/domain";
 
 type NumberKey = keyof typeof LIMITS;
 
@@ -57,6 +59,8 @@ export function ConcreteFields({ config, setConfig }: ConcreteFieldsProps) {
   );
 
   const { shape, supply, mix, area_m2 } = config;
+  const purposes: Partial<Record<ConcretePurpose | "NENHUMA", string>> = { NENHUMA: "Nenhuma" };
+  for (const purpose of purposesOf(shape)) purposes[purpose] = CONCRETE_PURPOSES[purpose];
   const volume = concreteVolume(config);
   const tooBig = volume > MAX_CONCRETE_M3;
 
@@ -74,6 +78,17 @@ export function ConcreteFields({ config, setConfig }: ConcreteFieldsProps) {
               onChange={(next) => setConfig((prev) => changeShape(prev, next))}
             />
           </div>
+          {purposesOf(shape).length > 0 && (
+            <div className="col-span-2">
+              <SelectField
+                id="concrete-purpose"
+                label="Identificação (opcional)"
+                value={config.purpose ?? "NENHUMA"}
+                options={purposes as Record<ConcretePurpose | "NENHUMA", string>}
+                onChange={(next) => change({ purpose: next === "NENHUMA" ? null : next })}
+              />
+            </div>
+          )}
           {shape === "LAJE" && (
             <div className="col-span-2">
               <SelectField
@@ -146,8 +161,15 @@ export function ConcreteFields({ config, setConfig }: ConcreteFieldsProps) {
               numberField("sand_m3_m3", "Areia (m³/m³)"),
               numberField("gravel_m3_m3", "Brita (m³/m³)"),
             ]}
+          {supply === "OBRA" && numberField("sand_bulking_pct", "Inchamento da areia (%)")}
           {numberField("loss_pct", "Perda (%)")}
         </div>
+        {supply === "OBRA" && (
+          <p className="text-xs text-[#475569]">
+            Com 0% de inchamento, a areia é a do traço-base, sem correção. Areia úmida ocupa mais volume, conforme a
+            umidade e a granulometria: 20 a 30% é só uma referência, meça a da sua obra.
+          </p>
+        )}
         <p className="text-xs text-[#475569]">
           {supply === "OBRA"
             ? "Consumos aproximados por m³, que variam com a umidade da areia e os materiais. A água é estimada só na memória de cálculo."

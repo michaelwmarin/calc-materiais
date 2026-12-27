@@ -1,4 +1,4 @@
-import type { ConcreteConfig, ConcreteMix, ConcreteShape, ConcreteSupply } from "@/types/domain";
+import type { ConcreteConfig, ConcreteMix, ConcretePurpose, ConcreteShape, ConcreteSupply } from "@/types/domain";
 
 /** O mesmo texto de STRUCTURAL_NOTE, em backend/app/services/concrete.py. */
 export const STRUCTURAL_NOTE =
@@ -11,6 +11,22 @@ export const CONCRETE_SHAPES: Record<ConcreteShape, string> = {
   LAJE: "Laje maciça, radier ou lastro",
   VOLUME: "Volume direto",
 };
+
+export const CONCRETE_PURPOSES: Record<ConcretePurpose, string> = {
+  VERGA: "Verga ou contraverga",
+  CALCADA: "Calçada ou piso externo",
+};
+
+/** Os mesmos formatos de _PURPOSE_SHAPES, em backend/app/schemas/element.py. */
+const PURPOSES_BY_SHAPE: Record<ConcreteShape, ConcretePurpose[]> = {
+  SAPATA: [],
+  PILAR: [],
+  VIGA: ["VERGA"],
+  LAJE: ["CALCADA"],
+  VOLUME: ["VERGA", "CALCADA"],
+};
+
+export const purposesOf = (shape: ConcreteShape): ConcretePurpose[] => PURPOSES_BY_SHAPE[shape];
 
 export const CONCRETE_SUPPLIES: Record<ConcreteSupply, string> = {
   OBRA: "Virado em obra",
@@ -26,6 +42,7 @@ export const CONCRETE_MIXES: Record<ConcreteMix, string> = {
 
 export const DEFAULT_CONCRETE: ConcreteConfig = {
   shape: "SAPATA",
+  purpose: null,
   quantity: 1,
   length_m: 0.8,
   width_m: 0.8,
@@ -38,6 +55,7 @@ export const DEFAULT_CONCRETE: ConcreteConfig = {
   cement_kg_m3: 350,
   sand_m3_m3: 0.49,
   gravel_m3_m3: 0.74,
+  sand_bulking_pct: 0,
   loss_pct: 5,
 };
 
@@ -53,6 +71,7 @@ export const CONCRETE_LIMITS = {
   cement_kg_m3: { min: 50, max: 800 },
   sand_m3_m3: { min: 0, max: 2 },
   gravel_m3_m3: { min: 0, max: 2 },
+  sand_bulking_pct: { min: 0, max: 40 },
   loss_pct: { min: 0, max: 50 },
 } as const;
 
@@ -67,7 +86,7 @@ const STARTING_MEASURES: Partial<Record<ConcreteShape, Measures>> = {
   LAJE: { length_m: 4, width_m: 3, height_m: 0.3 },
 };
 
-/** Troca o formato e as medidas iniciais dele, sem mexer nas que a pessoa já alterou. */
+/** Troca o formato e as medidas iniciais dele, sem mexer nas que a pessoa já alterou. A identificação que não serve sai. */
 export function changeShape(config: ConcreteConfig, shape: ConcreteShape): ConcreteConfig {
   const before = STARTING_MEASURES[config.shape];
   const untouched =
@@ -75,7 +94,8 @@ export function changeShape(config: ConcreteConfig, shape: ConcreteShape): Concr
     config.length_m === before.length_m &&
     config.width_m === before.width_m &&
     config.height_m === before.height_m;
-  return { ...config, ...(untouched ? STARTING_MEASURES[shape] : {}), shape };
+  const purpose = config.purpose && purposesOf(shape).includes(config.purpose) ? config.purpose : null;
+  return { ...config, ...(untouched ? STARTING_MEASURES[shape] : {}), shape, purpose };
 }
 
 /** Volume de todas as peças, sem a perda: espelho de ConcreteConfig.unit_volume_m3 no backend. */

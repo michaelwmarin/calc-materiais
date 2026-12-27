@@ -393,6 +393,8 @@ def build_shopping_list(
         for key in _variants(parcels, prefix):
             add_packages("IMPERMEABILIZACAO", key, material, package, key[1], unit)
     add_paint("asphalt_primer", "Primer asfáltico", "IMPERMEABILIZACAO")
+    for key in _variants(parcels, "reinforcement_mesh"):
+        add_packages("IMPERMEABILIZACAO", key, "Tela de reforço (poliéster/véu)", "rolo", key[1], "m²")
     add_bags("IMPERMEABILIZACAO", "protection_cement", "Cimento Portland (proteção mecânica)", CEMENT_BAG_KG)
     add_sand("IMPERMEABILIZACAO", "protection_sand", "Areia média lavada (proteção mecânica)")
 

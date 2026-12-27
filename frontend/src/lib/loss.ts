@@ -1,10 +1,14 @@
-import type { ProjectDetail } from "@/types/domain";
+import type { PiecesResult, ProjectDetail } from "@/types/domain";
 
 /** Ajuste temporário da lista: não é salvo e vale enquanto a página da obra está aberta. */
 export interface GlobalLoss {
   enabled: boolean;
   pct: number;
 }
+
+/** Soleira e peitoril comprados por peça ficam com a perda própria: o ajuste global não os muda. */
+const lossByMeter = (pieces: PiecesResult | null | undefined) =>
+  pieces?.unit === "METRO" ? pieces.loss_pct : undefined;
 
 /** O percentual global em uso, só quando ele muda a perda de algum cálculo da obra. */
 export function differingGlobalLoss({ rooms, elements }: ProjectDetail, { enabled, pct }: GlobalLoss): number | null {
@@ -17,10 +21,11 @@ export function differingGlobalLoss({ rooms, elements }: ProjectDetail, { enable
       tiling?.loss_pct,
       painting?.loss_pct,
       finishes?.baseboard?.loss_pct,
-      finishes?.threshold?.loss_pct,
-      finishes?.sill?.loss_pct,
+      lossByMeter(finishes?.threshold),
+      lossByMeter(finishes?.sill),
       waterproofing?.loss_pct,
       waterproofing?.protection?.loss_pct,
+      waterproofing?.reinforcement?.loss_pct,
       drywall_ceiling?.loss_pct,
     ];
   });

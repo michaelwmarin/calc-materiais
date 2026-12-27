@@ -287,6 +287,13 @@ def add_room_parcels(parcels: ParcelsByMaterial, room: Room, calc: RoomCalculati
         add((WATERPROOFING_KEYS[proofing.system], proofing.package_size), terms, loss, proofing.demand, unit)
         primer = _waterproofed_terms(proofing, proofing.primer_l_m2, "L")
         add("asphalt_primer", primer, loss, proofing.primer_liters, "L")
+        if mesh := proofing.reinforcement:
+            strip = f"{_perimeter_text(proofing)} × {_fmt_measure_pt(mesh.width_m)} m"
+            areas = (
+                ("Encontro piso-parede", mesh.strip_area_m2, strip), ("Ralos e cantos", mesh.extra_area_m2, None),
+            )
+            strips = [make_term(name, area, 1.0, "m²", "", base_text=text) for name, area, text in areas if area > 0]
+            add(("reinforcement_mesh", mesh.roll_area_m2), strips, mesh.loss_pct, mesh.demand_m2, "m²")
         if layer := proofing.protection:
             mix = MORTAR_MIX_SPECS[layer.mix]
             cement, sand = _layer_term(layer, mix.cement_kg_per_m3, "kg"), _layer_term(layer, mix.sand_m3_per_m3, "m³")
@@ -372,6 +379,17 @@ def _describe_water(parcels: list[CalculationParcel]) -> str | None:
     )
 
 
+def _describe_bulking(parcels: list[CalculationParcel]) -> str | None:
+    percentages = [parcel.sand_bulking_pct for parcel in parcels if parcel.sand_bulking_pct is not None]
+    if not percentages:
+        return None
+    if any(percentages):
+        start = "O inchamento informado aumenta só o volume da areia."
+    else:
+        start = "Inchamento da areia: 0%, o traço-base, sem correção."
+    return f"{start} Areia úmida ocupa mais volume, conforme a umidade e a granulometria."
+
+
 def build_item_calculation(
     parcels: list[CalculationParcel], rounding: str, reserve: str | None = None
 ) -> ItemCalculation:
@@ -382,6 +400,7 @@ def build_item_calculation(
         rounding=rounding,
         reserve=reserve,
         water_note=_describe_water(parcels),
+        sand_note=_describe_bulking(parcels),
         parcels=parcels,
     )
 

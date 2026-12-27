@@ -138,6 +138,15 @@ def test_other_waterproofing_system_and_package() -> None:
     assert boxes.a and boxes.b and boxes.difference is None and not boxes.same_product
 
 
+def test_reinforcement_mesh_in_a_single_scenario() -> None:
+    def room(**changes: Any) -> dict[str, Any]:
+        return _room(extras_config={"waterproofing": {"enabled": True, **changes}})
+
+    result = _compare(room(), room(reinforcement_enabled=True))
+    [row] = [r for r in result.rows if r.a is None]
+    assert row.b and row.b.material == "Tela de reforço (poliéster/véu)"
+
+
 def test_global_loss_and_cement_note() -> None:
     both = {**_masonry("CERAMICO_9x19x19"), "plaster_config": {"enabled": True}}
     result = _compare(both, _masonry("CERAMICO_9x19x19"), 0.0)

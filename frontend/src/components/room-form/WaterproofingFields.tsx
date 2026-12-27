@@ -182,6 +182,51 @@ export function WaterproofingFields({
           )}
 
           <FieldGroup
+            label="Tela de reforço"
+            enabled={config.reinforcement_enabled}
+            onToggle={(reinforcement_enabled) => change({ reinforcement_enabled })}
+          >
+            <div className={FIELD_GRID_CLASS}>
+              <NumberField
+                id="reinforcement-width"
+                label="Largura da faixa (m)"
+                value={config.reinforcement_width_m}
+                {...LIMITS.reinforcement_width_m}
+                onChange={(reinforcement_width_m) => change({ reinforcement_width_m })}
+                describedBy="reinforcement-hint"
+              />
+              <NumberField
+                id="reinforcement-extra"
+                label="Ralos e cantos (m²)"
+                value={config.reinforcement_extra_m2}
+                {...LIMITS.reinforcement_extra_m2}
+                onChange={(reinforcement_extra_m2) => change({ reinforcement_extra_m2 })}
+                describedBy="reinforcement-hint"
+              />
+              <NumberField
+                id="reinforcement-roll"
+                label="Rolo da tela (m²)"
+                value={config.reinforcement_roll_m2}
+                {...LIMITS.reinforcement_roll_m2}
+                onChange={(reinforcement_roll_m2) => change({ reinforcement_roll_m2 })}
+                describedBy="reinforcement-hint"
+              />
+              <NumberField
+                id="reinforcement-loss"
+                label="Perda (%)"
+                value={config.reinforcement_loss_pct}
+                {...LIMITS.reinforcement_loss_pct}
+                step="0.5"
+                onChange={(reinforcement_loss_pct) => change({ reinforcement_loss_pct })}
+              />
+            </div>
+            <p id="reinforcement-hint" className="text-xs text-[#475569]">
+              Poliéster ou véu, em uma faixa no encontro do piso com as paredes, sem o vão das portas. Os valores são
+              referências editáveis: o uso, a largura e o rolo dependem do sistema e do fabricante.
+            </p>
+          </FieldGroup>
+
+          <FieldGroup
             label="Proteção mecânica sobre o piso"
             enabled={protection.enabled}
             onToggle={(enabled) => changeGroup("protection", { enabled })}

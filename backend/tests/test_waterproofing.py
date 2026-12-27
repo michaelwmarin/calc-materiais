@@ -25,6 +25,7 @@ MODULES = {
 }
 KEY = "impermeabilizacao:"
 POLYMER, SHEET, ACRYLIC = f"{KEY}polymer-mortar:18.0", f"{KEY}asphalt-sheet:10.0", f"{KEY}acrylic-membrane:18.0"
+MESH = f"{KEY}reinforcement-mesh:50.0"
 PRIMER, CEMENT, SAND = f"{KEY}asphalt-primer", f"{KEY}protection-cement", f"{KEY}protection-sand"
 FULL_SHEET = {"system": "MANTA_ASFALTICA", "protection": {"enabled": True}}
 
@@ -233,6 +234,62 @@ def test_api_refuses_invalid_values(
     _add(client, admin_headers, url, _extras(**config), 422)
 
 
+def test_mesh_is_off_by_default() -> None:
+    assert _result(DOORS).reinforcement is None
+    assert MESH not in _items(_extras(DOORS))
+    # The figures of the mesh do nothing while it is off
+    assert _list(_extras(DOORS, reinforcement_extra_m2=9)) == _list(_extras(DOORS))
+
+
+@pytest.mark.parametrize("system", ["ARGAMASSA_POLIMERICA", "MANTA_ASFALTICA", "MEMBRANA_ACRILICA"])
+def test_mesh_adds_one_item_and_changes_no_other(system: str) -> None:
+    before = _items(_extras(DOORS, system=system))
+    after = _items(_extras(DOORS, system=system, reinforcement_enabled=True, reinforcement_extra_m2=0.5))
+    mesh = after.pop(MESH)
+    assert after == before
+    assert (mesh.material, mesh.quantity) == ("Tela de reforço (poliéster/véu)", 1)
+    assert (mesh.unit, mesh.specification) == ("rolos 50 m²", "Rolo de 50 m² (área estimada: 3,3 m²)")
+    assert mesh.calculation and mesh.calculation.unrounded_quantity == 3.278  # (12,4 × 0,2 + 0,5) × 1,1
+    assert "(14,00 m − 1,60 m de portas) × 0,20 m" in _formula(mesh)
+
+
+def test_mesh_width_roll_and_global_loss() -> None:
+    config = {"reinforcement_enabled": True, "reinforcement_width_m": 0.5, "reinforcement_roll_m2": 5}
+    result = _result(DOORS, **config).reinforcement
+    assert result and (result.strip_area_m2, result.demand_m2, result.rolls_count) == (6.2, 6.82, 2)
+    # Without the upturn the strip is still there
+    flat = _result(DOORS, upturn_enabled=False, **config).reinforcement
+    assert flat == result
+    override = _result(DOORS, loss=0, **config).reinforcement
+    assert override and (override.loss_pct, override.demand_m2) == (0, 6.2)
+    # The rolls are rounded once for the project
+    rooms = [_extras(DOORS, **config)] * 2
+    assert _items(*rooms)[f"{KEY}reinforcement-mesh:5.0"].quantity == 3
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"reinforcement_width_m": 0.04}, {"reinforcement_width_m": 2.1}, {"reinforcement_extra_m2": -1},
+        {"reinforcement_extra_m2": 501}, {"reinforcement_roll_m2": 0}, {"reinforcement_loss_pct": 51},
+    ],
+)
+def test_mesh_refuses_invalid_values(
+    client: TestClient, admin_headers: dict[str, str], url: str, config: dict[str, Any]
+) -> None:
+    _add(client, admin_headers, url, _extras(reinforcement_enabled=True, **config), 422)
+
+
+def test_mesh_in_every_output(client: TestClient, admin_headers: dict[str, str], url: str) -> None:
+    _add(client, admin_headers, url, _extras(DOORS, reinforcement_enabled=True))
+    listed = client.get(f"{url}/shopping-list?stage=IMPERMEABILIZACAO", headers=admin_headers).json()
+    assert "- Tela de reforço (poliéster/véu): 1 rolo de 50 m²\n" in listed["whatsapp_text"]
+    export = client.get(f"{url}/export/csv", headers=admin_headers).content.decode("utf-8-sig")
+    [row] = [r for r in csv.reader(io.StringIO(export), delimiter=";") if "Tela de reforço (poliéster/véu)" in r]
+    assert len(row) == 6
+    assert client.get(f"{url}/export/pdf", headers=admin_headers).content.startswith(b"%PDF-")
+
+
 def test_every_output(client: TestClient, admin_headers: dict[str, str], url: str) -> None:
     def get(path: str) -> Any:
         resp = client.get(url + path, headers=admin_headers)
@@ -246,7 +303,7 @@ def test_every_output(client: TestClient, admin_headers: dict[str, str], url: st
         "Etapa: *Impermeabilização*\n\n"
         "- Argamassa polimérica flexível: 1 caixa de 50 kg\n"
         "- Manta asfáltica: 2 rolos de 10 m²\n"
-        "- Primer asfáltico: 2 galões de 3,6 L (total: 5,5 L)\n"
+        "- Primer asfáltico: 2 galões de 3,6 L (consumo: 5,5 L)\n"
         "- Cimento Portland (proteção mecânica): 4 sacos de 50 kg\n"
         "- Areia média lavada (proteção mecânica): 0,42 m³\n"
     ) in text
