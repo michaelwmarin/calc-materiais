@@ -105,7 +105,7 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  register: (payload: { full_name: string; email: string; password: string }) =>
+  register: (payload: { full_name: string; email: string; password: string; accepted_terms: boolean }) =>
     request<AuthResponse>("/api/auth/register", {
       method: "POST",
       body: JSON.stringify(payload),

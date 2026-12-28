@@ -4,8 +4,10 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft, Key, ShieldCheck, Wall } from "@phosphor-icons/react";
 import { useAuth } from "@/components/AuthProvider";
+import { LegalFooter } from "@/components/legal/LegalFooter";
 import { api, ApiError } from "@/lib/api";
 import { withBasePath } from "@/lib/basePath";
+import { loadPublicConfig } from "@/lib/publicConfig";
 
 export default function LoginPage() {
   const { setUser } = useAuth();
@@ -20,8 +22,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     let active = true;
-    api
-      .authConfig()
+    loadPublicConfig()
       .then((config) => {
         if (!active) return;
         setAllowRegistration(config.allow_public_registration);
@@ -263,6 +264,7 @@ export default function LoginPage() {
         <p className="mt-6 text-center text-xs text-[#64748B]">
           CalcMateriais v1.0 • Licença MIT • Módulo open source da suíte CalcObra
         </p>
+        <LegalFooter className="mt-3 justify-center text-center" />
       </div>
     </div>
   );

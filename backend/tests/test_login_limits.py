@@ -105,7 +105,7 @@ def test_register_and_forgot_password_group_the_64(
     monkeypatch.setattr("app.api.routes.auth.REGISTER_IP", Limit("register-ip-test", 2, 900))
     monkeypatch.setattr(
         "app.api.routes.auth.get_settings",
-        lambda: SimpleNamespace(allow_public_registration=True),
+        lambda: SimpleNamespace(allow_public_registration=True, legal_version="v1"),
     )
     forgot, register = [], []
     for i in range(1, 4):
@@ -114,7 +114,7 @@ def test_register_and_forgot_password_group_the_64(
         forgot.append(
             client.post("/api/auth/forgot-password", json={"email": email}, headers=headers).status_code
         )
-        payload = {"full_name": "Pessoa", "email": email, "password": PASSWORD}
+        payload = {"full_name": "Pessoa", "email": email, "password": PASSWORD, "accepted_terms": True}
         register.append(client.post("/api/auth/register", json=payload, headers=headers).status_code)
     assert forgot == [200, 200, 429]
     assert register == [201, 201, 429]

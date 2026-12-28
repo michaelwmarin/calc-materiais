@@ -13,6 +13,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { useAuth } from "@/components/AuthProvider";
+import { LegalFooter } from "@/components/legal/LegalFooter";
 import { withBasePath } from "@/lib/basePath";
 
 interface AppShellProps {
@@ -176,6 +177,7 @@ export function AppShell({ children, requireAdmin = false }: AppShellProps) {
           <span>CalcMateriais v1.0 — Módulo open source (MIT) da suíte CalcObra</span>
           <span>Estimativas sujeitas às normas ABNT NBR 15575 e ABNT NBR 16280</span>
         </div>
+        <LegalFooter className="mx-auto mt-2 max-w-7xl px-4 sm:px-6 lg:px-8" />
       </footer>
     </div>
   );

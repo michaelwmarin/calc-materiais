@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Wall } from "@phosphor-icons/react";
 import { QuickCalculator } from "@/components/quick-calculator/QuickCalculator";
-import { api } from "@/lib/api";
+import { LegalFooter } from "@/components/legal/LegalFooter";
+import { loadPublicConfig } from "@/lib/publicConfig";
 
 type Availability = "loading" | "on" | "off";
 
@@ -15,8 +16,7 @@ export function QuickCalculatorPage() {
 
   useEffect(() => {
     let active = true;
-    api
-      .authConfig()
+    loadPublicConfig()
       .then((config) => {
         if (!active) return;
         setAllowRegistration(config.allow_public_registration);
@@ -31,7 +31,7 @@ export function QuickCalculatorPage() {
   }, []);
 
   return (
-    <div className="min-h-[100dvh] bg-[#F6F7F8]">
+    <div className="flex min-h-[100dvh] flex-col bg-[#F6F7F8]">
       <header className="border-b border-[#E2E8F0] bg-white">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-2.5">
@@ -51,7 +51,7 @@ export function QuickCalculatorPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto w-full max-w-4xl flex-1 space-y-6 px-4 py-6 sm:px-6 sm:py-8">
         {availability === "loading" && (
           <div aria-label="Carregando" className="h-40 animate-pulse rounded-lg border border-[#E2E8F0] bg-white" />
         )}
@@ -87,6 +87,10 @@ export function QuickCalculatorPage() {
           </>
         )}
       </main>
+
+      <footer className="border-t border-[#E2E8F0] bg-white py-4">
+        <LegalFooter newTab className="mx-auto max-w-4xl px-4 sm:px-6" />
+      </footer>
     </div>
   );
 }

@@ -40,7 +40,9 @@ def create_user_account(
     password: str,
     role: str = "user",
     is_active: bool = True,
+    terms_version: str | None = None,
 ) -> User:
+    """Create the account; `terms_version` is given only when its owner has just accepted the terms."""
     normalized = normalize_email(email)
     if db.scalar(select(User).where(User.email == normalized)):
         raise EmailAlreadyRegisteredError
@@ -50,6 +52,8 @@ def create_user_account(
         hashed_password=hash_password(password),
         role=role,
         is_active=is_active,
+        terms_accepted_at=datetime.now(UTC) if terms_version else None,
+        terms_version=terms_version,
     )
     db.add(user)
     try:

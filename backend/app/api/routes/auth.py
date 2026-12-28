@@ -122,6 +122,10 @@ def public_auth_config() -> PublicAuthConfig:
     return PublicAuthConfig(
         allow_public_registration=cfg.allow_public_registration,
         public_calculator_enabled=cfg.public_calculator_enabled,
+        legal_operator_name=cfg.legal_operator_name,
+        legal_contact_email=cfg.legal_contact_email,
+        legal_document=cfg.legal_document,
+        legal_version=cfg.legal_version,
     )
 
 
@@ -148,13 +152,14 @@ def register(
             full_name=payload.full_name,
             password=payload.password,
             role="user",
+            terms_version=get_settings().legal_version,
         )
     except EmailAlreadyRegisteredError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Já existe uma conta com este e-mail. Entre ou recupere sua senha.",
         ) from exc
-    audit("user_registered", request, user=user.id)
+    audit("user_registered", request, user=user.id, terms_version=user.terms_version)
     return _issue_session(request, response, user)
 
 

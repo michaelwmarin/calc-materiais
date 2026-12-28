@@ -556,7 +556,7 @@ def test_migration_up_down_and_up(tmp_path: Path) -> None:
 
     alembic("upgrade", "0007_project_elements")
     before = tables()
-    alembic("upgrade", "head")
+    alembic("upgrade", "0008_project_revisions")
     assert tables() - before == {"project_revisions"}
     alembic("downgrade", "-1")
     assert tables() == before

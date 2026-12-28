@@ -1,6 +1,6 @@
 """Authentication and 2FA schemas."""
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.schemas.fields import FullName, NewPassword
 
@@ -13,6 +13,10 @@ class LoginRequest(BaseModel):
 class PublicAuthConfig(BaseModel):
     allow_public_registration: bool
     public_calculator_enabled: bool
+    legal_operator_name: str
+    legal_contact_email: str
+    legal_document: str
+    legal_version: str
 
 
 class RegisterRequest(BaseModel):
@@ -21,6 +25,17 @@ class RegisterRequest(BaseModel):
     full_name: FullName
     email: EmailStr
     password: NewPassword
+    # The default only exists so that a missing field gets the same message as `false`
+    accepted_terms: bool = Field(default=False, validate_default=True)
+
+    @field_validator("accepted_terms", mode="before")
+    @classmethod
+    def _require_acceptance(cls, value: object) -> object:
+        if value is not True:
+            raise ValueError(
+                "Para criar a conta, é preciso concordar com os Termos de Uso e estar ciente da Política de Privacidade."
+            )
+        return value
 
 
 class Verify2FARequest(BaseModel):

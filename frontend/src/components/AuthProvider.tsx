@@ -23,8 +23,8 @@ interface AuthContextValue {
   logout: () => Promise<void>;
 }
 
-/** Página aberta a visitantes, que não usa a conta: consultar a sessão só daria um 401. */
-const PUBLIC_PAGE = "/calcular";
+/** Páginas abertas a visitantes, que não usam a conta: consultar a sessão só daria um 401. */
+const PUBLIC_PAGES = ["/calcular", "/privacidade", "/termos"];
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -46,7 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const isPublicPage = usePathname() === PUBLIC_PAGE;
+  const isPublicPage = PUBLIC_PAGES.includes(usePathname());
   useEffect(() => {
     if (!isPublicPage) void refreshUser();
   }, [isPublicPage, refreshUser]);

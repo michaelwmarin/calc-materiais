@@ -3,10 +3,12 @@
 from functools import lru_cache
 from urllib.parse import urlsplit
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIN_SECRET_KEY_LENGTH = 32
+# Date of the texts at /privacidade and /termos: change it whenever they change
+LEGAL_VERSION = "2026-12-27"
 
 
 class Settings(BaseSettings):
@@ -53,12 +55,30 @@ class Settings(BaseSettings):
     # Quick calculator without an account (POST /api/public/calculate); 404 unless explicitly enabled
     public_calculator_enabled: bool = Field(default=False, alias="PUBLIC_CALCULATOR_ENABLED")
 
+    # Who runs this instance, shown to anyone in the footer, /privacidade and /termos; empty values are hidden
+    legal_operator_name: str = Field(default="", alias="LEGAL_OPERATOR_NAME")
+    legal_contact_email: str = Field(default="", alias="LEGAL_CONTACT_EMAIL")
+    legal_document: str = Field(default="", alias="LEGAL_DOCUMENT")
+    # Recorded with each public sign-up; the limit is the size of users.terms_version
+    legal_version: str = Field(default=LEGAL_VERSION, max_length=32, alias="LEGAL_VERSION")
+
     smtp_host: str = Field(default="", alias="SMTP_HOST")
     smtp_port: int = Field(default=587, alias="SMTP_PORT")
     smtp_user: str = Field(default="", alias="SMTP_USER")
     smtp_password: str = Field(default="", alias="SMTP_PASSWORD")
     smtp_from: str = Field(default="noreply@calcmateriais.com", alias="SMTP_FROM")
     smtp_use_tls: bool = Field(default=True, alias="SMTP_USE_TLS")
+
+    @field_validator("legal_operator_name", "legal_contact_email", "legal_document", "legal_version")
+    @classmethod
+    def _strip_legal_text(cls, value: str) -> str:
+        return value.strip()
+
+    @field_validator("legal_version")
+    @classmethod
+    def _default_legal_version(cls, value: str) -> str:
+        # Compose passes an empty text when the variable is not in the .env
+        return value or LEGAL_VERSION
 
     @model_validator(mode="after")
     def _reject_unsafe_settings(self) -> "Settings":

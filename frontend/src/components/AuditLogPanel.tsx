@@ -93,6 +93,7 @@ const DETAIL_LABELS: Record<string, string> = {
   source_project: "obra de origem",
   stage: "etapa",
   template: "modelo",
+  terms_version: "versão dos termos",
   two_factor: "com 2FA",
   updated: "atualizados",
 };

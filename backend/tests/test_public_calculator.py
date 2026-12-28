@@ -116,10 +116,9 @@ def test_turned_off_is_404_whatever_the_body(client: TestClient, content: str) -
 
 
 def test_config_when_on(client: TestClient, calculator_on: None) -> None:
-    assert client.get("/api/auth/config").json() == {
-        "allow_public_registration": False,
-        "public_calculator_enabled": True,
-    }
+    config = client.get("/api/auth/config").json()
+    assert config["public_calculator_enabled"] is True
+    assert config["allow_public_registration"] is False
 
 
 # --- Figures ---------------------------------------------------------------------------

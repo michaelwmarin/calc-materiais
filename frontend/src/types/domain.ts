@@ -31,6 +31,11 @@ export interface UserAdminItem extends UserProfile {
 export interface PublicAuthConfig {
   allow_public_registration: boolean;
   public_calculator_enabled: boolean;
+  /** Responsável por esta instância: vazio quando não configurado */
+  legal_operator_name: string;
+  legal_contact_email: string;
+  legal_document: string;
+  legal_version: string;
 }
 
 export interface AuthResponse {

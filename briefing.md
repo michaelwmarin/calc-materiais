@@ -21,8 +21,8 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **951 testes**, em SQLite na memória |
-| Testes de interface | Playwright `1.66` e Chromium do Alpine, em `e2e/` | 9 cenários em 3 larguras (**27 testes**), contra as imagens finais, com PostgreSQL e Redis descartáveis. Fora do `check.sh` |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **966 testes**, em SQLite na memória |
+| Testes de interface | Playwright `1.66` e Chromium do Alpine, em `e2e/` | 13 cenários em 3 larguras (**39 testes**), contra as imagens finais, com PostgreSQL e Redis descartáveis. Fora do `check.sh` |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | CI, sob demanda | GitHub Actions (`e2e.yml`) | Executa `scripts/check-e2e.sh`, só por disparo manual |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, para `amd64` e `arm64`, somente se o `ci.yml` passar |
@@ -77,7 +77,7 @@ calc-materiais/
 ├── docker-compose.yml                   # Os 5 serviços, com build local
 ├── docker-compose.ghcr.yml              # Os 5 serviços, com imagens prontas do GHCR (somente na raiz)
 ├── backend/
-│   ├── alembic/versions/                # Migrations (0001 a 0008)
+│   ├── alembic/versions/                # Migrations (0001 a 0009)
 │   ├── app/
 │   │   ├── main.py                      # Criação da aplicação, CORS e registro de routers
 │   │   ├── cli.py                       # seed-admin, reset-password e purge-audit
@@ -124,12 +124,13 @@ calc-materiais/
 │   │       ├── accounts.py              # Criação de contas pelo painel e pelo cadastro público
 │   │       ├── templates.py             # 3 obras-modelo e 5 modelos de cômodo
 │   │       └── email.py                 # Configuração e envio SMTP
-│   └── tests/                           # 30 arquivos de teste pytest
+│   └── tests/                           # 31 arquivos de teste pytest
 ├── frontend/src/
 │   ├── app/
 │   │   ├── page.tsx                     # Redireciona para /obras
 │   │   ├── login/page.tsx               # Login, etapa do código 2FA e link de cadastro
 │   │   ├── cadastro/page.tsx            # Cadastro público, ou aviso quando desativado
+│   │   ├── privacidade/page.tsx, termos/page.tsx # Textos legais, fora do AppShell
 │   │   ├── recuperar-senha/page.tsx     # Pedido de link
 │   │   ├── redefinir-senha/page.tsx     # Nova senha a partir do link
 │   │   ├── obras/page.tsx               # Lista de obras, nova obra, duplicação e obras-modelo
@@ -154,12 +155,14 @@ calc-materiais/
 │   │   ├── FinishesSummary.tsx          # Rodapés, soleiras e peitoris no cartão do cômodo
 │   │   ├── WaterproofingSummary.tsx     # Impermeabilização no cartão do cômodo
 │   │   ├── DrywallCeilingSummary.tsx, DrywallWallSummary.tsx # Forro e parede de drywall no cartão do cômodo
+│   │   ├── legal/                       # LegalFooter (rodapé) e LegalPage (páginas de texto)
 │   │   ├── compare/                     # Comparativo: atalhos, campos de cada cenário e resultado
 │   │   ├── revisions/                   # Revisões: formulário, lista, comparação, mudanças nas medidas e aviso da restauração
 │   │   ├── MaterialDiffTable.tsx        # Duas listas de materiais lado a lado, sem saber de onde vêm
 │   │   ├── RoomPlan.tsx                 # Prévia 2D em SVG, no formulário e no cartão do cômodo
 │   │   └── ProjectFormModal.tsx, Modal.tsx
 │   ├── lib/api.ts                       # Wrapper fetch e endereços de exportação
+│   ├── lib/publicConfig.ts              # /auth/config, pedida uma vez por carregamento
 │   ├── lib/basePath.ts                  # withBasePath() para o prefixo de URL
 │   ├── lib/format.ts                    # Formatação numérica e rótulos
 │   ├── lib/stages.ts                    # Etapas da obra: espelho de stages.py
@@ -185,7 +188,7 @@ calc-materiais/
 
 ## 4. Banco de Dados (Tabelas Principais)
 
-* **`users`**: `id` (UUID), `email` (único), `full_name` (160), `hashed_password`, `role` (`admin` ou `user`), `is_active`, `totp_enabled`, `totp_secret` (nulo), `token_version`, `created_at`, `updated_at`. Administrador é quem tem `role = 'admin'`; o e-mail não concede acesso.
+* **`users`**: `id` (UUID), `email` (único), `full_name` (160), `hashed_password`, `role` (`admin` ou `user`), `is_active`, `totp_enabled`, `totp_secret` (nulo), `token_version`, `terms_accepted_at` e `terms_version` (migração `0009`, nulos fora do cadastro público), `created_at`, `updated_at`. Administrador é quem tem `role = 'admin'`; o e-mail não concede acesso.
 * **`password_reset_tokens`**: `id`, `user_id` (FK `CASCADE`), `token_hash` (SHA-256, único), `expires_at`, `used_at` (nulo), `created_at`.
 * **`system_settings`**: pares `key` e `value` (JSON). Guarda a configuração SMTP salva pelo painel.
 * **`audit_events`** (migração `0003`): `id`, `created_at`, `event_type`, `status` (`success`, `failure` ou `blocked`), `actor_user_id` (FK `SET NULL`), `actor_label` (e-mail mascarado), `ip_address` (completo), `resource_type`, `resource_id`, `resource_label` e `details` (JSON pequeno). Retenção de **90 dias**.
@@ -299,6 +302,10 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Autenticação**: senhas com bcrypt, sessão em cookie `HttpOnly`, `Secure` e `SameSite=Lax`, e logout que invalida o token no Redis. Trocar ou redefinir a senha incrementa `token_version` e invalida os tokens anteriores.
 * **Limites de tentativas** (`rate_limit.py`, tabela no `README.md`): contados no Redis, com IPv6 agrupado por `/64`. O limite de login por conta não vale para redes em que ela concluiu um login nos últimos 30 dias (`remember_network()`, chamado só depois do 2FA). Sem o Redis, as rotas que dependem dos limites respondem `503`; as sessões abertas continuam.
 * **Cadastro público (`/cadastro`)**: controlado por `ALLOW_PUBLIC_REGISTRATION`, desligado por padrão e lido ao iniciar o backend. Ignora qualquer `role` enviado e usa as mesmas regras do painel (`accounts.py` e `fields.py`). O e-mail não é confirmado.
+* **Aceite dos termos**: `RegisterRequest` só aceita `accepted_terms` igual a `true`; ausente ou diferente, responde `422` com texto em português. A versão gravada vem do servidor, nunca do navegador, e segue também para o evento `user_registered`. O sistema não pede novo aceite quando a versão muda.
+* **Textos legais** (`/privacidade` e `/termos`): descrevem o comportamento real. Mudou um cookie, um prazo de retenção ou um dado guardado, mude o texto e `LEGAL_VERSION` (`config.py`) no mesmo commit. O responsável vem de `LEGAL_*`, em `/api/auth/config`, e é público. O Compose não repassa essas variáveis: ver o `README.md`.
+* **Cookies**: um só, `calcmateriais_session` (`HttpOnly`, `SameSite=Lax`, `Secure`, 8 horas, restrito ao prefixo). Não há cookie de CSRF, porque a proteção é por `Origin`, nem `localStorage` ou recurso de outro site.
+* **Rollback do Lote 24**: `b9bad54` funciona com a `0009` aplicada, inclusive cadastro e troca de senha, e preserva os aceites. Não executar `downgrade`, que os apagaria. O contrário não vale: o código novo sem a `0009` responde `500` no login.
 * **Calculadora rápida (`/calcular`)** (`api/routes/public.py`, `services/public.py`): controlada por `PUBLIC_CALCULATOR_ENABLED`, desligada por padrão. Responde `404` desligada, como a documentação da API, e não `403`, como o cadastro. `calculate_public_room()` reaproveita `calculate_room_list()` e devolve só o que a tela usa, sem `item_key`. As dependências correm nesta ordem: flag, limite, leitura do corpo.
 * **Sem banco na calculadora**: a rota não usa `get_db` nem `audit()`; `consume()` (`rate_limit.py`) conta e recusa num só passo no Redis e só escreve no log, uma vez por janela. A exceção é a requisição de outra origem, barrada antes da rota pelo middleware, que registra `cross_site_blocked` como em qualquer escrita.
 * **Ligar a calculadora**: os arquivos versionados do Compose listam as variáveis uma a uma e não repassam `PUBLIC_CALCULATOR_ENABLED`; só o `.env` não basta. O procedimento está no `README.md`.
@@ -309,7 +316,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Dois limites na calculadora**: o do proxy soma-se aos 60 por 10 minutos do backend, no Redis. O `429` do Nginx é uma página HTML, sem `Retry-After`; o do backend é JSON, com `Retry-After`. O `413` também vem do Nginx, em HTML.
 * **Validação da ativação**: em IPv4 e IPv6, a partir da própria VM. `auth/config` com `true`; `MURO` de 10 × 2,70 m com 7 itens em `FORRO_DRYWALL`; `413` com 70 KB; `415`, `422` e `403`; 21 de 21 rotas protegidas em `401`; as 3 da documentação em `404`; CalcElétrica em `200`. Rajada de 13, só em IPv4: 11 × `200` e 2 × `429`. Cerca de 4 s de indisponibilidade da API. No banco, só os 2 bloqueios `403` dos testes, na auditoria.
 * **Desfazer a ativação**: um script próprio, fora do repositório, restaura as cópias anteriores do arquivo do proxy, do override e do `.env` e recria o `backend`. Ainda não foi executado. **Ele devolve os três arquivos inteiros: antes de usar, compare-os com as cópias, para não perder edições posteriores.** Para só desligar, use `PUBLIC_CALCULATOR_ENABLED=false` no `.env` e `docker compose up -d --no-deps --no-build backend`.
-* **Formulário do cômodo**: `room-form/payload.ts` monta o envio e valida os vãos, para o `RoomFormModal` e para a calculadora. O `AuthProvider` não consulta a sessão em `/calcular`, o que daria um `401` no console.
+* **Formulário do cômodo**: `room-form/payload.ts` monta o envio e valida os vãos, para o `RoomFormModal` e para a calculadora. O `AuthProvider` não consulta a sessão em `/calcular`, `/privacidade` e `/termos`, o que daria um `401` no console.
 * **Rollback do Lote 20**: desligar a flag ou voltar para `8f6af53`, que ignora a variável. Sem migração e sem dado salvo, só a página e a rota deixam de existir. Testado com o código de `8f6af53` sobre uma cópia do banco: resultados idênticos.
 * **Recuperação de senha**: link de uso único enviado por SMTP, montado com `PUBLIC_APP_URL` e `BASE_PATH`. O SMTP do painel tem prioridade sobre o `.env`.
 * **2FA**: TOTP opcional, ativado pelo usuário em Minha conta com QR Code. Não há códigos de recuperação: só `totp_secret` e `totp_enabled`.
@@ -320,7 +327,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Auditoria** (`audit.py` e `audit_store.py`): `audit()` escreve no log e põe o evento numa fila em memória; uma thread grava na tabela com sessão própria, então uma falha do banco não afeta a requisição. Eventos provocáveis de fora têm teto de 20 por hora por origem (IPv4, `/64` ou conta) e 1.000 por dia no total; o excesso vira resumos em 1, 10, 100 etc. eventos descartados. A contagem usa o Redis, com memória como alternativa. A limpeza roda ao iniciar e a cada 6 horas. Um evento novo precisa de regra em `EVENT_RULES`, se for frequente, e de rótulo em `AuditLogPanel.tsx`.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **951 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Suíte de testes**: **966 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
 * **Testes de interface** (`scripts/check-e2e.sh`): monta as imagens finais com a tag `:e2e`, sem tocar nas `latest`, e sobe PostgreSQL, Redis, dois backends (calculadora desligada e ligada), frontend e Nginx. Todos dividem a rede de um contêiner criado com `--network none`: só existe o endereço local, sem portas publicadas nem caminho até a produção. O script confere isso antes de gravar dados. Os segredos são gerados a cada execução, e o `trap` remove os contêineres mesmo em erro.
 * **Tabelas dos testes de interface**: criadas pelos modelos (`create_all`), e não pelo Alembic. A suíte não testa migrações.
 * **Vigia do console** (`e2e/support/test.ts`): reprova o teste por erro no console, exceção ou diálogo nativo. O navegador registra toda resposta de erro, então cada cenário libera, por rota e status, só as que provoca. Capturas, traces e logs ficam em `e2e/test-results/`, só em falha.
@@ -363,10 +370,11 @@ docker compose exec nginx nginx -t
 
 ## 8. Roadmap / Pendências
 
-- **Em produção:** `d10a41c` (Lote 22A, remoção de 2FA pelo painel), com a calculadora rápida ligada desde 2026-12-27, banco em `0008_project_revisions` e 13 tabelas no backup. A prévia é esquemática, sem escala, não entra no PDF e não substitui o projeto arquitetônico. O `RoomFormModal.tsx` mantém a janela e os dados quando o salvamento falha, e os modelos prontos trazem a lista de vãos.
+- **Em produção:** `b9bad54` (Lote 23, tipo e direção das portas), com a calculadora rápida ligada desde 2026-12-27, banco em `0008_project_revisions` e 13 tabelas no backup. A prévia é esquemática, sem escala, não entra no PDF e não substitui o projeto arquitetônico. O `RoomFormModal.tsx` mantém a janela e os dados quando o salvamento falha, e os modelos prontos trazem a lista de vãos.
 - **Lote 18** em produção: perda global sem efeito em soleiras e peitoris por peça, `consumo:` no WhatsApp, tela de reforço, inchamento da areia e identificação da peça de concreto. Sem migração. O retorno é para `f54f37c`.
 - **Higiene do Docker feita em 2026-12-26:** cache de build, imagens de retorno antigas e scripts de rollback antigos removidos. As imagens de retorno são `:pre-lote16` (`7f233ff`), `:pre-lote17` (`600b9c5`), `:pre-lote18` (`f54f37c`), `:pre-lote21` (`208bca7`), `:pre-lote19` (`d8c1144`) e, criadas nos deploys seguintes, `:pre-lote20` (`8f6af53`) e `:pre-lote22a` (`812c0a1`), com um script para cada.
-- **Lote 23** concluído localmente: tipo e direção das portas na prévia 2D e correção da letra "m" nas medidas. Sem migração. Falta publicar o backend e o frontend. O retorno é para `d10a41c`.
+- **Lote 24** concluído localmente: `/privacidade`, `/termos`, rodapé com o responsável e aceite no cadastro público. **Com a migração `0009_terms_acceptance`, que deve ser aplicada antes do backend novo.** Falta publicar o backend e o frontend e preencher `LEGAL_*` no override e no `.env`. O retorno é para `b9bad54`, sem desfazer a migração.
+- **Lote 23** em produção: tipo e direção das portas na prévia 2D e correção da letra "m" nas medidas. Sem migração. O retorno é para `d10a41c`.
 - **Lote 22C** concluído localmente: publicação das imagens para `amd64` e `arm64`, só no `docker-publish.yml`. Falta validar o build `arm64` na primeira execução no GitHub Actions, depois do push.
 - **Lote 22B** na `main` (`e446709`): testes de interface com Playwright, em `e2e/`. Não muda a aplicação, então não exige deploy.
 - **Lote 22A** em produção: remoção de 2FA pelo painel e scripts de backup e restauração. Sem migração e com 945 testes. O retorno é para `812c0a1`, sem perda de dados.

@@ -12,6 +12,7 @@ PAYLOAD = {
     "full_name": "  Maria Souza  ",
     "email": "Maria.Souza@Example.com",
     "password": "SenhaForte123!",
+    "accepted_terms": True,
 }
 
 
@@ -43,7 +44,8 @@ def test_flag_reads_environment_and_defaults_to_false(monkeypatch: pytest.Monkey
 def test_public_config_when_open(client: TestClient, registration_open: None) -> None:
     res = client.get("/api/auth/config")
     assert res.status_code == 200
-    assert res.json() == {"allow_public_registration": True, "public_calculator_enabled": False}
+    assert res.json()["allow_public_registration"] is True
+    assert res.json()["public_calculator_enabled"] is False
 
 
 def test_public_config_when_closed(client: TestClient, registration_closed: None) -> None:

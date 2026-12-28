@@ -4,13 +4,17 @@ import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft, UserPlus, Wall } from "@phosphor-icons/react";
 import { useAuth } from "@/components/AuthProvider";
+import { LegalFooter } from "@/components/legal/LegalFooter";
 import { api, ApiError } from "@/lib/api";
 import { withBasePath } from "@/lib/basePath";
+import { loadPublicConfig } from "@/lib/publicConfig";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const INPUT_CLASS =
   "w-full rounded-md border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-sm text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#C2410C] focus:outline-none focus:ring-2 focus:ring-[#C2410C]/20";
+
+const LEGAL_LINK_CLASS = "font-medium text-[#C2410C] underline underline-offset-2 hover:text-[#9A3412]";
 
 type RegistrationStatus = "loading" | "open" | "closed";
 
@@ -20,6 +24,7 @@ function registerErrorMessage(err: unknown): string {
   }
   // 422 details are a list of field errors, not a displayable message
   if (err.status === 422) {
+    if (err.message.includes("Termos de Uso")) return err.message;
     return "Dados inválidos. Confira o nome, o e-mail e a senha (8 a 128 caracteres).";
   }
   // Nginx answers 503 when the rate limit is exceeded
@@ -36,13 +41,13 @@ export default function CadastroPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    api
-      .authConfig()
+    loadPublicConfig()
       .then((config) => {
         if (active) setRegistration(config.allow_public_registration ? "open" : "closed");
       })
@@ -68,6 +73,7 @@ export default function CadastroPage() {
     if (!EMAIL_PATTERN.test(email.trim())) return "Informe um e-mail válido.";
     if (password.length < 8) return "A senha deve ter no mínimo 8 caracteres.";
     if (password !== confirmPassword) return "As senhas não conferem.";
+    if (!acceptedTerms) return "Para criar a conta, marque que concorda com os Termos de Uso.";
     return null;
   }
 
@@ -83,6 +89,7 @@ export default function CadastroPage() {
         full_name: fullName.trim(),
         email: email.trim(),
         password,
+        accepted_terms: acceptedTerms,
       });
       if (res.user) {
         setUser(res.user);
@@ -232,9 +239,32 @@ export default function CadastroPage() {
                 />
               </div>
 
+              <div className="flex items-start gap-2.5">
+                <input
+                  id="accepted-terms"
+                  name="accepted_terms"
+                  type="checkbox"
+                  required
+                  checked={acceptedTerms}
+                  onChange={(e) => setAcceptedTerms(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#C2410C]"
+                />
+                <label htmlFor="accepted-terms" className="text-sm text-[#475569]">
+                  Li e concordo com os{" "}
+                  <Link href="/termos" target="_blank" rel="noopener" className={LEGAL_LINK_CLASS}>
+                    Termos de Uso
+                  </Link>{" "}
+                  e estou ciente da{" "}
+                  <Link href="/privacidade" target="_blank" rel="noopener" className={LEGAL_LINK_CLASS}>
+                    Política de Privacidade
+                  </Link>
+                  .
+                </label>
+              </div>
+
               <button
                 type="submit"
-                disabled={submitting || !fullName || !email || !password || !confirmPassword}
+                disabled={submitting || !fullName || !email || !password || !confirmPassword || !acceptedTerms}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-md bg-[#C2410C] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#9A3412] active:scale-[0.98] disabled:opacity-60 transition cursor-pointer"
               >
                 <UserPlus size={18} weight="bold" />
@@ -254,6 +284,7 @@ export default function CadastroPage() {
         <p className="mt-6 text-center text-xs text-[#64748B]">
           CalcMateriais v1.0 • Licença MIT • Módulo open source da suíte CalcObra
         </p>
+        <LegalFooter newTab className="mt-3 justify-center text-center" />
       </div>
     </div>
   );

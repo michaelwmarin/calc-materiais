@@ -304,6 +304,7 @@ O `setup.sh` já deixa o `.env` pronto. Para configurar manualmente, copie o [.e
 | `HTTP_PORT` e `HTTPS_PORT` | `80` e `443` | Portas publicadas pelo Nginx |
 | `ALLOW_PUBLIC_REGISTRATION` | `false` | Libera o cadastro em `/cadastro` |
 | `PUBLIC_CALCULATOR_ENABLED` | `false` | Libera a [calculadora sem login](#calculadora-rápida-sem-login) em `/calcular` |
+| `LEGAL_*` | vazio | Responsável e contato mostrados em [`/privacidade` e `/termos`](#privacidade-e-termos) |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `480` | Duração da sessão, em minutos |
 | `CORS_ORIGINS` | `https://localhost` | Outros sites autorizados a chamar a API. Não aceita `*` |
 | `ENABLE_API_DOCS` | `false` | Abre a documentação interativa da API |
@@ -433,7 +434,7 @@ ALLOW_PUBLIC_REGISTRATION=true
 
 No modo standalone, execute também `docker compose restart nginx`. Não é preciso reconstruir as imagens.
 
-As contas criadas assim são sempre comuns e entram no sistema logo após o cadastro.
+As contas criadas assim são sempre comuns e entram no sistema logo após o cadastro. O formulário exige a concordância com os [termos](#privacidade-e-termos), e a data e a versão aceitas ficam na conta e na Auditoria.
 
 > O cadastro não confirma se o e-mail pertence a quem o informou. Considere isso antes de ativá-lo em uma instância aberta à internet.
 
@@ -455,6 +456,35 @@ Depois, adicione `PUBLIC_CALCULATOR_ENABLED=true` ao `.env` e execute `docker co
 - **Limite:** 60 cálculos a cada 10 minutos por rede (IPv4 ou `/64` do IPv6), contados no Redis. Acima disso, a resposta é `429`, com o tempo de espera em `Retry-After`. Sem o Redis, a rota responde `503`.
 - **Entrada:** só `application/json`, até 64 KB, com os mesmos limites de um cômodo salvo.
 - **Para desligar:** volte a variável para `false` e execute `docker compose up -d backend`. As obras não são afetadas.
+
+### Privacidade e termos
+
+As páginas `/privacidade` e `/termos` são públicas e aparecem no rodapé das telas. Explicam os dados guardados, os prazos, os direitos do titular, os limites das estimativas e os cookies. O sistema usa um único cookie, o da sessão, e não carrega nada de outros sites; por isso, não há banner.
+
+Informe quem responde pela sua instância. **Esses valores são públicos**, e o que ficar vazio não aparece:
+
+| Variável | Uso |
+| --- | --- |
+| `LEGAL_OPERATOR_NAME` | Nome do responsável ou da empresa |
+| `LEGAL_CONTACT_EMAIL` | E-mail para pedidos sobre dados pessoais. Sem ele, a página traz um texto neutro |
+| `LEGAL_DOCUMENT` | Opcional, com o nome do documento, como `CNPJ ...` |
+| `LEGAL_VERSION` | Versão dos textos, com até 32 caracteres. Vazia, usa a data dos textos do sistema (`2026-12-27`) |
+
+Como o `docker-compose.yml` lista as variáveis uma a uma, só o `.env` não basta. Crie ou complete o `docker-compose.override.yml` no servidor:
+
+```yaml
+services:
+  backend:
+    environment:
+      LEGAL_OPERATOR_NAME: ${LEGAL_OPERATOR_NAME:-}
+      LEGAL_CONTACT_EMAIL: ${LEGAL_CONTACT_EMAIL:-}
+      LEGAL_DOCUMENT: ${LEGAL_DOCUMENT:-}
+      LEGAL_VERSION: ${LEGAL_VERSION:-}
+```
+
+Depois, preencha o `.env` e execute `docker compose up -d backend`. Não é preciso reconstruir o frontend.
+
+> Os textos são um modelo e descrevem a configuração padrão. Reveja-os antes de abrir a instância ao público, sobretudo se mudar a duração da sessão ou a retenção dos backups. O roteiro para outros projetos está em [docs/PADRAO_PRIVACIDADE.md](docs/PADRAO_PRIVACIDADE.md).
 
 ### Recuperação de senha
 
@@ -561,7 +591,7 @@ As contas voltam ao estado do backup, inclusive senhas e 2FA alterados depois de
 - Eventos de segurança, como falhas de login, bloqueios e ações administrativas, registrados no log do backend sem e-mails nem senhas: `docker compose logs backend | grep calcmateriais.audit`. Não há alerta automático.
 - Os mesmos eventos, e os de obras, cômodos, elementos, compras, revisões, identidade no PDF e exportações, ficam na tabela `audit_events` por **90 dias** e aparecem na aba Auditoria. A tabela não guarda senhas, códigos nem tokens. Em caso de muitas tentativas repetidas, ela guarda as primeiras e alguns resumos; o log do backend continua completo.
 - A limpeza dos eventos antigos é automática. Para executá-la na hora: `docker compose exec backend python -m app.cli purge-audit`.
-- Ao atualizar uma instalação existente, execute `docker compose exec backend alembic upgrade head`: a migração `0003` cria essa tabela. Até lá, o sistema funciona, mas a aba Auditoria não abre. A migração `0004` cria as tabelas do modo loja (`purchase_plans`, `purchase_items` e `purchase_entries`), sem alterar dados existentes; até lá, só a aba Compras não abre. A migração `0005` cria a tabela `user_branding`, com a identidade e a logo de cada usuário; até lá, os PDFs saem sem marca e só a seção "Identidade no PDF" não abre. A migração `0006` acrescenta a `rooms` a coluna `extras_config`, vazia nos cômodos existentes. **Ela deve ser aplicada antes de iniciar a versão nova do backend**: sem ela, as obras, os cômodos, as listas e as compras não abrem. A versão anterior funciona com a coluna já criada, portanto voltar de versão não exige desfazer a migração. A migração `0007` cria a tabela `project_elements`, sem alterar dados existentes, e segue a mesma ordem: **backup, migração e só então a versão nova do backend**. Sem a tabela, o login e a verificação de saúde continuam respondendo, mas nenhuma obra, lista ou relatório abre. A versão anterior funciona com a tabela já criada; desfazer a `0007` apagaria os elementos cadastrados. A migração `0008` cria a tabela `project_revisions`, sem alterar dados existentes. Siga a mesma ordem; sem a tabela, só a página Revisões não abre. Com ela, um backup completo passa de 12 para 13 tabelas.
+- Ao atualizar uma instalação existente, execute `docker compose exec backend alembic upgrade head`: a migração `0003` cria essa tabela. Até lá, o sistema funciona, mas a aba Auditoria não abre. A migração `0004` cria as tabelas do modo loja (`purchase_plans`, `purchase_items` e `purchase_entries`), sem alterar dados existentes; até lá, só a aba Compras não abre. A migração `0005` cria a tabela `user_branding`, com a identidade e a logo de cada usuário; até lá, os PDFs saem sem marca e só a seção "Identidade no PDF" não abre. A migração `0006` acrescenta a `rooms` a coluna `extras_config`, vazia nos cômodos existentes. **Ela deve ser aplicada antes de iniciar a versão nova do backend**: sem ela, as obras, os cômodos, as listas e as compras não abrem. A versão anterior funciona com a coluna já criada, portanto voltar de versão não exige desfazer a migração. A migração `0007` cria a tabela `project_elements`, sem alterar dados existentes, e segue a mesma ordem: **backup, migração e só então a versão nova do backend**. Sem a tabela, o login e a verificação de saúde continuam respondendo, mas nenhuma obra, lista ou relatório abre. A versão anterior funciona com a tabela já criada; desfazer a `0007` apagaria os elementos cadastrados. A migração `0008` cria a tabela `project_revisions`, sem alterar dados existentes. Siga a mesma ordem; sem a tabela, só a página Revisões não abre. Com ela, um backup completo passa de 12 para 13 tabelas. A migração `0009` acrescenta a `users` as colunas `terms_accepted_at` e `terms_version`, vazias nas contas existentes, que continuam entrando. **Ela deve ser aplicada antes de iniciar a versão nova do backend**: sem as colunas, ninguém consegue entrar. A versão anterior funciona com as colunas já criadas. Não desfaça a `0009` depois de receber cadastros, porque isso apagaria a data e a versão dos aceites.
 - **Antes de voltar para uma versão anterior**, confira se há obra com compras iniciadas em uma etapa que ela não conhece: "Telhado e Cobertura", "Concreto e Estrutura", "Forro e Drywall", "Impermeabilização" ou "Rodapés, Soleiras e Peitoris". Nessas obras, a aba Compras daria erro; obras, listas e relatórios continuariam abrindo. Para evitar, ainda na versão nova, exclua as compras lançadas nessas etapas, desligue o módulo nos cômodos (ou, no concreto e no telhado, anote e exclua os elementos) e clique em "Atualizar orçado". Uma versão sem os elementos deixa de mostrar o concreto na lista e não o copia ao duplicar a obra, mas mantém os dados na tabela. A versão `0ab0ac1`, que tem o concreto e não o telhado, abre a obra sem mostrar os telhados e sem incluí-los na lista, mas os mantém e os copia ao duplicar; só a aba Compras falha, e apenas com telhado no orçado. Editar um cômodo na versão anterior também apaga as configurações que ela não conhece. É o caso da parede e da distância dos vãos, usadas na prévia 2D: a versão `cd990b2` as ignora ao abrir a obra, mas **as descarta se o cômodo for editado e salvo enquanto a produção estiver revertida**. Os cálculos não mudam. O comparativo de cenários não grava nada: voltar dele para a versão `7f233ff` não exige alterar dados nem limpar etapas. Voltar das revisões para a versão `600b9c5` também não: ela ignora a tabela `project_revisions`, mantém as revisões salvas e as exclui junto com a obra. Não desfaça a migração `0008`, porque isso apagaria todas as revisões. Voltar do Lote 19 (paredes de drywall e acessórios do forro) para a versão `d8c1144` não exige alterar dados nem o banco: obras, listas, compras, revisões, PDF, CSV e Auditoria abrem. A versão antiga ignora a parede e os acessórios, e a lista sai só com o forro básico. **Esses campos se perdem se o cômodo for editado e salvo na tela enquanto a produção estiver revertida**, ou se uma revisão for restaurada nela; sem edição, voltam com a versão nova. As revisões salvas antes guardam os campos: restaurar uma delas, já na versão nova, os recupera. A aba Compras avisa que o cálculo mudou: não clique em "Atualizar orçado" nesse período, porque os itens da parede e dos acessórios sairiam do orçado. Voltar do Lote 22A (remoção de 2FA pelo painel) para a versão `812c0a1` não exige alterar dados nem o banco: só o botão deixa de existir, e a Auditoria mostra o evento pelo código `2fa_disabled_by_admin`. Voltar do Lote 21 (restauração de revisão) para a versão `208bca7` não exige alterar dados nem o banco e não perde nada: as obras restauradas, as revisões criadas automaticamente e as compras abrem normalmente. Só o botão "Restaurar" deixa de existir, e a aba Auditoria mostra as restaurações pelo código `revision_restored`. Voltar do Lote 18 para a versão `f54f37c` não exige alterar dados nem o banco: as obras, as compras e as revisões abrem, mas ela ignora a tela de reforço, o inchamento da areia e a identificação da peça de concreto. A lista sai sem a tela e com a areia do traço-base, e a aba Compras avisa que o cálculo mudou se o orçado os incluir: não clique em "Atualizar orçado" nesse período. **Esses campos se perdem se o cômodo ou o elemento for editado e salvo enquanto a produção estiver revertida**; sem edição, voltam com a versão nova. Soleiras e peitoris por peça voltam a seguir a perda global. A consulta abaixo lista as etapas em uso:
 
   ```bash
@@ -606,7 +636,7 @@ Antes de enviar mudanças, execute todas as verificações: testes e lint (`ruff
 
 O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
 
-O backend tem 951 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
+O backend tem 966 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend
@@ -642,7 +672,8 @@ As larguras são `celular`, `tablet` e `desktop`. Os testes cobrem:
 - comparativo de cenários, sem alterar a obra;
 - revisões, restauração, Compras e exportação em CSV e PDF;
 - remoção de 2FA pelo administrador e Auditoria;
-- calculadora sem login, ligada e desligada.
+- calculadora sem login, ligada e desligada;
+- privacidade, termos, rodapé e aceite no cadastro, sem requisições a outros sites.
 
 O script sobe banco, Redis, backend e frontend próprios, em uma rede sem saída e sem portas publicadas, e remove os contêineres ao terminar. Ele não lê o `.env` nem usa os contêineres da instalação. As imagens montadas (`calc-materiais-backend:e2e`, `calc-materiais-frontend:e2e` e `calc-materiais-e2e`) ficam guardadas para a próxima execução ser mais rápida. Se um teste falhar, as capturas de tela, os traces e os logs ficam em `e2e/test-results/`.
 
