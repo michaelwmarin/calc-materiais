@@ -66,12 +66,12 @@ def test_public_config_exposes_only_what_is_public(client: TestClient, monkeypat
     for name, value in values.items():
         monkeypatch.setattr(get_settings(), name, value)
     flags = {"allow_public_registration": False, "public_calculator_enabled": False}
-    assert client.get("/api/auth/config").json() == flags | values
+    assert client.get("/api/auth/config").json() == flags | {"legal_contact_url": ""} | values
 
     values = dict(zip(LEGAL, ("Empresa Exemplo", "contato@example.com", "CNPJ de exemplo", "v2"), strict=True))
     for name, value in values.items():
         monkeypatch.setattr(get_settings(), name, value)
-    assert client.get("/api/auth/config").json() == flags | values
+    assert client.get("/api/auth/config").json() == flags | {"legal_contact_url": ""} | values
 
 
 # --- Sign-up ---

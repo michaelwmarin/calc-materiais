@@ -10,12 +10,15 @@ import type {
   ConstructionStage,
   ElementItem,
   ElementPayload,
+  LegalField,
+  LegalSettings,
   ProjectDetail,
   ProjectPayload,
   ProjectSummary,
   ProjectTemplate,
   PublicAuthConfig,
   PublicCalculation,
+  PublicLegal,
   PurchaseEntryPayload,
   PurchaseSummary,
   Revision,
@@ -99,6 +102,8 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
   authConfig: () => request<PublicAuthConfig>("/api/auth/config"),
+  /** Textos de /termos e /privacidade: sem sessão. */
+  legal: () => request<PublicLegal>("/api/legal"),
   /** Calculadora rápida: sem sessão, e nada é salvo. */
   calculatePublicRoom: (payload: RoomPayload) =>
     request<PublicCalculation>("/api/public/calculate", {
@@ -191,6 +196,9 @@ export const api = {
     request<void>(`/api/users/${userId}`, { method: "DELETE" }),
 
   // Admin SMTP
+  getLegalSettings: () => request<LegalSettings>("/api/settings/legal"),
+  updateLegalSettings: (payload: Record<LegalField, string>) =>
+    request<LegalSettings>("/api/settings/legal", { method: "PUT", body: JSON.stringify(payload) }),
   getSmtp: () => request<SmtpSettings>("/api/settings/smtp"),
   updateSmtp: (payload: {
     host: string;

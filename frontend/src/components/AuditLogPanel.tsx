@@ -31,6 +31,7 @@ const EVENT_LABELS: Record<string, string> = {
   user_updated: "Usuário alterado",
   user_deleted: "Usuário excluído",
   smtp_updated: "SMTP alterado",
+  legal_settings_updated: "Termos e privacidade atualizados",
   rate_limited: "Limite de tentativas atingido",
   admin_denied: "Acesso de administrador negado",
   cross_site_blocked: "Origem não autorizada",

@@ -85,8 +85,9 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão
 | 22B | Testes automatizados de interface, sem item novo ([Operação](#operação-e-suporte)) | Não | Na `main` (`e446709`). Não muda a aplicação, então não exige deploy |
 | 22C | Imagens do GHCR para `amd64` e `arm64`, sem item novo ([Operação](#operação-e-suporte)) | Não | Concluído localmente. O build `arm64` só será validado no GitHub Actions, depois do push |
 | 23 | Tipo e direção das portas na prévia 2D, complemento do item 15 ([Operação](#operação-e-suporte)) | Não | Em produção (`b9bad54`, `0008_project_revisions`, 13 tabelas no backup, 951 testes) |
-| 24 | Privacidade, termos, rodapé e aceite no cadastro, sem item novo ([Operação](#operação-e-suporte)) | `0009` | Concluído localmente (966 testes). Falta publicar, com a migração antes do backend |
-| 25 | Portas e janelas no relatório em PDF, complemento do item 15 ([Operação](#operação-e-suporte)) | Não | Concluído localmente (980 testes). Falta publicar |
+| 24 | Privacidade, termos, rodapé e aceite no cadastro, sem item novo ([Operação](#operação-e-suporte)) | `0009` | Em produção (`cc62121`, publicado com o Lote 25; `0009_terms_acceptance`, 13 tabelas no backup, 966 testes) |
+| 25 | Portas e janelas no relatório em PDF, complemento do item 15 ([Operação](#operação-e-suporte)) | Não | Em produção (`c349e06`, `0009_terms_acceptance`, 13 tabelas no backup, 980 testes) |
+| 26 | Termos, privacidade e contato editados pelo painel, sem item novo ([Operação](#operação-e-suporte)) | `0010` | Concluído localmente (1032 testes). Falta publicar, com a migração antes do backend. O backup passará a 14 tabelas |
 
 **No Lote 14:**
 
@@ -202,23 +203,41 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão
 - **Letra "m":** as medidas deixam de usar a fonte monoespaçada do aparelho, que em alguns mostrava o "m" em negrito como um bloco.
 - **Rollback para `d10a41c`:** as obras abrem, mas o tipo e a direção são ignorados, e se perdem se o cômodo for editado e salvo na versão antiga.
 
-**No Lote 24** (concluído localmente, com a migração `0009_terms_acceptance`):
+**No Lote 24** (`cc62121`, em produção desde a publicação do `c349e06`, com a migração `0009_terms_acceptance`):
 
 - **Páginas públicas:** `/privacidade` e `/termos`, com o que o sistema guarda, por quanto tempo, os direitos do titular, os limites das estimativas e a tabela de cookies.
 - **Cookies:** há um só, o da sessão, e nada vem de outros sites. Por isso, não há banner.
-- **Responsável pela instância:** nome, e-mail e documento vêm de `LEGAL_*`, sem reconstruir o frontend e sem dados pessoais no repositório.
+- **Responsável pela instância:** nome, e-mail e documento vêm de `LEGAL_*`, sem reconstruir o frontend e sem dados pessoais no repositório. Em produção, o `docker-compose.override.yml` já repassa essas variáveis ao backend.
 - **Rodapé:** links legais no login, no cadastro, na calculadora, nas duas páginas e dentro do sistema.
 - **Aceite:** o cadastro público exige a concordância e grava a data e a versão. Contas antigas ou criadas pelo administrador não mudam.
 - **Banco:** a `0009` acrescenta a `users` duas colunas anuláveis e deve ser aplicada **antes** do backend novo: sem elas, ninguém entra.
 - **Rollback para `b9bad54`:** funciona com a `0009` aplicada, sem desfazê-la. Um cadastro feito nesse período fica sem o registro do aceite.
 - **Modelo para o CalcElétrica:** checklist em [docs/PADRAO_PRIVACIDADE.md](docs/PADRAO_PRIVACIDADE.md).
 
-**No Lote 25** (concluído localmente; sem migração própria e sem mudança nos cálculos ou no CSV):
+**No Lote 25** (em produção, `c349e06`; sem migração própria e sem mudança nos cálculos ou no CSV):
 
 - **Seção nova no PDF:** "2. Portas e Janelas (Esquadrias)". A lista de compras passa a ser a seção 3, e as observações, a 4.
-- **Detalhamento por cômodo:** tipo, abertura, quantidade, dimensões, área e posição de cada vão, com as palavras do formulário. O total é a soma da coluna "Vãos (m²)" da seção 1; uma área digitada sem lista aparece em linha própria.
-- **Quadro resumo para cotação:** soma as peças de mesmo tipo e medida, primeiro as portas. O lado e o sentido da abertura ficam só no detalhamento.
+- **2.1 Detalhamento por cômodo:** tipo, abertura, quantidade, dimensões, área e posição de cada vão, com as palavras do formulário. O total é a soma da coluna "Vãos (m²)" da seção 1; uma área digitada sem lista aparece em linha própria.
+- **2.2 Quadro resumo para cotação:** soma as peças de mesmo tipo e medida, primeiro as portas. O lado e o sentido da abertura ficam só no detalhamento.
 - **Só o PDF muda:** voltar de versão não exige alterar dados.
+
+**No Lote 26** (concluído localmente, com a migração `0010_legal_settings`):
+
+- **Aba "Termos e Privacidade" em Configurações:** o administrador edita responsável, e-mail, link de contato, documento, versão e os dois textos, sem mexer no servidor. Campo vazio volta ao valor de `LEGAL_*` ou ao texto padrão.
+- **Modelo open source:** um botão preenche os campos com textos neutros, para projetos sem fins comerciais. Nada é publicado até clicar em "Salvar".
+- **Texto seguro:** só parágrafos, subtítulos (`## `) e listas (`- `). HTML aparece como texto, e o link de contato só aceita `http` ou `https`.
+- **Fatos que o painel não apaga:** a tabela de cookies, a ausência de rastreadores e a nota sobre a calculadora ficam sempre abaixo do texto personalizado.
+- **Aceite:** o cadastro grava a versão em vigor, do painel ou do ambiente. A versão tem até 32 caracteres, o tamanho da coluna `users.terms_version`.
+- **Banco:** a `0010` só cria a tabela `legal_settings`, e o backup passará de 13 para 14 tabelas. Deve ser aplicada **antes** do backend novo: sem ela, o login funciona, mas o cadastro público e as páginas legais falham.
+- **Rollback para `c349e06`:** funciona com a `0010` aplicada, sem desfazê-la. Nesse período, valem os textos padrão e `LEGAL_*`.
+
+**Pendências de operação** (na VM, sem mudança na aplicação):
+
+- [ ] **Rotação de logs dos contêineres:** em andamento.
+  - **Feito em 2026-12-27:** `systemd-journald` com `MaxRetentionSec=14day`, `MaxFileSec=1day` e `SystemMaxUse=500M`, e `proxy-nginx-1` no driver `journald`. O primeiro descarte por idade é esperado por volta de 2027-01-03.
+  - **Falta:** `calc-materiais`, no deploy do Lote 26 (`backend` em `journald` e `frontend` em `json-file`, 5 arquivos de 10 MB), `calc-eletrica`, `postgres` e `redis`.
+  - **Prazo em `/privacidade`:** só prometer um prazo fixo depois que o `backend` do `calc-materiais` também estiver no `journald`.
+- [x] **Cache de build do Docker:** limpo em 2026-12-27. `docker builder prune -f` liberou cerca de 8,7 GB. O cache caiu de 12,99 GB para 4,33 GB, em camadas compartilhadas com as imagens, e o disco, de 27 GB (14%) para 19 GB (10%). As imagens fora de uso foram preservadas.
 
 ## Diretrizes técnicas
 

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CookieTable } from "@/components/legal/TechnicalFacts";
 import { LegalContact, LegalPage, LegalSection } from "@/components/legal/LegalPage";
 
 export const metadata: Metadata = {
@@ -6,18 +7,11 @@ export const metadata: Metadata = {
   description: "Regras de uso do CalcMateriais, limites das estimativas e cookies utilizados.",
 };
 
-// Todos os cookies do sistema. Ao criar outro, inclua-o aqui e atualize LEGAL_VERSION em backend/app/core/config.py
-const COOKIES = [
-  {
-    name: "calcmateriais_session",
-    purpose: "Mantém você conectado depois do login. É criado só ao entrar ou se cadastrar.",
-    duration: "8 horas na configuração padrão, ou até você sair",
-  },
-];
-
+// Ao mudar este texto, atualize LEGAL_VERSION em backend/app/core/config.py
 export default function TermosPage() {
   return (
     <LegalPage
+      document="terms"
       title="Termos de Uso e Cookies"
       intro="As regras para usar o CalcMateriais, os limites das estimativas e os cookies que o site utiliza."
     >
@@ -64,30 +58,7 @@ export default function TermosPage() {
 
       <LegalSection title="Cookies">
         <p>O site usa apenas o cookie necessário para o login funcionar. Quem não entra em uma conta não recebe nenhum.</p>
-        <table className="w-full border-collapse text-left">
-          <caption className="sr-only">Cookies utilizados</caption>
-          <thead className="hidden sm:table-header-group">
-            <tr className="border-b border-[#CBD5E1] text-[#0F172A]">
-              <th scope="col" className="py-2 pr-4 font-semibold">Nome</th>
-              <th scope="col" className="py-2 pr-4 font-semibold">Finalidade</th>
-              <th scope="col" className="py-2 font-semibold">Duração</th>
-            </tr>
-          </thead>
-          <tbody>
-            {COOKIES.map((cookie) => (
-              <tr key={cookie.name} className="block border-y border-[#E2E8F0] py-2 align-top sm:table-row sm:border-t-0">
-                <th scope="row" className="block font-semibold text-[#0F172A] [overflow-wrap:anywhere] sm:table-cell sm:whitespace-nowrap sm:py-2 sm:pr-4">
-                  {cookie.name}
-                </th>
-                <td className="block sm:table-cell sm:py-2 sm:pr-4">{cookie.purpose}</td>
-                <td className="block sm:table-cell sm:py-2">
-                  <span className="font-semibold sm:hidden">Duração: </span>
-                  {cookie.duration}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <CookieTable />
         <p>
           <strong>Por que não há aviso de cookies?</strong> Porque o site só usa cookies estritamente necessários, sem
           rastreamento nem marketing. Se cookies não essenciais passarem a ser usados, um aviso pedirá o seu

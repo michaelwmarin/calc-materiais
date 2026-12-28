@@ -6,6 +6,7 @@ import secrets
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.deps import (
@@ -67,6 +68,7 @@ from app.schemas.auth import (
 )
 from app.services.accounts import EmailAlreadyRegisteredError, create_user_account, set_user_password
 from app.services.email import send_password_reset_email
+from app.services.legal import default_metadata, effective_metadata
 
 logger = logging.getLogger("calcmateriais.security")
 
@@ -117,15 +119,18 @@ def require_public_registration() -> None:
 
 
 @router.get("/config", response_model=PublicAuthConfig)
-def public_auth_config() -> PublicAuthConfig:
+def public_auth_config(db: Session = Depends(get_db)) -> PublicAuthConfig:
     cfg = get_settings()
+    try:
+        legal = effective_metadata(db)
+    except SQLAlchemyError as exc:
+        # The login screen depends on the flags below, which do not need the database
+        logger.error("Dados legais não lidos do banco (%s); usando os do ambiente.", type(exc).__name__)
+        legal = default_metadata()
     return PublicAuthConfig(
         allow_public_registration=cfg.allow_public_registration,
         public_calculator_enabled=cfg.public_calculator_enabled,
-        legal_operator_name=cfg.legal_operator_name,
-        legal_contact_email=cfg.legal_contact_email,
-        legal_document=cfg.legal_document,
-        legal_version=cfg.legal_version,
+        **legal.model_dump(),
     )
 
 
@@ -152,7 +157,7 @@ def register(
             full_name=payload.full_name,
             password=payload.password,
             role="user",
-            terms_version=get_settings().legal_version,
+            terms_version=effective_metadata(db).legal_version,
         )
     except EmailAlreadyRegisteredError as exc:
         raise HTTPException(

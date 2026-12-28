@@ -7,6 +7,7 @@ import {
   ListMagnifyingGlass,
   PaperPlaneTilt,
   Plus,
+  Scales,
   ShieldSlash,
   Trash,
   UsersThree,
@@ -15,6 +16,7 @@ import { AppShell } from "@/components/AppShell";
 import { AuditLogPanel } from "@/components/AuditLogPanel";
 import { useAuth } from "@/components/AuthProvider";
 import { useConfirm } from "@/components/ConfirmProvider";
+import { LegalSettingsSection } from "@/components/legal/LegalSettingsSection";
 import { Modal } from "@/components/Modal";
 import { api, ApiError } from "@/lib/api";
 import { formatDate } from "@/lib/format";
@@ -29,7 +31,9 @@ function describeDisable2faError(err: ApiError): string {
 export default function ConfiguracoesPage() {
   const { user } = useAuth();
   const askConfirmation = useConfirm();
-  const [activeTab, setActiveTab] = useState<"users" | "smtp" | "audit">("users");
+  const [activeTab, setActiveTab] = useState<"users" | "smtp" | "legal" | "audit">("users");
+  // Depois de aberta, a seção continua montada: trocar de aba não apaga um texto ainda não salvo
+  const [legalOpened, setLegalOpened] = useState(false);
 
   // Users state
   const [users, setUsers] = useState<UserAdminItem[]>([]);
@@ -249,7 +253,7 @@ export default function ConfiguracoesPage() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-[#0F172A]">Configurações</h1>
             <p className="mt-1 text-sm text-[#475569]">
-              Usuários da instância, servidor SMTP para recuperação de senha e auditoria.
+              Usuários da instância, servidor SMTP para recuperação de senha, textos legais e auditoria.
             </p>
           </div>
           {activeTab === "users" && (
@@ -293,6 +297,23 @@ export default function ConfiguracoesPage() {
           </button>
           <button
             type="button"
+            onClick={() => {
+              setActiveTab("legal");
+              setLegalOpened(true);
+            }}
+            className={`inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 sm:px-4 py-2.5 text-sm font-semibold transition cursor-pointer ${
+              activeTab === "legal"
+                ? "border-[#C2410C] text-[#C2410C]"
+                : "border-transparent text-[#475569] hover:text-[#0F172A]"
+            }`}
+          >
+            <Scales size={18} />
+            <span>
+              Termos<span className="hidden sm:inline"> e Privacidade</span>
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab("audit")}
             className={`inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-3 sm:px-4 py-2.5 text-sm font-semibold transition cursor-pointer ${
               activeTab === "audit"
@@ -305,7 +326,13 @@ export default function ConfiguracoesPage() {
           </button>
         </div>
 
-        {activeTab === "users" ? (
+        {legalOpened && (
+          <div hidden={activeTab !== "legal"}>
+            <LegalSettingsSection />
+          </div>
+        )}
+
+        {activeTab === "legal" ? null : activeTab === "users" ? (
           <div className="space-y-4">
             {usersError && (
               <div className="rounded-md border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]">

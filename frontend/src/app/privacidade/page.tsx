@@ -10,6 +10,7 @@ export const metadata: Metadata = {
 export default function PrivacidadePage() {
   return (
     <LegalPage
+      document="privacy"
       title="Política de Privacidade"
       intro="Quais dados o CalcMateriais guarda, para que servem, por quanto tempo ficam guardados e como pedir acesso, correção ou exclusão."
     >

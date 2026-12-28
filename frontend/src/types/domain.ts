@@ -28,14 +28,44 @@ export interface UserAdminItem extends UserProfile {
   created_at: string;
 }
 
-export interface PublicAuthConfig {
-  allow_public_registration: boolean;
-  public_calculator_enabled: boolean;
-  /** Responsável por esta instância: vazio quando não configurado */
+/** Responsável por esta instância e versão dos termos: vazio quando não configurado */
+export interface LegalMetadata {
   legal_operator_name: string;
   legal_contact_email: string;
+  legal_contact_url: string;
   legal_document: string;
   legal_version: string;
+}
+
+export interface PublicAuthConfig extends LegalMetadata {
+  allow_public_registration: boolean;
+  public_calculator_enabled: boolean;
+}
+
+export interface PublicLegal extends LegalMetadata {
+  /** Texto puro; `null` quando vale o texto padrão da página */
+  terms_body: string | null;
+  privacy_body: string | null;
+  has_custom_terms: boolean;
+  has_custom_privacy: boolean;
+}
+
+export type LegalField =
+  | "operator_name"
+  | "contact_email"
+  | "contact_url"
+  | "document"
+  | "version"
+  | "terms_body"
+  | "privacy_body";
+
+export interface LegalSettings {
+  saved: Record<LegalField, string | null>;
+  /** Valores do ambiente do servidor, usados quando o campo está vazio */
+  defaults: Record<"operator_name" | "contact_email" | "document" | "version", string>;
+  effective: LegalMetadata;
+  updated_at: string | null;
+  open_source_preset: Record<"operator_name" | "document" | "terms_body" | "privacy_body", string>;
 }
 
 export interface AuthResponse {

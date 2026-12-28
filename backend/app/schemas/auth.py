@@ -3,6 +3,7 @@
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.schemas.fields import FullName, NewPassword
+from app.schemas.legal import LegalMetadata
 
 
 class LoginRequest(BaseModel):
@@ -10,13 +11,9 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
-class PublicAuthConfig(BaseModel):
+class PublicAuthConfig(LegalMetadata):
     allow_public_registration: bool
     public_calculator_enabled: bool
-    legal_operator_name: str
-    legal_contact_email: str
-    legal_document: str
-    legal_version: str
 
 
 class RegisterRequest(BaseModel):

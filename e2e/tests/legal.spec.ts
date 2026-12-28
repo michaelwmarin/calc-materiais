@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { API, expect, expectNoSideScroll, openLogin, SITE, test } from "../support/test";
+import { API, expect, expectNoSideScroll, openLogin, SITE, test, watchOutside } from "../support/test";
 
 /** O mesmo site, com PUBLIC_CALCULATOR_ENABLED=true. */
 const ENABLED = `http://localhost:8082${SITE}`;
@@ -12,24 +12,17 @@ const OPERATOR = {
   legal_operator_name: "Empresa de Exemplo Materiais e Reformas Residenciais Ltda.",
   legal_document: "CNPJ de exemplo",
   legal_contact_email: "contato-sobre-privacidade-e-protecao-de-dados@example.com",
+  legal_contact_url: "https://example.com/um-projeto-de-exemplo-com-endereco-comprido/issues",
 };
-
-/** Endereços pedidos pela página fora do próprio site. */
-function watchOutside(page: Page): string[] {
-  const outside: string[] = [];
-  page.on("request", (request) => {
-    const url = new URL(request.url());
-    if (url.protocol.startsWith("http") && url.hostname !== "localhost") outside.push(request.url());
-  });
-  return outside;
-}
 
 /** Troca só os campos informados na resposta do servidor. */
 async function overrideConfig(page: Page, changes: object): Promise<void> {
-  await page.route("**/api/auth/config", async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), ...changes } });
-  });
+  for (const path of ["/auth/config", "/legal"]) {
+    await page.route(`**${API}${path}`, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), ...changes } });
+    });
+  }
 }
 
 async function expectFooter(page: Page, where: string): Promise<void> {
@@ -82,8 +75,32 @@ test("responsável e contato aparecem quando configurados", async ({ page }) => 
     );
     await expect(page.getByRole("contentinfo")).toContainText(OPERATOR.legal_operator_name);
     await expect(page.getByRole("contentinfo")).toContainText(OPERATOR.legal_contact_email);
+    await expect(article.getByRole("link", { name: OPERATOR.legal_contact_url })).toBeVisible();
+    const channel = page.getByRole("contentinfo").getByRole("link", { name: "Canal de contato" });
+    await expect(channel).toHaveAttribute("href", OPERATOR.legal_contact_url);
+    await expect(channel).toHaveAttribute("target", "_blank");
+    await expect(channel).toHaveAttribute("rel", "noopener noreferrer");
     await expect(page.getByRole("link", { name: "Calculadora rápida" })).toHaveAttribute("href", `${SITE}/calcular`);
     await expectFooter(page, `${path} com responsável`);
+  }
+});
+
+test("sem resposta do servidor, vale o texto padrão com um aviso; link perigoso não é criado", async ({ page, watcher }) => {
+  watcher.allow(500, "/legal");
+  await page.route(`**${API}/legal`, (route) => route.fulfill({ status: 500, json: { detail: "Erro" } }));
+  await page.route(`**${API}/auth/config`, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), legal_contact_url: "javascript:alert(1)" } });
+  });
+  for (const [path, title] of PAGES) {
+    await page.goto(SITE + path);
+    await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+    await expect(page.getByRole("article").getByRole("alert")).toContainText("Abaixo está o texto padrão do sistema");
+    await expect(page.getByRole("heading", { name: /Uso do sistema|Seus direitos/ })).toBeVisible();
+    await expect(page.getByText(/^Versão vigente: /)).toBeVisible();
+    await expect(page.locator('a[href^="javascript:"]')).toHaveCount(0);
+    await expect(page.getByText("Canal de contato")).toHaveCount(0);
+    await expectNoSideScroll(page, `${path} sem resposta`);
   }
 });
 

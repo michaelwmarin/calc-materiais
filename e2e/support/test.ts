@@ -72,6 +72,10 @@ export class Api {
     return this.json(await this.page.request.get(API + path), `GET ${path}`);
   }
 
+  async put(path: string, data: unknown) {
+    return this.json(await this.page.request.put(API + path, { data }), `PUT ${path}`);
+  }
+
   async post(path: string, data: unknown = {}) {
     return this.json(await this.page.request.post(API + path, { data }), `POST ${path}`);
   }
@@ -108,6 +112,16 @@ export class Watcher {
   }
 }
 
+/** Endereços pedidos pela página fora do próprio site. */
+export function watchOutside(page: Page): string[] {
+  const outside: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.protocol.startsWith("http") && url.hostname !== "localhost") outside.push(request.url());
+  });
+  return outside;
+}
+
 interface Fixtures {
   account: Account;
   api: Api;
@@ -115,7 +129,7 @@ interface Fixtures {
 }
 
 export const test = base.extend<Fixtures>({
-  account: async ({ page }, use, info) => use(new Account(page, info.project.name)),
+  account: async ({ page }, use, info) => use(new Account(page, info.project.name.replace("termos-", ""))),
   api: async ({ page }, use) => use(new Api(page)),
   // auto: vale para todos os testes, mesmo os que não a citam
   watcher: [

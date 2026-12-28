@@ -2,6 +2,14 @@ import { defineConfig } from "@playwright/test";
 
 const LOCALE = { locale: "pt-BR", timezoneId: "America/Sao_Paulo" };
 
+/** Os nomes também identificam as contas criadas pelo seed.py. */
+const SCREENS = [
+  { name: "celular", use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
+  { name: "tablet", use: { viewport: { width: 768, height: 1024 } } },
+  { name: "desktop", use: { viewport: { width: 1280, height: 900 } } },
+];
+const SHARED = "**/termos-painel.spec.ts";
+
 export default defineConfig({
   testDir: "./tests",
   outputDir: "./test-results",
@@ -22,10 +30,16 @@ export default defineConfig({
     trace: "retain-on-failure",
     launchOptions: { executablePath: process.env.CHROMIUM_PATH || undefined },
   },
-  // Os nomes também identificam as contas criadas pelo seed.py
   projects: [
-    { name: "celular", use: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
-    { name: "tablet", use: { viewport: { width: 768, height: 1024 } } },
-    { name: "desktop", use: { viewport: { width: 1280, height: 900 } } },
+    ...SCREENS.map(({ name, use }) => ({ name, use, testIgnore: SHARED })),
+    // Alteram os textos legais, que são de todo o site: rodam depois dos outros testes e uma tela por vez
+    ...SCREENS.map(({ name, use }, index) => ({
+      name: `termos-${name}`,
+      use,
+      testMatch: SHARED,
+      // Também dentro do arquivo: um teste apagaria o texto do outro
+      fullyParallel: false,
+      dependencies: index === 0 ? SCREENS.map((screen) => screen.name) : [`termos-${SCREENS[index - 1].name}`],
+    })),
   ],
 });
