@@ -86,6 +86,7 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão
 | 22C | Imagens do GHCR para `amd64` e `arm64`, sem item novo ([Operação](#operação-e-suporte)) | Não | Concluído localmente. O build `arm64` só será validado no GitHub Actions, depois do push |
 | 23 | Tipo e direção das portas na prévia 2D, complemento do item 15 ([Operação](#operação-e-suporte)) | Não | Em produção (`b9bad54`, `0008_project_revisions`, 13 tabelas no backup, 951 testes) |
 | 24 | Privacidade, termos, rodapé e aceite no cadastro, sem item novo ([Operação](#operação-e-suporte)) | `0009` | Concluído localmente (966 testes). Falta publicar, com a migração antes do backend |
+| 25 | Portas e janelas no relatório em PDF, complemento do item 15 ([Operação](#operação-e-suporte)) | Não | Concluído localmente (980 testes). Falta publicar |
 
 **No Lote 14:**
 
@@ -211,6 +212,13 @@ Evolução planejada do produto, em 5 fases e 18 itens. **Os itens 1 a 17 estão
 - **Banco:** a `0009` acrescenta a `users` duas colunas anuláveis e deve ser aplicada **antes** do backend novo: sem elas, ninguém entra.
 - **Rollback para `b9bad54`:** funciona com a `0009` aplicada, sem desfazê-la. Um cadastro feito nesse período fica sem o registro do aceite.
 - **Modelo para o CalcElétrica:** checklist em [docs/PADRAO_PRIVACIDADE.md](docs/PADRAO_PRIVACIDADE.md).
+
+**No Lote 25** (concluído localmente; sem migração própria e sem mudança nos cálculos ou no CSV):
+
+- **Seção nova no PDF:** "2. Portas e Janelas (Esquadrias)". A lista de compras passa a ser a seção 3, e as observações, a 4.
+- **Detalhamento por cômodo:** tipo, abertura, quantidade, dimensões, área e posição de cada vão, com as palavras do formulário. O total é a soma da coluna "Vãos (m²)" da seção 1; uma área digitada sem lista aparece em linha própria.
+- **Quadro resumo para cotação:** soma as peças de mesmo tipo e medida, primeiro as portas. O lado e o sentido da abertura ficam só no detalhamento.
+- **Só o PDF muda:** voltar de versão não exige alterar dados.
 
 ## Diretrizes técnicas
 

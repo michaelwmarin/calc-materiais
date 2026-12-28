@@ -22,6 +22,7 @@ from app.schemas.roof import RoofConfig
 from app.services.concrete import STRUCTURAL_NOTE, calculate_concrete, describe_measures, element_title
 from app.services.elements import known_elements
 from app.services.formatting import _fmt_datetime_brt, _fmt_num_pt, _fmt_qty_pt, _fmt_trimmed_pt
+from app.services.openings import build_openings_report
 from app.services.roof import METAL_LABELS, ROOF_NOTE, SYSTEM_LABELS, describe_roof
 from app.services.rooms import room_openings_area
 from app.services.stages import STAGE_LABELS
@@ -33,6 +34,11 @@ NORMATIVE_FOOTER_TEXT = (
     "especificações técnicas dos fabricantes, condições reais de execução em obra e às normas "
     "técnicas vigentes — em especial ABNT NBR 15575 (Edificações habitacionais — Desempenho) e "
     "ABNT NBR 16280 (Reforma em edificações — Sistema de gestão de reformas)."
+)
+
+OPENINGS_NOTE = (
+    "Vãos conforme o cadastro da obra. O tipo e o sentido de abertura são orientativos: confira as medidas e as "
+    "especificações finais na obra antes de comprar ou mandar fabricar."
 )
 
 USAGE_LABELS = {
@@ -185,7 +191,7 @@ def _render_pdf(
     shopping_list: ShoppingListResponse,
     header: list[Flowable],
 ) -> bytes:
-    """Render a technical A4 PDF report with technical header, room summary, one table per stage, and ABNT footer."""
+    """Render a technical A4 PDF report with technical header, room summary, doors and windows, one table per stage, and ABNT footer."""
     stage_label = STAGE_LABELS[shopping_list.stage] if shopping_list.stage else None
     buf = io.BytesIO()
     doc = SimpleDocTemplate(
@@ -379,9 +385,52 @@ def _render_pdf(
         headers = ["Telhado", "Sistema", "Projeção e inclinação", "Área incl. (m²)"]
         add_elements(f"1.{2 if concrete_rows else 1} Telhados", headers, roof_rows, ROOF_NOTE)
 
+    # Doors and windows: where each one is, then the equal ones together to ask for prices
+    openings = build_openings_report(rooms)
+
+    def add_openings(title: str, headers: list[str], rows: list[list[str]], total: list[str], widths: list[int]) -> None:
+        story.append(CondPageBreak(35 * mm))
+        story.append(Paragraph(title, stage_style))
+        cells = [[Paragraph(text, header_cell_style) for text in headers]]
+        cells += [[Paragraph(xml_escape(text), cell_style) for text in row] for row in rows]
+        cells.append([Paragraph(f"<b>{text}</b>", cell_style) for text in total])
+        table = Table(cells, colWidths=[width * mm for width in widths], repeatRows=1)
+        table.setStyle(summary_table_style)
+        # The total never goes alone to the next page
+        table.setStyle([
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#E2E8F0")),
+            ("NOSPLIT", (0, -2), (-1, -1)),
+        ])
+        story.append(table)
+
+    story.append(CondPageBreak(45 * mm))
+    story.append(Paragraph("2. Portas e Janelas (Esquadrias)", section_style))
+    if not openings.summary:
+        text = "Nenhuma porta ou janela cadastrada."
+        if openings.total_area_m2:
+            text += f" Os {_fmt_num_pt(openings.total_area_m2, 2)} m² de vãos da seção 1 foram digitados sem lista."
+        story.append(Paragraph(text, cell_style))
+    else:
+        add_openings(
+            "2.1 Detalhamento por cômodo",
+            ["Ambiente / Superfície", "Tipo / Configuração", "Qtd.", "Dimensões (L\xa0×\xa0A)", "Área (m²)", "Posição"],
+            [[line.room, line.kind, line.quantity, line.size, line.area, line.position] for line in openings.lines],
+            ["Total", "", str(openings.pieces), "", _fmt_num_pt(openings.total_area_m2, 2), ""],
+            [28, 58, 11, 25, 15, 37],
+        )
+        add_openings(
+            "2.2 Quadro resumo para cotação",
+            ["Tipo / Configuração", "Dimensões (L × A)", "Qtd. total", "Área total (m²)"],
+            [[line.kind, line.size, str(line.quantity), _fmt_num_pt(line.area_m2, 2)] for line in openings.summary],
+            ["Total", "", str(openings.pieces), _fmt_num_pt(openings.listed_area_m2, 2)],
+            [78, 40, 26, 30],
+        )
+        story.extend([Spacer(1, 4), Paragraph(OPENINGS_NOTE, cell_style)])
+
     # Shopping list: one titled table per stage, in construction order
     story.append(CondPageBreak(50 * mm))
-    story.append(Paragraph("2. Lista de Compras por Etapa", section_style))
+    story.append(Paragraph("3. Lista de Compras por Etapa", section_style))
     if not shopping_list.items:
         empty = (
             f"Nenhum material da etapa {stage_label} nesta obra."
@@ -392,7 +441,7 @@ def _render_pdf(
     for number, group in enumerate(shopping_list.categories, start=1):
         # Never leaves a stage title alone at the bottom of a page
         story.append(CondPageBreak(35 * mm))
-        story.append(Paragraph(f"2.{number} {xml_escape(group.category)}", stage_style))
+        story.append(Paragraph(f"3.{number} {xml_escape(group.category)}", stage_style))
         item_rows = [
             [
                 Paragraph("Material", header_cell_style),
@@ -402,7 +451,8 @@ def _render_pdf(
             ]
         ]
         for item in group.items:
-            spec_text = xml_escape(item.specification)
+            # Kept together: the line would break between "c/" and "perda"
+            spec_text = xml_escape(item.specification).replace(" m² c/ perda", "\xa0m²\xa0c/\xa0perda")
             if item.packaging_note:
                 spec_text = f"{spec_text} — <b>{xml_escape(item.packaging_note)}</b>"
             item_rows.append([
@@ -435,7 +485,7 @@ def _render_pdf(
 
     story.append(Spacer(1, 8))
     if project.notes:
-        story.append(Paragraph("3. Observações da Obra", section_style))
+        story.append(Paragraph("4. Observações da Obra", section_style))
         story.append(Paragraph(xml_escape(project.notes).replace("\n", "<br/>"), cell_style))
 
     doc.build(story, onFirstPage=_draw_footer, onLaterPages=_draw_footer)

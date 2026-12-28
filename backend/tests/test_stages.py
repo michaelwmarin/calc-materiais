@@ -149,21 +149,22 @@ def test_pdf_has_one_section_per_stage(project: Project, rooms: list[Room]) -> N
     titles = [line for line in lines if re.match(r"\d\.", line)]
     assert titles == [
         "1. Cômodos e Superfícies (2)",
-        "2. Lista de Compras por Etapa",
-        "2.1 Alvenaria",
-        "2.2 Revestimento de Base",
-        "2.3 Impermeabilização",
-        "2.4 Pisos e Azulejos",
-        "2.5 Forro e Drywall",
-        "2.6 Rodapés, Soleiras e Peitoris",
-        "2.7 Pintura",
-        "3. Observações da Obra",
+        "2. Portas e Janelas (Esquadrias)",  # since Lote 25: the list of materials went from 2 to 3
+        "3. Lista de Compras por Etapa",
+        "3.1 Alvenaria",
+        "3.2 Revestimento de Base",
+        "3.3 Impermeabilização",
+        "3.4 Pisos e Azulejos",
+        "3.5 Forro e Drywall",
+        "3.6 Rodapés, Soleiras e Peitoris",
+        "3.7 Pintura",
+        "4. Observações da Obra",
     ]
     assert "Categoria" not in lines
     assert lines.count("Material") == 7  # each stage has its own table header
     at = lines.index
-    assert at("2.1 Alvenaria") < at("Bloco cerâmico 9x19x19 cm") < at("2.2 Revestimento de Base")
-    assert at("2.4 Pisos e Azulejos") < at("Argamassa colante AC-II") < at("2.5 Forro e Drywall")
+    assert at("3.1 Alvenaria") < at("Bloco cerâmico 9x19x19 cm") < at("3.2 Revestimento de Base")
+    assert at("3.4 Pisos e Azulejos") < at("Argamassa colante AC-II") < at("3.5 Forro e Drywall")
     text = " ".join(lines)
     assert "Cimento da obra inteira" in text and "AVISO NORMATIVO" in text and "Somente a etapa" not in text
 
@@ -179,14 +180,15 @@ def test_the_elements_have_their_own_tables(project: Project, rooms: list[Room])
     assert [s.stage for s in shopping.stages] == ORDER
     lines = _pdf_lines(export_shopping_list_pdf(project, rooms, shopping))
     titles = [line for line in lines if re.match(r"\d\.", line)]
-    assert titles[:7] == [
+    assert titles[:8] == [
         "1. Cômodos e Superfícies (2)",
         "1.1 Elementos de concreto, fora dos cômodos (1)",
         "1.2 Telhados, fora dos cômodos (1)",
-        "2. Lista de Compras por Etapa",
-        "2.1 Concreto e Estrutura",
-        "2.2 Alvenaria",
-        "2.3 Telhado e Cobertura",
+        "2. Portas e Janelas (Esquadrias)",
+        "3. Lista de Compras por Etapa",
+        "3.1 Concreto e Estrutura",
+        "3.2 Alvenaria",
+        "3.3 Telhado e Cobertura",
     ]
     text = " ".join(lines)
     assert "0,80 × 0,80 × 0,50 m × 4 un" in text and "1,28" in text
@@ -199,9 +201,9 @@ def test_pdf_of_one_stage_names_the_filter(project: Project, rooms: list[Room]) 
     lines = _pdf_lines(export_shopping_list_pdf(project, rooms, shopping))
     assert any("Somente a etapa Revestimento de Base" in line for line in lines)
     assert lines[lines.index("Etapa:") + 1] == "Revestimento de Base"
-    assert [line for line in lines if line.startswith("2.")] == [
-        "2. Lista de Compras por Etapa",
-        "2.1 Revestimento de Base",
+    assert [line for line in lines if line.startswith("3.")] == [
+        "3. Lista de Compras por Etapa",
+        "3.1 Revestimento de Base",
     ]
     text = " ".join(lines)
     assert "Bloco" not in text and "Rejunte" not in text and "Cimento da obra inteira" not in text
@@ -268,9 +270,9 @@ def test_api_filters_by_stage(client: TestClient, admin_headers: dict[str, str],
     filtered = get("/export/csv?stage=PISOS_AZULEJOS&loss_override_pct=20")
     assert {row[0] for row in _csv_table(filtered.content)} == {"Pisos e Azulejos"}
     assert 'filename="calcmateriais-casa-pisos-e-azulejos.csv"' in filtered.headers["content-disposition"].lower()
-    assert "2.1 Alvenaria" in _pdf_lines(get("/export/pdf").content)
-    sections = [t for t in _pdf_lines(get("/export/pdf?stage=PINTURA").content) if t.startswith("2.")]
-    assert sections == ["2. Lista de Compras por Etapa", "2.1 Pintura"]
+    assert "3.1 Alvenaria" in _pdf_lines(get("/export/pdf").content)
+    sections = [t for t in _pdf_lines(get("/export/pdf?stage=PINTURA").content) if t.startswith("3.")]
+    assert sections == ["3. Lista de Compras por Etapa", "3.1 Pintura"]
 
 
 @pytest.mark.parametrize("stage", ["COBERTURA", "alvenaria", "", "PINTURA' OR 1=1"])

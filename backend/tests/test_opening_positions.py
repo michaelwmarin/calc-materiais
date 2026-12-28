@@ -137,14 +137,14 @@ def test_the_position_changes_no_figure(client: TestClient, admin_headers: dict[
         pdf = client.get(f"{url}/export/pdf", headers=admin_headers)
         assert pdf.content.startswith(b"%PDF-")
         shopping = client.get(f"{url}/shopping-list", headers=admin_headers).json()  # with the WhatsApp text
-        return saved["calculation"], shopping, csv.content, len(pdf.content)
+        return saved["calculation"], shopping, csv.content
 
     before = outputs()
     changed = client.put(f"{url}/rooms/{room['id']}", headers=admin_headers, json=_room(*placed))
     assert changed.status_code == 200
     after = outputs()
-    assert before[:3] == after[:3]
-    assert abs(before[3] - after[3]) < 50  # the creation time and the identifier of the file vary
+    # Since Lote 25 the PDF shows the position and the type: test_openings_report.py checks that nothing else changes
+    assert before == after
     header = next(line for line in after[2].decode("utf-8-sig").splitlines() if line.startswith("Categoria;"))
     assert len(header.split(";")) == 6
 
