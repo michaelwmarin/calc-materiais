@@ -1,6 +1,6 @@
 # CalcMateriais — Briefing Técnico e Operacional
 
-> Atualizado em: 2026-12-26
+> Atualizado em: 2026-12-27
 >
 > Licença: MIT
 
@@ -98,7 +98,7 @@ calc-materiais/
 │   │   │   └── auth.py, user.py, project.py, room.py, setting.py, audit.py, purchase.py, comparison.py, revision.py, branding.py, legal.py
 │   │   ├── api/
 │   │   │   ├── deps.py                  # Sessão, cookie e require_admin
-│   │   │   └── routes/                  # auth.py, users.py, settings.py, templates.py, projects.py, rooms.py, elements.py, purchases.py, comparisons.py, revisions.py, branding.py, audit_logs.py e health.py
+│   │   │   └── routes/                  # auth.py, users.py, settings.py, templates.py, projects.py, rooms.py, elements.py, purchases.py, comparisons.py, revisions.py, branding.py, legal.py, public.py, audit_logs.py e health.py
 │   │   └── services/
 │   │       ├── calculator.py            # Motor de cálculo e embalagens de tinta
 │   │       ├── finishes.py              # Lista de vãos, rodapés, soleiras e peitoris
@@ -140,7 +140,7 @@ calc-materiais/
 │   │   ├── obras/[id]/comparar/page.tsx # Comparativo de cenários
 │   │   ├── obras/[id]/revisoes/page.tsx # Revisões: salvar, listar, comparar, restaurar e excluir
 │   │   ├── conta/page.tsx               # Senha, 2FA e identidade no PDF (BrandingSection)
-│   │   ├── configuracoes/page.tsx       # Abas Usuários, SMTP / E-mail e Auditoria (admin)
+│   │   ├── configuracoes/page.tsx       # Abas Usuários, SMTP / E-mail, Termos e Privacidade e Auditoria (admin)
 │   │   ├── health/route.ts              # Verificação de saúde do frontend
 │   │   └── icon.svg                     # Favicon
 │   ├── components/
@@ -185,6 +185,7 @@ calc-materiais/
 ├── scripts/reset_password.sh            # Nova senha pelo terminal
 ├── scripts/backup-local.sh              # Backup do banco, com validação e retenção
 ├── scripts/restore-local.sh             # Restauração, só com o nome do banco confirmado
+├── docs/PADRAO_PRIVACIDADE.md           # Modelo de privacidade e termos para outros projetos da suíte
 └── docs/screenshots/                    # Capturas de tela com obras-modelo
 ```
 
@@ -203,7 +204,7 @@ calc-materiais/
 * **`rooms`**: `id`, `project_id` (FK `CASCADE`), `name` (140), `surface_type` (`AMBIENTE` ou `MURO`), `width_m`, `length_m`, `ceiling_height_m`, `openings_area_m2`, `masonry_config`, `plaster_config`, `tiling_config`, `painting_config` e `extras_config` (JSON; a última, da migração `0006`, é nula nos cômodos antigos), `created_at`, `updated_at`.
 * **`project_elements`** (migração `0007`): elementos da obra fora dos cômodos: `id`, `project_id` (FK `CASCADE`, com índice), `element_type` (`CONCRETO` ou `TELHADO`), `name` (140), `config` (JSON validado pelo tipo), `created_at`, `updated_at`. Um tipo desconhecido é ignorado na leitura e mantido no banco e na duplicação, para o rollback de uma versão futura.
 * **`project_revisions`** (migração `0008`): `id`, `project_id` (FK `CASCADE`, com índice), `revision_number` (único por obra), `note` (120), `global_loss_pct`, `inputs_snapshot` e `materials_snapshot` (JSON) e `created_at`. `Project` não tem relação com ela no ORM: a exclusão depende do `ON DELETE CASCADE`.
-* Migrations com Alembic: `alembic upgrade head`, executado pelo `setup.sh` e nas atualizações. O backend não altera o banco ao iniciar. A `0006` deve ser aplicada **antes** de subir o código que a usa: sem a coluna, toda leitura de `rooms` responde 500, embora login e `/api/health` continuem normais. O código anterior funciona com ela, e o rollback não exige `downgrade`, que apagaria os vãos e acabamentos salvos. A `0007` segue a mesma ordem: sem `project_elements`, o código a partir de `0ab0ac1` responde 500 em tudo que lê obras, e criar uma obra responde 500 depois de já tê-la gravado; o código de `9df4ee1` funciona com a tabela, com resultados idênticos. A `0008` também vai antes do código, mas sem ela só as rotas de revisões falham. O backup passa de 12 para 13 tabelas.
+* Migrations com Alembic: `alembic upgrade head`, executado pelo `setup.sh` e nas atualizações. O backend não altera o banco ao iniciar. A `0006` deve ser aplicada **antes** de subir o código que a usa: sem a coluna, toda leitura de `rooms` responde 500, embora login e `/api/health` continuem normais. O código anterior funciona com ela, e o rollback não exige `downgrade`, que apagaria os vãos e acabamentos salvos. A `0007` segue a mesma ordem: sem `project_elements`, o código a partir de `0ab0ac1` responde 500 em tudo que lê obras, e criar uma obra responde 500 depois de já tê-la gravado; o código de `9df4ee1` funciona com a tabela, com resultados idênticos. A `0008` também vai antes do código, mas sem ela só as rotas de revisões falham. O backup passa de 12 para 13 tabelas. A `0009` e a `0010` seguem a mesma ordem; o efeito de cada uma está na seção 6. Com a `0010`, o banco e o backup têm 14 tabelas.
 
 ## 5. Rotas da API (prefixo `/api`)
 
@@ -322,7 +323,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
   * **`docker-compose.override.yml`**: `PUBLIC_CALCULATOR_ENABLED: ${PUBLIC_CALCULATOR_ENABLED:-false}` no `backend`.
   * **`.env`**: `PUBLIC_CALCULATOR_ENABLED=true`. Basta recriar o `backend`: o frontend lê a flag em `/api/auth/config`, e o único `NEXT_PUBLIC_*` é o `BASE_PATH`. Sem migração.
 * **Dois limites na calculadora**: o do proxy soma-se aos 60 por 10 minutos do backend, no Redis. O `429` do Nginx é uma página HTML, sem `Retry-After`; o do backend é JSON, com `Retry-After`. O `413` também vem do Nginx, em HTML.
-* **Validação da ativação**: em IPv4 e IPv6, a partir da própria VM. `auth/config` com `true`; `MURO` de 10 × 2,70 m com 7 itens em `FORRO_DRYWALL`; `413` com 70 KB; `415`, `422` e `403`; 21 de 21 rotas protegidas em `401`; as 3 da documentação em `404`; CalcElétrica em `200`. Rajada de 13, só em IPv4: 11 × `200` e 2 × `429`. Cerca de 4 s de indisponibilidade da API. No banco, só os 2 bloqueios `403` dos testes, na auditoria.
+* **Validação da ativação**: em IPv4 e IPv6, a partir da própria VM. `auth/config` com `true`; `MURO` de 10 × 2,70 m com 7 itens em `FORRO_DRYWALL`; `413` com 70 KB; `415`, `422` e `403`; 21 de 21 rotas protegidas em `401`; as 3 da documentação em `404`; CalcElétrica em `200`. Rajada de 13, só em IPv4: 11 × `200` e 2 × `429`. O acesso a `/materiais/calcular` de fora da VM também foi confirmado. Cerca de 4 s de indisponibilidade da API. No banco, só os 2 bloqueios `403` dos testes, na auditoria.
 * **Desfazer a ativação**: um script próprio, fora do repositório, restaura as cópias anteriores do arquivo do proxy, do override e do `.env` e recria o `backend`. Ainda não foi executado. **Ele devolve os três arquivos inteiros: antes de usar, compare-os com as cópias, para não perder edições posteriores.** Para só desligar, use `PUBLIC_CALCULATOR_ENABLED=false` no `.env` e `docker compose up -d --no-deps --no-build backend`.
 * **Formulário do cômodo**: `room-form/payload.ts` monta o envio e valida os vãos, para o `RoomFormModal` e para a calculadora. O `AuthProvider` não consulta a sessão em `/calcular`, `/privacidade` e `/termos`, o que daria um `401` no console.
 * **Rollback do Lote 20**: desligar a flag ou voltar para `8f6af53`, que ignora a variável. Sem migração e sem dado salvo, só a página e a rota deixam de existir. Testado com o código de `8f6af53` sobre uma cópia do banco: resultados idênticos.
@@ -331,7 +332,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Remoção de 2FA pelo administrador** (`admin_disable_2fa`, em `users.py`): um único `UPDATE`, condicionado a `totp_enabled`, apaga o segredo e incrementa `token_version`. Isso encerra as sessões da conta e invalida o `temp_token` de um login à espera do código. Não pede a senha do administrador, como as demais ações de `users.py`. Grava `2fa_disabled_by_admin`, sem detalhes e com o e-mail mascarado. O fluxo do próprio usuário não mudou: exige senha e código e mantém as sessões.
 * **Rollback do Lote 22A**: testado com as imagens de `812c0a1` sobre um banco com o evento novo. Usuários, Auditoria, obras, lista, compras, CSV e PDF abrem; a rota nova responde `404`, e o evento aparece pelo código, sem rótulo.
 * **Backup e restauração** (`scripts/backup-local.sh` e `restore-local.sh`): genéricos, por `docker compose exec`, com arquivos `calcmateriais_*.dump`. Não são os usados pelo agendamento desta VM, que tem script e nomes próprios fora do repositório. A leitura completa do dump (`pg_restore -f /dev/null`) é necessária: o índice sozinho não acusa um arquivo cortado nos dados. A restauração usa `--single-transaction` e recusa conexões abertas; a cópia prévia roda sem retenção, para não apagar o próprio arquivo de origem. **O `SECRET_KEY` do `.env` precisa ser guardado à parte** para abrir os segredos de 2FA e SMTP em outra VM.
-* **Painel do administrador (`/configuracoes`)**: abas Usuários, SMTP / E-mail e Auditoria. O item de menu só aparece para administradores, a página não chama a API para os demais e o backend valida todas as rotas. O administrador não desativa, rebaixa nem exclui a própria conta.
+* **Painel do administrador (`/configuracoes`)**: abas Usuários, SMTP / E-mail, Termos e Privacidade e Auditoria. O item de menu só aparece para administradores, a página não chama a API para os demais e o backend valida todas as rotas. O administrador não desativa, rebaixa nem exclui a própria conta.
 * **Auditoria** (`audit.py` e `audit_store.py`): `audit()` escreve no log e põe o evento numa fila em memória; uma thread grava na tabela com sessão própria, então uma falha do banco não afeta a requisição. Eventos provocáveis de fora têm teto de 20 por hora por origem (IPv4, `/64` ou conta) e 1.000 por dia no total; o excesso vira resumos em 1, 10, 100 etc. eventos descartados. A contagem usa o Redis, com memória como alternativa. A limpeza roda ao iniciar e a cada 6 horas. Um evento novo precisa de regra em `EVENT_RULES`, se for frequente, e de rótulo em `AuditLogPanel.tsx`.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
@@ -339,7 +340,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Testes de interface** (`scripts/check-e2e.sh`): monta as imagens finais com a tag `:e2e`, sem tocar nas `latest`, e sobe PostgreSQL, Redis, dois backends (calculadora desligada e ligada), frontend e Nginx. Todos dividem a rede de um contêiner criado com `--network none`: só existe o endereço local, sem portas publicadas nem caminho até a produção. O script confere isso antes de gravar dados. Os segredos são gerados a cada execução, e o `trap` remove os contêineres mesmo em erro.
 * **Tabelas dos testes de interface**: criadas pelos modelos (`create_all`), e não pelo Alembic. A suíte não testa migrações.
 * **Vigia do console** (`e2e/support/test.ts`): reprova o teste por erro no console, exceção ou diálogo nativo. O navegador registra toda resposta de erro, então cada cenário libera, por rota e status, só as que provoca. Capturas, traces e logs ficam em `e2e/test-results/`, só em falha.
-* **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (`amd64` e `arm64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`. Jobs: `checks`, `build` (componente × arquitetura, em `ubuntu-latest` e `ubuntu-24.04-arm`, com envio só por digest) e `merge` (confere as duas arquiteturas e cria as tags com `imagetools create`). Os digests passam entre os jobs em artefatos `digests-<componente>-<arquitetura>`. No GHCR, as imagens sem tag fazem parte do manifesto e não devem ser apagadas. **O build `arm64` ainda não rodou no GitHub Actions.**
+* **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (`amd64` e `arm64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`. Jobs: `checks`, `build` (componente × arquitetura, em `ubuntu-latest` e `ubuntu-24.04-arm`, com envio só por digest) e `merge` (confere as duas arquiteturas e cria as tags com `imagetools create`). Os digests passam entre os jobs em artefatos `digests-<componente>-<arquitetura>`. No GHCR, as imagens sem tag fazem parte do manifesto e não devem ser apagadas. **O workflow está na `main` (`b5e90a1`), mas os jobs `arm64` e `multi-arch` ainda aguardam a confirmação de uma execução verde no GitHub Actions.**
 
 ## 7. Comandos Úteis
 
@@ -376,27 +377,130 @@ docker compose exec nginx nginx -t
 ./scripts/reset_password.sh --email <email> --password <senha>   # define a senha
 ```
 
-## 8. Roadmap / Pendências
+## 8. Estado, Histórico e Pendências
 
-- **Em produção:** `c349e06` (Lotes 24, `cc62121`, e 25), com a calculadora rápida ligada desde 2026-12-27, banco em `0009_terms_acceptance` e 13 tabelas no backup. A prévia é esquemática, sem escala, não entra no PDF e não substitui o projeto arquitetônico. O `RoomFormModal.tsx` mantém a janela e os dados quando o salvamento falha, e os modelos prontos trazem a lista de vãos.
-- **Lote 18** em produção: perda global sem efeito em soleiras e peitoris por peça, `consumo:` no WhatsApp, tela de reforço, inchamento da areia e identificação da peça de concreto. Sem migração. O retorno é para `f54f37c`.
-- **Higiene do Docker feita em 2026-12-26:** cache de build, imagens de retorno antigas e scripts de rollback antigos removidos. As imagens de retorno são `:pre-lote16` (`7f233ff`), `:pre-lote17` (`600b9c5`), `:pre-lote18` (`f54f37c`), `:pre-lote21` (`208bca7`), `:pre-lote19` (`d8c1144`) e, criadas nos deploys seguintes, `:pre-lote20` (`8f6af53`), `:pre-lote22a` (`812c0a1`), `:pre-lote23` (`d10a41c`) e `:pre-lote24-25` (`b9bad54`), com um script para cada.
-- **Rotação de logs, em andamento:** desde 2026-12-27, o `systemd-journald` usa `MaxRetentionSec=14day`, `MaxFileSec=1day` e `SystemMaxUse=500M`, e o `proxy-nginx-1` usa o driver `journald`. O primeiro descarte por idade é esperado por volta de 2027-01-03. Faltam `calc-materiais`, no deploy do Lote 26 (`backend` em `journald` e `frontend` em `json-file`, `10m` × `5`), `calc-eletrica`, `postgres` e `redis`. Só prometer um prazo fixo em `/privacidade` depois que o `backend` do `calc-materiais` também estiver no `journald`.
-- **Cache de build do Docker limpo em 2026-12-27:** `docker builder prune -f` liberou cerca de 8,7 GB. O cache caiu de 12,99 GB para 4,33 GB, em camadas compartilhadas com as imagens, e o disco, de 27 GB (14%) para 19 GB (10%). As imagens fora de uso foram preservadas.
-- **Lote 26** concluído localmente (1032 testes): termos, privacidade, responsável e contato editados em Configurações, com modelo open source. **Com a migração `0010_legal_settings`, que deve ser aplicada antes do backend novo** e levará o backup a **14 tabelas**. Falta publicar o backend e o frontend. O retorno é para `c349e06`, sem desfazer a migração.
-- **Lote 25** em produção (`c349e06`): seção "2. Portas e Janelas (Esquadrias)" no relatório em PDF, com "2.1 Detalhamento por cômodo" e "2.2 Quadro resumo para cotação". Só no backend, sem migração própria.
-- **Lote 24** (`cc62121`) em produção, publicado com o `c349e06`: `/privacidade`, `/termos`, rodapé com o responsável e aceite no cadastro público. Com a migração `0009_terms_acceptance`. O `docker-compose.override.yml` já repassa `LEGAL_*` ao backend; os valores são definidos no `.env` ou, com o Lote 26, no painel. O retorno é para `b9bad54`, sem desfazer a migração.
-- **Lote 23** em produção: tipo e direção das portas na prévia 2D e correção da letra "m" nas medidas. Sem migração. O retorno é para `d10a41c`.
-- **Lote 22C** concluído localmente: publicação das imagens para `amd64` e `arm64`, só no `docker-publish.yml`. Falta validar o build `arm64` na primeira execução no GitHub Actions, depois do push.
-- **Lote 22B** na `main` (`e446709`): testes de interface com Playwright, em `e2e/`. Não muda a aplicação, então não exige deploy.
-- **Lote 22A** em produção: remoção de 2FA pelo painel e scripts de backup e restauração. Sem migração e com 945 testes. O retorno é para `812c0a1`, sem perda de dados.
-- **Lote 20** em produção: calculadora rápida sem login. Sem migração. Ligada desde 2026-12-27, com limite próprio em `/opt/proxy`; o padrão do código continua desligado. Falta abrir `/materiais/calcular` de fora da VM, por exemplo pelo celular, em dados móveis. O retorno é para `8f6af53` ou, sem trocar de versão, desligar a flag.
-- **Lote 19** em produção: paredes de drywall, acessórios do forro e atalhos no comparativo. Sem migração e sem etapa nova. O retorno é para `d8c1144`.
-- **Lote 21** em produção: restauração de uma revisão, com cópia de segurança automática da obra atual. Sem migração. O retorno é para `208bca7`, sem perda de dados.
-- **Fase 4, na ordem:** Lote 15 (prévia 2D em SVG, na tela; em produção), Lote 16 (comparativo de cenários, sem salvar; em produção) e Lote 17 (histórico de revisões, com a migração `0008`; em produção). Com ele, a fase está fechada. Resta o backlog da Fase 3. Detalhes no `ROADMAP.md`.
-- **`BASE_PATH` no backend:** no Lote 14, o `BasePathMiddleware`, em `main.py`, substitui o `root_path` do `FastAPI(...)`, que emitia aviso de depreciação. Não trocar pelo `--root-path` do Uvicorn: ele acrescenta o prefixo ao caminho, e `/materiais/api/...` passa a responder 404 quando o proxy o mantém. O `test_base_path.py` cobre os dois casos.
-- Publicar imagens compatíveis com prefixo de URL.
-- Manter revisão técnica por profissional habilitado; testes não garantem a adequação dos quantitativos a uma obra real.
+Os 18 itens planejados, das Fases 1 a 5, estão concluídos e em produção. Esta seção reúne o estado atual, o histórico, as pendências e o backlog.
+
+### Estado em produção
+
+- **Versão:** `f4c94f5` (Lote 26), desde 2026-12-27.
+- **Banco:** `0010_legal_settings`, com 14 tabelas. A migração não alterou `users`, e `legal_settings` começou vazia. O backup feito antes dela tem 13 tabelas; os seguintes terão 14.
+- **Calculadora rápida:** ligada desde 2026-12-27, com limite próprio no proxy. O padrão do código continua desligado.
+- **`docker-compose.override.yml`** (só no servidor, não versionado):
+  - `nginx` com `profiles: ["standalone"]`;
+  - `backend` com `PUBLIC_CALCULATOR_ENABLED` (`true` no `.env`), as quatro `LEGAL_*` (`OPERATOR_NAME`, `CONTACT_EMAIL`, `DOCUMENT` e `VERSION`) e `logging:` no driver `journald`;
+  - `frontend` com `logging:` em `json-file`, `max-size: "10m"` e `max-file: "5"`.
+- **Logs:** o `systemd-journald` usa `MaxRetentionSec=14day`, `MaxFileSec=1day` e `SystemMaxUse=500M`. Além do `backend`, o `proxy-nginx-1` também usa o driver `journald`. O `json-file` limita só o espaço, e não o prazo.
+- **Imagens de retorno**, com um script para cada, fora do repositório: `:pre-lote16` (`7f233ff`), `:pre-lote17` (`600b9c5`), `:pre-lote18` (`f54f37c`), `:pre-lote21` (`208bca7`), `:pre-lote19` (`d8c1144`), `:pre-lote20` (`8f6af53`), `:pre-lote22a` (`812c0a1`), `:pre-lote23` (`d10a41c`), `:pre-lote24-25` (`b9bad54`) e `:pre-lote26` (`c349e06`).
+
+### Deploy do Lote 26 (2026-12-27)
+
+- **Troca:** build em 11 s e até 6 s de indisponibilidade, com 6 respostas `502`, todas nesse intervalo.
+- **Rotas, em IPv4 e IPv6, pelo proxy:**
+
+| Verificação | Resultado |
+| --- | --- |
+| Páginas e rotas do CalcMateriais | 11/11 `200` |
+| Hub e CalcElétrica | 3/3 `200` |
+| Cálculo público | `200`, 7 itens em `FORRO_DRYWALL` |
+| Rotas protegidas sem sessão, com `GET` e `PUT /settings/legal` | 23/23 `401` |
+| Escritas de outra origem, com `PUT /settings/legal` | 26/26 `403` |
+| Documentação da API | 3/3 `404` |
+| JS e CSS de 7 páginas | Todos `200`, sem recursos externos |
+
+- **Textos legais:** `/api/auth/config` e `/api/legal` respondem `legal_version: "2026-12-27"` e trazem `legal_contact_url`. Nenhum texto personalizado.
+- **Obra real, só leitura:** CSV de 6 colunas idêntico ao de antes do deploy. O PDF mantém as seções 2, 2.1 e 2.2, e o total de 37,72 m² bate com a seção 1.
+- **Logs desde o início do deploy:** nenhum `500`, `429`, exceção, erro de SQL ou `FastAPIDeprecationWarning`. `LogConfig` confirmado no `backend` (`journald`) e no `frontend` (`json-file`, `10m` × `5`).
+- **Espaço:** disco em 19 GB (10%), cache de build em 4,3 GB e `journald` em 44,7 MB. A limpeza de 2026-12-27 (`docker builder prune -f`) liberou cerca de 8,7 GB; o que resta são camadas compartilhadas com as imagens, que foram todas preservadas.
+- **Retorno:** para `c349e06`, pelas tags `:pre-lote26` e por um script próprio, fora do repositório, ainda não executado. **Não desfazer a `0010_legal_settings`** e comparar o override atual com a cópia antes de restaurá-lo, para não perder edições posteriores.
+
+### Histórico dos lotes
+
+| Lote | Conteúdo | Commit | Migração | Retorno |
+| --- | --- | --- | --- | --- |
+| 14 | Falha ao salvar o cômodo, vãos nos modelos prontos e `BasePathMiddleware` | `cd990b2` | Não | — |
+| 15 | Prévia 2D em SVG (item 15) | `7f233ff` | Não | `cd990b2` |
+| 16 | Comparativo de cenários (item 16) | `600b9c5` | Não | `7f233ff` |
+| 17 | Histórico de revisões (item 17) | `f54f37c` | `0008` | `600b9c5` |
+| 18 | Perda global, `consumo:` no WhatsApp, tela de reforço, inchamento da areia e identificação da peça | `208bca7` | Não | `f54f37c` |
+| 21 | Restauração de uma revisão | `d8c1144` | Não | `208bca7` |
+| 19 | Paredes de drywall e acessórios do forro | `8f6af53` | Não | `d8c1144` |
+| 20 | Calculadora rápida sem login (item 18) | `812c0a1` | Não | `8f6af53`, ou desligar a flag |
+| 22A | Remoção de 2FA pelo painel e scripts de backup | `d10a41c` | Não | `812c0a1` |
+| 22B | Testes de interface com Playwright | `e446709` | Não | Não muda a aplicação |
+| 22C | Imagens do GHCR para `amd64` e `arm64` | `b5e90a1` | Não | Não muda a aplicação |
+| 23 | Tipo e direção das portas na prévia 2D e correção da letra "m" | `b9bad54` | Não | `d10a41c` |
+| 24 | Privacidade, termos, rodapé e aceite no cadastro | `cc62121` | `0009` | `b9bad54` |
+| 25 | Portas e janelas no PDF; publicado junto com o 24 | `c349e06` | Não | `b9bad54` |
+| 26 | Termos, privacidade e contato pelo painel | `f4c94f5` | `0010` | `c349e06` |
+
+Os lotes estão na ordem de execução. Os 22B e 22C estão na `main` e não exigem deploy; **o 22C aguarda a confirmação dos jobs `arm64` e `multi-arch` verdes no GitHub Actions**.
+
+| Testes | 22A e 22B | 23 | 24 | 25 | 26 |
+| --- | --- | --- | --- | --- | --- |
+| Backend (`pytest`) | 945 | 951 | 966 | 980 | 1032 |
+| Interface (Playwright) | 24, no 22B | 27 | 39 | 39 | 48 |
+
+**Itens anteriores ao Lote 14:**
+
+| Item | Commit |
+| --- | --- |
+| 1 e 2. Resumo para WhatsApp e memória de cálculo | `0e03fa1` |
+| 3. Modelos de cômodo e duplicação de obra | `51e5ed9` |
+| 4. Log de auditoria (`0003`) | `6fd1e45` |
+| 5. Otimização de embalagens | `954c850` |
+| 6. Lista de compras por etapa | `cc01929` |
+| 7. Modo loja (`0004`) | `10665a8` |
+| 8. Identidade no PDF (`0005`) | `9ce86b0` |
+| 9. Rodapés, soleiras e peitoris (`0006`) | `b026cc0` |
+| 10. Contrapiso e regularização | `cfe8cd0` |
+| 11. Impermeabilização | `45062ef` |
+| 12. Forro de drywall; paredes e acessórios no Lote 19 | `9df4ee1` |
+| 13. Telhado e cobertura | `b0bd9db` |
+| 14. Concreto básico (`0007`) | `0ab0ac1` |
+
+### Cuidados ao voltar de versão
+
+- **Nunca desfazer a `0008`, a `0009` nem a `0010`:** o `downgrade` apagaria as revisões, os aceites ou os textos legais. As versões anteriores funcionam com elas aplicadas.
+- **Etapas novas no orçado do modo loja:** uma versão que não conhece a etapa gravada responde `500` em Compras daquela obra. O procedimento está no `README.md`, em "Segurança".
+- **Campos descartados na versão antiga:** os dos Lotes 18 (`reinforcement_*`, `sand_bulking_pct` e `purpose`), 19 (`drywall_wall` e acessórios do forro) e 23 (`door_type`, `door_side` e `door_swing`), além da posição dos vãos (Lote 15), são ignorados na leitura e **se perdem se o cômodo ou o elemento for editado e salvo durante a reversão**. Sem edição, voltam com a versão nova.
+- **Orçado durante a reversão dos Lotes 18 e 19:** não clicar em "Atualizar orçado", que tiraria do orçado os itens que a versão antiga não conhece.
+- **Cadastros durante a reversão do Lote 24:** ficam sem o registro do aceite.
+
+Os testes de cada retorno estão na seção 6.
+
+### Pendências ativas
+
+- [ ] **Termos e Privacidade:** preencher a aba em Configurações. O modelo open source é um ponto de partida: revisar o texto antes de salvar.
+- [ ] **Prazo dos registros técnicos em `/privacidade`:** por volta de 2027-01-03, confirmar o primeiro descarte por idade do `journald`. Só então publicar "cerca de 15 dias", citando o teto de 500 MB, que pode encurtar o prazo, e deixando claro que a Auditoria (`audit_events`) é outro registro, guardado por 90 dias.
+- [ ] **Rotação de logs:** faltam `calc-eletrica`, `postgres` e `redis`.
+- [ ] **Imagens `linux/arm64` (Lote 22C, `b5e90a1`):** já na `main`. Falta confirmar os jobs `arm64` e `multi-arch` verdes no GitHub Actions.
+
+Opcionais:
+
+- [ ] Aplicar ao `calc-eletrica` o [padrão de privacidade](docs/PADRAO_PRIVACIDADE.md), com o editor do administrador, e a mesma divisão de `logging:` (`backend` em `journald` e `frontend` em `json-file`).
+- [ ] Rodar uma vez o workflow manual `e2e.yml` no GitHub Actions.
+- [ ] Confirmar na tela a letra "m" em negrito na prévia do Quarto 1 (Lote 23), se ainda não foi conferida.
+
+### Backlog futuro, sem data
+
+- **Drywall:** fixação das guias e do perfil de contorno, banda acústica, cantoneiras e reforços para portas e cargas.
+- **Concreto:** dimensionamento de aço e armadura.
+- **Telhado:** cálculo estrutural de tesouras, flecha e vento.
+- **Publicação:** imagens prontas compatíveis com prefixo de URL.
+
+### Fora de escopo, no momento
+
+- link público de compartilhamento somente leitura;
+- cópia de backup fora do servidor (off-site);
+- validação com um provedor SMTP real;
+- confirmação do e-mail no cadastro público;
+- emissão automática de certificados TLS (Let's Encrypt).
+
+### Notas permanentes
+
+- **`BASE_PATH` no backend:** no Lote 14, o `BasePathMiddleware`, em `main.py`, substituiu o `root_path` do `FastAPI(...)`, que emitia aviso de depreciação. Não trocar pelo `--root-path` do Uvicorn: ele acrescenta o prefixo ao caminho, e `/materiais/api/...` passa a responder 404 quando o proxy o mantém. O `test_base_path.py` cobre os dois casos.
+- **Revisão técnica:** manter a revisão por profissional habilitado. Testes não garantem a adequação dos quantitativos a uma obra real. A prévia 2D é esquemática, sem escala, e não substitui o projeto arquitetônico.
 
 ## 9. Convenções para Próximas Alterações
 
@@ -404,6 +508,7 @@ docker compose exec nginx nginx -t
 - Números em tabela: alinhados à direita, com `tabular-nums`. Medidas usam a fonte do sistema (classe `font-mono-metric`), e não uma monoespaçada do aparelho: em algumas, o "m" em negrito vira um bloco.
 - Texto: "obra" em vez de "projeto", unidades com espaço ("18 L", "50 kg"), mensagens curtas.
 - Cálculo: manter `calculator.py` sem acesso ao banco, usar `_ceil_clean()` em toda embalagem, nunca `math.ceil` direto, e testar os limites de cada regra nova.
+- Módulo novo: casos de referência conferidos à mão no `pytest`, e `./scripts/check.sh` sem falhas. Mudança em tela passa também pelo `./scripts/check-e2e.sh`.
 - Regras de embalagem ficam no backend; o frontend apenas exibe o texto recebido.
 - Saída em PT-BR: usar `formatting.py`, sem `locale.setlocale`.
 - Links e chamadas no frontend: usar `Link` ou `withBasePath()`, para respeitar o prefixo.

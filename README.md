@@ -1,6 +1,6 @@
 # CalcMateriais
 
-Aplicação web para estimar materiais de construção: alvenaria, revestimento de base, pisos e azulejos e pintura. A partir das medidas dos cômodos, calcula os quantitativos com margem de perda, consolida a lista de compras por embalagem e gera relatórios em PDF e CSV. É um módulo da suíte CalcObra e funciona sozinho ou atrás do proxy do Hub.
+Aplicação web para estimar materiais de construção, do concreto e da alvenaria ao telhado, ao drywall e à pintura. A partir das medidas da obra, calcula os quantitativos com margem de perda, consolida a lista de compras por embalagem e gera relatórios em PDF e CSV. É um módulo da suíte CalcObra e funciona sozinho ou atrás do proxy do Hub.
 
 > O CalcMateriais é uma ferramenta de apoio. As quantidades são estimativas de planejamento e dependem dos dados informados, das especificações dos fabricantes, das condições da obra e da revisão por profissional habilitado.
 
@@ -226,7 +226,8 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 - **Lista de compras:** soma todos os cômodos e elementos da obra, por etapa, com ajuste global da margem de perda. Pode mostrar só uma etapa e, no celular, aparece em cartões.
 - **Memória de cálculo:** cada linha da lista mostra a fórmula, a perda e o subtotal de cada cômodo ou elemento.
 - **Resumo para WhatsApp:** botão que copia a lista em texto curto, com as embalagens, da obra inteira ou só da etapa escolhida.
-- **Relatórios:** PDF em seções por etapa, com responsável técnico, ART/RRT, alvará e endereço, e CSV pronto para o Excel em português. Os dois respeitam a etapa escolhida na tela.
+- **Relatórios:** PDF em seções por etapa, com responsável técnico, ART/RRT, alvará e endereço, e CSV de 6 colunas, pronto para o Excel em português. Os dois respeitam a etapa escolhida na tela.
+- **Portas e janelas no PDF:** a seção "2. Portas e Janelas (Esquadrias)" traz o detalhamento por cômodo (2.1), com tipo, abertura, medidas e posição, e um quadro resumo para cotação (2.2). O CSV não muda.
 - **Identidade no PDF:** em "Minha conta", cada usuário informa nome, contatos e logo do escritório, exibidos no cabeçalho dos PDFs das suas obras. A logo é PNG ou JPEG de até 1 MB, regravada sem metadados e guardada no PostgreSQL, junto do backup.
 - **Modo loja (Orçado × Comprado):** ao iniciar as compras, a lista vira o orçado da obra. No celular, lance compras parciais com valor, data e loja, e acompanhe o que falta, o excesso, o total gasto e o desvio em relação ao preço previsto. Se o cálculo mudar, o orçado só é atualizado quando você pedir, e as compras são mantidas. Tinta e selador são orçados pelo volume das latas e galões sugeridos. O orçado usa a perda salva em cada cômodo ou elemento, e não o ajuste global da lista.
 
@@ -237,7 +238,8 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 - **Calculadora rápida opcional:** um cômodo, sem conta e sem salvar nada, em `/calcular`. Desligada por padrão. Quando ligada, a tela de login mostra o link.
 - **Recuperação de senha:** link por e-mail, quando o SMTP está configurado.
 - **2FA opcional:** por aplicativo autenticador (TOTP), ativado por cada usuário.
-- **Painel do administrador:** gestão de usuários, configuração de SMTP e log de auditoria.
+- **Privacidade e termos:** páginas públicas `/privacidade` e `/termos`, com links no rodapé e aceite no cadastro público.
+- **Painel do administrador:** gestão de usuários, configuração de SMTP, textos de privacidade e termos e log de auditoria.
 
 ### Critérios de cálculo
 
@@ -290,7 +292,7 @@ calc-materiais/
 ├── infra/nginx/              configuração do proxy e certificados
 ├── e2e/                      testes de interface (Playwright)
 ├── scripts/                  verificações, backup, restauração e redefinição de senha
-└── docs/screenshots/         capturas de tela
+└── docs/                     modelo de privacidade e capturas de tela
 ```
 
 ## Configuração
@@ -469,8 +471,11 @@ Informe quem responde pela sua instância. **Esses valores são públicos**, e o
 - **"Carregar modelo open source"** preenche os campos com textos para um projeto sem fins comerciais. Revise-os e clique em "Salvar": antes disso, nada é publicado.
 - **"Limpar personalização"** volta aos textos padrão e aos valores do servidor.
 - **Formato:** uma linha em branco separa parágrafos, `## ` cria um subtítulo e `- ` cria um item de lista. HTML não é executado: aparece como texto.
+- **Link de contato:** só endereços completos, com `http://` ou `https://`.
 - **Versão:** atualize-a ao mudar um texto. Cada cadastro público registra a versão em vigor, com até 32 caracteres.
 - A tabela de cookies e os dados técnicos do sistema continuam sempre abaixo do texto personalizado.
+
+**Pela API.** `GET /api/legal` é pública e devolve os textos e os contatos em vigor. `GET` e `PUT /api/settings/legal`, usadas pelo painel, exigem um administrador.
 
 **Pelo servidor.** As variáveis abaixo valem para cada campo que estiver vazio no painel:
 
@@ -538,6 +543,24 @@ curl https://calc.exemplo.com.br/materiais/api/health   # verificar a API (Hub)
 
 Para aplicar uma nova versão, siga a atualização da sua opção de instalação: [imagens prontas](#opção-1-docker-com-imagens-prontas-recomendado) ou [build local](#opção-2-docker-com-build-local). Atrás do proxy do Hub, use o build local e não execute o `restart nginx`.
 
+### Limite dos logs
+
+Por padrão, o Docker guarda os logs de cada contêiner sem limite de tamanho. Para limitar o espaço, complete o `docker-compose.override.yml` no servidor:
+
+```yaml
+services:
+  backend:
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+```
+
+Repita o bloco nos outros serviços que quiser limitar e recrie-os com `docker compose up -d <serviço>`. **Os logs anteriores do contêiner são apagados na recriação.**
+
+Esse limite é só de espaço. Para guardar os logs por um prazo definido, use `driver: journald`, sem `options`, e configure `MaxRetentionSec` e `SystemMaxUse` no `systemd-journald` do servidor. O `docker compose logs` funciona nos dois casos.
+
 ### Scripts
 
 | Script | Função |
@@ -603,7 +626,7 @@ As contas voltam ao estado do backup, inclusive senhas e 2FA alterados depois de
 - Os mesmos eventos, e os de obras, cômodos, elementos, compras, revisões, identidade no PDF e exportações, ficam na tabela `audit_events` por **90 dias** e aparecem na aba Auditoria. A tabela não guarda senhas, códigos nem tokens. Em caso de muitas tentativas repetidas, ela guarda as primeiras e alguns resumos; o log do backend continua completo.
 - A limpeza dos eventos antigos é automática. Para executá-la na hora: `docker compose exec backend python -m app.cli purge-audit`.
 - Ao atualizar uma instalação existente, execute `docker compose exec backend alembic upgrade head`: a migração `0003` cria essa tabela. Até lá, o sistema funciona, mas a aba Auditoria não abre. A migração `0004` cria as tabelas do modo loja (`purchase_plans`, `purchase_items` e `purchase_entries`), sem alterar dados existentes; até lá, só a aba Compras não abre. A migração `0005` cria a tabela `user_branding`, com a identidade e a logo de cada usuário; até lá, os PDFs saem sem marca e só a seção "Identidade no PDF" não abre. A migração `0006` acrescenta a `rooms` a coluna `extras_config`, vazia nos cômodos existentes. **Ela deve ser aplicada antes de iniciar a versão nova do backend**: sem ela, as obras, os cômodos, as listas e as compras não abrem. A versão anterior funciona com a coluna já criada, portanto voltar de versão não exige desfazer a migração. A migração `0007` cria a tabela `project_elements`, sem alterar dados existentes, e segue a mesma ordem: **backup, migração e só então a versão nova do backend**. Sem a tabela, o login e a verificação de saúde continuam respondendo, mas nenhuma obra, lista ou relatório abre. A versão anterior funciona com a tabela já criada; desfazer a `0007` apagaria os elementos cadastrados. A migração `0008` cria a tabela `project_revisions`, sem alterar dados existentes. Siga a mesma ordem; sem a tabela, só a página Revisões não abre. Com ela, um backup completo passa de 12 para 13 tabelas. A migração `0009` acrescenta a `users` as colunas `terms_accepted_at` e `terms_version`, vazias nas contas existentes, que continuam entrando. **Ela deve ser aplicada antes de iniciar a versão nova do backend**: sem as colunas, ninguém consegue entrar. A versão anterior funciona com as colunas já criadas. Não desfaça a `0009` depois de receber cadastros, porque isso apagaria a data e a versão dos aceites. A migração `0010` cria a tabela `legal_settings`, com os textos legais editados no painel, sem alterar dados existentes. Siga a mesma ordem: sem a tabela, o login funciona, mas o cadastro público e as páginas `/termos` e `/privacidade` falham. A versão anterior funciona com a tabela já criada e mostra os textos padrão. Com ela, um backup completo passa de 13 para 14 tabelas. Desfazer a `0010` apagaria os textos personalizados, mas não os aceites.
-- **Antes de voltar para uma versão anterior**, confira se há obra com compras iniciadas em uma etapa que ela não conhece: "Telhado e Cobertura", "Concreto e Estrutura", "Forro e Drywall", "Impermeabilização" ou "Rodapés, Soleiras e Peitoris". Nessas obras, a aba Compras daria erro; obras, listas e relatórios continuariam abrindo. Para evitar, ainda na versão nova, exclua as compras lançadas nessas etapas, desligue o módulo nos cômodos (ou, no concreto e no telhado, anote e exclua os elementos) e clique em "Atualizar orçado". Uma versão sem os elementos deixa de mostrar o concreto na lista e não o copia ao duplicar a obra, mas mantém os dados na tabela. A versão `0ab0ac1`, que tem o concreto e não o telhado, abre a obra sem mostrar os telhados e sem incluí-los na lista, mas os mantém e os copia ao duplicar; só a aba Compras falha, e apenas com telhado no orçado. Editar um cômodo na versão anterior também apaga as configurações que ela não conhece. É o caso da parede e da distância dos vãos, usadas na prévia 2D: a versão `cd990b2` as ignora ao abrir a obra, mas **as descarta se o cômodo for editado e salvo enquanto a produção estiver revertida**. Os cálculos não mudam. O comparativo de cenários não grava nada: voltar dele para a versão `7f233ff` não exige alterar dados nem limpar etapas. Voltar das revisões para a versão `600b9c5` também não: ela ignora a tabela `project_revisions`, mantém as revisões salvas e as exclui junto com a obra. Não desfaça a migração `0008`, porque isso apagaria todas as revisões. Voltar do Lote 19 (paredes de drywall e acessórios do forro) para a versão `d8c1144` não exige alterar dados nem o banco: obras, listas, compras, revisões, PDF, CSV e Auditoria abrem. A versão antiga ignora a parede e os acessórios, e a lista sai só com o forro básico. **Esses campos se perdem se o cômodo for editado e salvo na tela enquanto a produção estiver revertida**, ou se uma revisão for restaurada nela; sem edição, voltam com a versão nova. As revisões salvas antes guardam os campos: restaurar uma delas, já na versão nova, os recupera. A aba Compras avisa que o cálculo mudou: não clique em "Atualizar orçado" nesse período, porque os itens da parede e dos acessórios sairiam do orçado. Voltar do Lote 22A (remoção de 2FA pelo painel) para a versão `812c0a1` não exige alterar dados nem o banco: só o botão deixa de existir, e a Auditoria mostra o evento pelo código `2fa_disabled_by_admin`. Voltar do Lote 21 (restauração de revisão) para a versão `208bca7` não exige alterar dados nem o banco e não perde nada: as obras restauradas, as revisões criadas automaticamente e as compras abrem normalmente. Só o botão "Restaurar" deixa de existir, e a aba Auditoria mostra as restaurações pelo código `revision_restored`. Voltar do Lote 18 para a versão `f54f37c` não exige alterar dados nem o banco: as obras, as compras e as revisões abrem, mas ela ignora a tela de reforço, o inchamento da areia e a identificação da peça de concreto. A lista sai sem a tela e com a areia do traço-base, e a aba Compras avisa que o cálculo mudou se o orçado os incluir: não clique em "Atualizar orçado" nesse período. **Esses campos se perdem se o cômodo ou o elemento for editado e salvo enquanto a produção estiver revertida**; sem edição, voltam com a versão nova. Soleiras e peitoris por peça voltam a seguir a perda global. A consulta abaixo lista as etapas em uso:
+- **Antes de voltar para uma versão anterior**, confira se há obra com compras iniciadas em uma etapa que ela não conhece: "Telhado e Cobertura", "Concreto e Estrutura", "Forro e Drywall", "Impermeabilização" ou "Rodapés, Soleiras e Peitoris". Nessas obras, a aba Compras daria erro; obras, listas e relatórios continuariam abrindo. Para evitar, ainda na versão nova, exclua as compras lançadas nessas etapas, desligue o módulo nos cômodos (ou, no concreto e no telhado, anote e exclua os elementos) e clique em "Atualizar orçado". Uma versão sem os elementos deixa de mostrar o concreto na lista e não o copia ao duplicar a obra, mas mantém os dados na tabela. A versão `0ab0ac1`, que tem o concreto e não o telhado, abre a obra sem mostrar os telhados e sem incluí-los na lista, mas os mantém e os copia ao duplicar; só a aba Compras falha, e apenas com telhado no orçado. Editar um cômodo na versão anterior também apaga as configurações que ela não conhece. É o caso da parede e da distância dos vãos, usadas na prévia 2D: a versão `cd990b2` as ignora ao abrir a obra, mas **as descarta se o cômodo for editado e salvo enquanto a produção estiver revertida**. Os cálculos não mudam. O comparativo de cenários não grava nada: voltar dele para a versão `7f233ff` não exige alterar dados nem limpar etapas. Voltar das revisões para a versão `600b9c5` também não: ela ignora a tabela `project_revisions`, mantém as revisões salvas e as exclui junto com a obra. Não desfaça a migração `0008`, porque isso apagaria todas as revisões. Voltar do Lote 19 (paredes de drywall e acessórios do forro) para a versão `d8c1144` não exige alterar dados nem o banco: obras, listas, compras, revisões, PDF, CSV e Auditoria abrem. A versão antiga ignora a parede e os acessórios, e a lista sai só com o forro básico. **Esses campos se perdem se o cômodo for editado e salvo na tela enquanto a produção estiver revertida**, ou se uma revisão for restaurada nela; sem edição, voltam com a versão nova. As revisões salvas antes guardam os campos: restaurar uma delas, já na versão nova, os recupera. A aba Compras avisa que o cálculo mudou: não clique em "Atualizar orçado" nesse período, porque os itens da parede e dos acessórios sairiam do orçado. Voltar do Lote 23 (tipo e direção das portas) para a versão `d10a41c` não exige alterar dados nem o banco: a prévia 2D ignora esses campos, que **se perdem se o cômodo for editado e salvo enquanto a produção estiver revertida**. Os cálculos não mudam. Voltar do Lote 22A (remoção de 2FA pelo painel) para a versão `812c0a1` não exige alterar dados nem o banco: só o botão deixa de existir, e a Auditoria mostra o evento pelo código `2fa_disabled_by_admin`. Voltar do Lote 21 (restauração de revisão) para a versão `208bca7` não exige alterar dados nem o banco e não perde nada: as obras restauradas, as revisões criadas automaticamente e as compras abrem normalmente. Só o botão "Restaurar" deixa de existir, e a aba Auditoria mostra as restaurações pelo código `revision_restored`. Voltar do Lote 18 para a versão `f54f37c` não exige alterar dados nem o banco: as obras, as compras e as revisões abrem, mas ela ignora a tela de reforço, o inchamento da areia e a identificação da peça de concreto. A lista sai sem a tela e com a areia do traço-base, e a aba Compras avisa que o cálculo mudou se o orçado os incluir: não clique em "Atualizar orçado" nesse período. **Esses campos se perdem se o cômodo ou o elemento for editado e salvo enquanto a produção estiver revertida**; sem edição, voltam com a versão nova. Soleiras e peitoris por peça voltam a seguir a perda global. A consulta abaixo lista as etapas em uso:
 
   ```bash
   docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select stage, count(*) from purchase_items group by stage"'
@@ -668,7 +691,7 @@ pytest -v
 
 ### Testes de interface
 
-Os principais fluxos também são testados em um navegador (Playwright com Chromium), em 390, 768 e 1280 px de largura. Só é preciso ter o Docker e, na primeira vez, acesso à internet:
+Os principais fluxos também são testados em um navegador (Playwright com Chromium), em 390, 768 e 1280 px de largura: são 16 cenários em 3 larguras, 48 testes no total. Só é preciso ter o Docker e, na primeira vez, acesso à internet:
 
 ```bash
 ./scripts/check-e2e.sh                                          # todos
@@ -714,6 +737,17 @@ npm run build
 ### API
 
 A API fica em `/api/`. A documentação interativa do FastAPI, em `/api/docs`, só abre com `ENABLE_API_DOCS=true`. Atrás do proxy do Hub, os endereços recebem o prefixo: `/materiais/api/` e `/materiais/api/docs`.
+
+## Backlog futuro
+
+Ideias sem data prevista:
+
+- **Drywall:** fixação das guias e do perfil de contorno, banda acústica, cantoneiras e reforços para portas e cargas.
+- **Concreto:** dimensionamento de aço e armadura.
+- **Telhado:** cálculo estrutural de tesouras, flecha e vento.
+- **Publicação:** imagens prontas compatíveis com prefixo de URL.
+
+Fora de escopo, no momento: link público de compartilhamento, cópia de backup fora do servidor, validação com um provedor SMTP real, confirmação do e-mail no cadastro público e emissão automática de certificados TLS.
 
 ## Contribuição
 
