@@ -51,20 +51,10 @@ O script não grava a escolha das imagens prontas. Para que os demais comandos `
 COMPOSE_FILE=docker-compose.ghcr.yml
 ```
 
-Para atualizar o sistema:
+Para atualizar o sistema, veja [Atualização](#atualização).
 
-```bash
-git pull
-docker compose pull && docker compose up -d
-docker compose exec backend alembic upgrade head
-docker compose restart nginx
-```
-
-O `git pull` atualiza os arquivos do Compose e do Nginx. O `alembic` aplica mudanças no banco, quando houver. O `restart` faz o Nginx encontrar os containers recriados.
-
-> Se o download falhar com `denied` ou `unauthorized`, as imagens ainda não estão públicas. Entre com `docker login ghcr.io`, usando um token do GitHub com a permissão `read:packages`, ou use a opção 2.
-
-**Arquiteturas:** as imagens do GHCR passam a ter um manifesto multi-arch, para `linux/amd64` e `linux/arm64`, e o Docker baixa a certa para o servidor. Isso vale a partir da primeira publicação com o workflow novo. Se o download em ARM falhar com `no matching manifest`, a versão ainda é só `amd64`: use a opção 2. A instalação de referência, em `/materiais`, continua com build local, porque o prefixo é gravado no build do frontend.
+- **`denied` ou `unauthorized` no download:** as imagens ainda não estão públicas. Entre com `docker login ghcr.io`, usando um token do GitHub com a permissão `read:packages`, ou use a opção 2.
+- **Servidores ARM:** a publicação foi configurada para `linux/amd64` e `linux/arm64`, mas as imagens `arm64` ainda não foram confirmadas. Se o download falhar com `no matching manifest`, use a opção 2.
 
 ### Opção 2: Docker com build local
 
@@ -72,13 +62,7 @@ O `git pull` atualiza os arquivos do Compose e do Nginx. O `alembic` aplica muda
 ./setup.sh
 ```
 
-O script faz a mesma preparação da opção 1, mas constrói as imagens a partir do código. Depois de alterar o código ou baixar uma nova versão, reconstrua:
-
-```bash
-docker compose up -d --build backend frontend
-docker compose exec backend alembic upgrade head
-docker compose restart nginx
-```
+O script faz a mesma preparação da opção 1, mas constrói as imagens a partir do código. Para aplicar mudanças no código ou uma versão nova, veja [Atualização](#atualização).
 
 Para trocar de opção, ajuste o `COMPOSE_FILE` no `.env`, se o tiver definido, e execute `./setup.sh --pull` ou `./setup.sh`. Os dados são mantidos.
 
@@ -111,9 +95,8 @@ EOF
 | `REDIS_URL` | Conexão com o Redis |
 | `PUBLIC_APP_URL` | Endereço público usado nos links de redefinição de senha |
 | `COOKIE_SECURE` | Restringe o cookie de sessão a HTTPS. Mantenha `true` em produção |
-| `ENABLE_API_DOCS` | Abre a documentação interativa em `/api/docs`. Mantenha `false` em produção |
 
-As demais variáveis, como SMTP e duração da sessão, estão no [.env.example](.env.example) e são opcionais.
+As demais variáveis são opcionais e estão em [Configuração](#configuração).
 
 **2. PostgreSQL e Redis.** No mesmo terminal, crie o usuário e o banco:
 
@@ -165,9 +148,11 @@ calc.exemplo.com.br {
 }
 ```
 
-O prefixo `/api` faz parte das rotas do backend e não deve ser removido pelo proxy. O exemplo não inclui os cabeçalhos de segurança nem os limites por IP do proxy; os limites de tentativas de login, 2FA e recuperação de senha são aplicados pelo próprio backend. Para tê-los todos, recomendados em qualquer instalação aberta à internet, use Nginx com base na configuração gerada por [infra/nginx/entrypoint.sh](infra/nginx/entrypoint.sh), trocando `backend:8000` e `frontend:3000` por `127.0.0.1:8000` e `127.0.0.1:3000` e ajustando os caminhos dos certificados.
+O prefixo `/api` faz parte das rotas do backend e não deve ser removido pelo proxy.
 
-Em produção, execute o backend e o frontend como serviços, por exemplo com systemd, e com um usuário sem privilégios. O `scripts/reset_password.sh` depende do Docker. Sem ele, defina uma nova senha executando em `backend/`, com o ambiente virtual ativado:
+O exemplo não inclui os cabeçalhos de segurança nem os limites por IP do proxy, recomendados em qualquer instalação aberta à internet. Para tê-los, use Nginx com base na configuração gerada por [infra/nginx/entrypoint.sh](infra/nginx/entrypoint.sh), trocando `backend:8000` e `frontend:3000` por `127.0.0.1:8000` e `127.0.0.1:3000` e ajustando os caminhos dos certificados.
+
+Em produção, execute o backend e o frontend como serviços, por exemplo com systemd, e com um usuário sem privilégios. Os scripts da pasta `scripts/` dependem do Docker. Sem ele, redefina uma senha executando em `backend/`, com o ambiente virtual ativado:
 
 ```bash
 python -m app.cli reset-password --email usuario@exemplo.com.br
@@ -206,69 +191,129 @@ O `setup.sh` pode ser executado novamente: os segredos do `.env`, os certificado
 
 **Cálculo de materiais**
 
-- **Alvenaria:** blocos cerâmicos, blocos de concreto ou tijolo maciço, com cimento, areia e cal da argamassa de assentamento.
-- **Revestimento de base:** chapisco, reboco ou emboço e contrapiso, com espessura, traço e número de faces configuráveis. O contrapiso aceita ainda uma espessura de regularização e perda própria, e a memória de cálculo estima a água, que não entra na lista.
-- **Pisos e azulejos:** caixas de piso e de parede em linhas separadas, cada uma com m² por caixa e reserva técnica, argamassa colante AC-I, AC-II ou AC-III e rejunte, com paginação reta ou diagonal.
-- **Pintura:** selador, massa corrida ou acrílica e tinta em latas de 18 L e galões de 3,6 L, com desconto de vãos.
-- **Portas e janelas:** lista opcional por cômodo, com medidas, quantidade e descrição. A área somada substitui o desconto de vãos informado à mão, sem somar os dois, e dá para voltar ao valor manual. Parede, distância do canto, tipo de porta (de abrir com 1 ou 2 folhas, ou de correr) e direção da abertura são opcionais e servem só para a prévia 2D.
-- **Prévia 2D:** planta de cada ambiente ou vista frontal do muro, com medidas, portas, janelas e áreas, ao vivo no formulário e recolhida no cartão do cômodo. Sem a posição dos vãos, eles são distribuídos com o aviso "Posição ilustrativa". Não entra no PDF nem altera os cálculos. **É um desenho esquemático, sem escala, e não substitui o projeto arquitetônico.**
-- **Rodapés, soleiras e peitoris:** rodapé pelo perímetro sem as portas, por metro ou em barras de comprimento fechado; soleira por porta e peitoril por janela, em peças ou metros.
-- **Impermeabilização:** argamassa polimérica, manta asfáltica com primer ou membrana acrílica, no piso, na subida das paredes e em uma área extra, com tela de reforço e proteção mecânica opcionais. Os consumos são referências editáveis: confira a ficha técnica do fabricante.
-- **Forro de drywall:** chapas ST, RU ou RF, tabica ou cantoneira, canaleta F530, tirante com regulador, parafuso GN25 e, opcionais, fita e massa para juntas. Os consumos são referências editáveis. União F530, parafuso metal-metal, bucha ou pino de fixação na laje e lã termoacústica são acessórios, desligados por padrão.
-- **Paredes de drywall:** todas as paredes do cômodo, uma divisória inteira (tipo Muro) ou só um trecho informado, com 1 ou 2 chapas por face, montantes a cada 60 cm, 40 cm ou outro espaçamento e lã opcional. Desligadas por padrão. Se a alvenaria ou o reboco cobrirem as mesmas paredes, o formulário avisa, para não contar material em dobro. É uma estimativa de materiais: não substitui o projeto executivo, estrutural ou acústico.
-- **Concreto básico, fora dos cômodos:** sapatas, blocos, pilares, vigas, lajes, radier e lastro pelas medidas, ou o volume direto. O concreto pode ser virado em obra, com traço editável e correção opcional do inchamento da areia, ou usinado. Vergas, contravergas, calçadas e pisos externos podem ser identificados pelo nome, sem mudar o cálculo. Não calcula aço, armadura nem formas. **É só uma estimativa de materiais e não substitui o projeto estrutural.**
-- **Telhado e cobertura, fora dos cômodos:** área pela projeção com beiral, inclinação e 1, 2 ou 4 águas, ou área inclinada direta. Telha cerâmica, de fibrocimento ondulada ou metálica (simples ou termoacústica), com cumeeira, parafusos, ripas, caibros, terças, calhas e rufos opcionais. Os consumos são referências editáveis. **Não inclui tesouras, apoios, pilares, vigas nem cálculo de flecha e vento, e não substitui o projeto estrutural ou de carpintaria.**
-- **Comparar cenários:** duas opções para o mesmo cômodo, lado a lado, com a diferença de cada material: bloco cerâmico × de concreto, tintas de rendimento diferente, piso reto × diagonal ou uma combinação livre. Os preços são opcionais e calculados só no navegador. Nada é salvo. Há atalhos para alvenaria × drywall e para montantes a cada 60 × 40 cm.
-- **Revisões:** até 25 versões por obra, salvas por um botão, com observação opcional. Cada uma guarda as medidas e os materiais daquele momento e pode ser comparada com outra ou com o estado atual. "Restaurar" devolve à obra os cômodos e os elementos da revisão escolhida e, antes, salva a obra atual como uma nova revisão. Compras, endereço, observações e dados técnicos não mudam.
-- **Obras-modelo:** reforma de banheiro, pintura de apartamento de 2 quartos e construção de muro de 20 m.
-- **Modelos de cômodo:** banheiro, quarto, cozinha, sala e área de serviço, que preenchem o formulário para revisão, já com as portas e janelas.
-- **Duplicar obra:** copia a obra, os cômodos e os elementos fora deles, deixando ART/RRT e alvará em branco. Compras e revisões não são copiadas.
-- **Lista de compras:** soma todos os cômodos e elementos da obra, por etapa, com ajuste global da margem de perda. Pode mostrar só uma etapa e, no celular, aparece em cartões.
-- **Memória de cálculo:** cada linha da lista mostra a fórmula, a perda e o subtotal de cada cômodo ou elemento.
-- **Resumo para WhatsApp:** botão que copia a lista em texto curto, com as embalagens, da obra inteira ou só da etapa escolhida.
-- **Relatórios:** PDF em seções por etapa, com responsável técnico, ART/RRT, alvará e endereço, e CSV de 6 colunas, pronto para o Excel em português. Os dois respeitam a etapa escolhida na tela.
-- **Portas e janelas no PDF:** a seção "2. Portas e Janelas (Esquadrias)" traz o detalhamento por cômodo (2.1), com tipo, abertura, medidas e posição, e um quadro resumo para cotação (2.2). O CSV não muda.
-- **Identidade no PDF:** em "Minha conta", cada usuário informa nome, contatos e logo do escritório, exibidos no cabeçalho dos PDFs das suas obras. A logo é PNG ou JPEG de até 1 MB, regravada sem metadados e guardada no PostgreSQL, junto do backup.
-- **Modo loja (Orçado × Comprado):** ao iniciar as compras, a lista vira o orçado da obra. No celular, lance compras parciais com valor, data e loja, e acompanhe o que falta, o excesso, o total gasto e o desvio em relação ao preço previsto. Se o cálculo mudar, o orçado só é atualizado quando você pedir, e as compras são mantidas. Tinta e selador são orçados pelo volume das latas e galões sugeridos. O orçado usa a perda salva em cada cômodo ou elemento, e não o ajuste global da lista.
+- **Alvenaria:** blocos cerâmicos, blocos de concreto ou tijolo maciço, com a argamassa de assentamento.
+- **Revestimento de base:** chapisco, reboco ou emboço e contrapiso, com espessura, traço e número de faces configuráveis.
+- **Pisos e azulejos:** caixas de piso e de parede em linhas separadas, com reserva técnica, argamassa colante e rejunte, em paginação reta ou diagonal.
+- **Pintura:** selador, massa corrida ou acrílica e tinta em latas de 18 L e galões de 3,6 L.
+- **Rodapés, soleiras e peitoris:** por metro, em barras ou em peças.
+- **Impermeabilização:** argamassa polimérica, manta asfáltica com primer ou membrana acrílica, com tela de reforço e proteção mecânica opcionais.
+- **Forro e paredes de drywall:** chapas ST, RU ou RF, estrutura, parafusos, fita e massa, com acessórios e lã opcionais. Se a alvenaria ou o reboco cobrirem as mesmas paredes, o formulário avisa.
+- **Concreto básico:** sapatas, blocos, pilares, vigas, lajes, radier e lastro, ou o volume direto, virado em obra ou usinado.
+- **Telhado e cobertura:** telha cerâmica, de fibrocimento ou metálica, com 1, 2 ou 4 águas, cumeeira, madeiramento, calhas e rufos opcionais.
+
+Os consumos são referências editáveis: confira a ficha técnica do fabricante. Veja os [critérios de cálculo](#critérios-de-cálculo) e as [limitações conhecidas](#limitações-conhecidas).
+
+**Obras**
+
+- **Obras-modelo e modelos de cômodo:** reforma de banheiro, pintura de apartamento e muro, além de cômodos prontos para preencher o formulário.
+- **Portas e janelas:** lista opcional por cômodo. A área somada substitui o desconto de vãos informado à mão.
+- **Prévia 2D:** planta do ambiente ou vista do muro, com medidas, portas e janelas. É um desenho esquemático, sem escala, que não altera os cálculos.
+- **Comparar cenários:** duas opções para o mesmo cômodo, lado a lado, com preços opcionais. Nada é salvo.
+- **Revisões:** até 25 versões por obra, para comparar ou restaurar. A restauração salva antes o estado atual e não altera compras nem dados técnicos.
+- **Duplicar obra:** copia cômodos e elementos, sem ART/RRT, alvará, compras e revisões.
+
+**Lista de compras e relatórios**
+
+- **Lista de compras:** soma a obra inteira por etapa, com ajuste global de perda e memória de cálculo em cada linha.
+- **Resumo para WhatsApp:** copia a lista em texto curto, da obra inteira ou de uma etapa.
+- **PDF:** seções por etapa, responsável técnico, ART/RRT, alvará e endereço. A seção "2. Portas e Janelas (Esquadrias)" traz o detalhamento por cômodo (2.1) e um quadro resumo para cotação (2.2).
+- **CSV:** 6 colunas, pronto para o Excel em português.
+- **Identidade no PDF:** cada usuário informa nome, contatos e logo (PNG ou JPEG, até 1 MB) em "Minha conta".
+- **Modo loja (Orçado × Comprado):** a lista vira o orçado da obra, e cada compra parcial atualiza o que falta, o excesso, o gasto e o desvio de preço. Se o cálculo mudar, o orçado só é atualizado quando você pedir.
 
 **Contas e administração**
 
-- **Contas de usuário:** cada conta vê apenas as próprias obras.
-- **Cadastro público opcional:** desligado por padrão. Quando ligado, a tela de login mostra o link "Criar conta".
-- **Calculadora rápida opcional:** um cômodo, sem conta e sem salvar nada, em `/calcular`. Desligada por padrão. Quando ligada, a tela de login mostra o link.
-- **Recuperação de senha:** link por e-mail, quando o SMTP está configurado.
-- **2FA opcional:** por aplicativo autenticador (TOTP), ativado por cada usuário.
-- **Privacidade e termos:** páginas públicas `/privacidade` e `/termos`, com links no rodapé e aceite no cadastro público.
-- **Painel do administrador:** gestão de usuários, configuração de SMTP, textos de privacidade e termos e log de auditoria.
+- **Contas de usuário:** cada conta vê apenas as próprias obras, e administradores acessam todas.
+- **[Cadastro público](#cadastro-público) e [calculadora sem login](#calculadora-rápida-sem-login):** opcionais e desligados por padrão.
+- **[Recuperação de senha](#recuperação-de-senha)** por e-mail e **[2FA](#verificação-em-duas-etapas-2fa)** por aplicativo autenticador, opcionais.
+- **[Privacidade e termos](#privacidade-e-termos):** páginas públicas, com textos e contato editáveis.
+- **[Painel do administrador](#painel-do-administrador):** usuários, SMTP, textos legais e auditoria.
 
 ### Critérios de cálculo
 
-| Parâmetro | Valor adotado |
-| --- | --- |
-| Referência de consumo | TCPO/SINAPI |
-| Perda padrão | 10% em alvenaria, revestimento de base e paginação reta; 15% na diagonal; 5% em pintura; 10% em rodapé; nenhuma em soleiras e peitoris; 10% em impermeabilização, exceto na manta, que usa 10% de sobreposição; 10% em forro e em parede de drywall, em todos os itens; 5% em concreto; no telhado, 10% em telha cerâmica e 5% nas demais |
-| Perda global | Substitui a de todos os módulos, com duas exceções: a sobreposição da manta e as soleiras e os peitoris comprados por peça, que ficam com a perda própria. Por metro, eles seguem o ajuste. Até 35% na tela e até 50% pela API |
-| Embalagens | Cimento 50 kg, cal e argamassa colante 20 kg, massa 25 kg, rejunte 5 kg e 1 kg, tinta 18 L e 3,6 L |
-| Reserva técnica | Caixas inteiras de piso e de parede, por cômodo, somadas depois da perda. Padrão: nenhuma |
-| Rodapé | Perímetro menos a largura das portas, mais a perda. As barras saem do total em metros da obra, dividido pelo comprimento da barra (padrão: 2,40 m) |
-| Soleiras e peitoris | Uma soleira por porta e um peitoril por janela, com 5 cm de sobra de cada lado. Porta entre dois cômodos: use a soleira em só um deles |
-| Impermeabilização | Argamassa polimérica 3 kg/m² (caixa de 18 kg), membrana acrílica 1,3 kg/m² (balde de 18 kg), manta em rolo de 10 m² e primer 0,35 L/m² (18 L e 3,6 L). Subida de 0,30 m, sem as portas. Todos editáveis |
-| Tela de reforço | Desligada por padrão. Perímetro sem as portas × largura da faixa (0,20 m), mais a área de ralos e cantos (padrão: 0), com 10% de perda, em rolos de 50 m². São referências editáveis: siga o fabricante do sistema |
-| Proteção mecânica | Só sobre o piso: 30 mm, traço 1:3 e 10% de perda. Não ligue junto com o contrapiso se for a mesma camada |
-| Forro de drywall | Área do teto e perímetro inteiro. Chapa de 1,20 × 1,80 m ou 1,20 × 2,40 m; contorno e F530 em barras de 3,00 m; por m²: 1,7 m de F530, 1,5 tirante com regulador, 14 parafusos GN25, 1,5 m de fita (rolo de 50 m) e 0,45 kg de massa (balde de 15 kg). Consumos, barras e embalagens editáveis. Acessórios, se ligados: 1 união por barra de F530, 2 parafusos metal-metal por m², 1 bucha ou pino por tirante e lã em rolo de 15 m² |
-| Parede de drywall | Área líquida × 2 faces × chapas por face (1,20 × 2,40 m). Guias: 2 × a extensão. Montantes: um a cada 60 cm e mais um para fechar cada parede, em barras de 3,00 m. Por metro de montante e face, 7,5 parafusos GN25; com 2 chapas, GN35 na segunda e 1/3 dos GN25 na primeira. Por m²: 2 parafusos metal-metal; por m² de face, 1,5 m de fita e 0,45 kg de massa. Os vãos não descontam guias e montantes. Tudo editável. Referência: tabelas Knauf W111 e W112 e SINAPI |
-| Concreto virado em obra | Consumos aproximados por m³, em cimento, areia e brita: `1:2:3` = 350 kg, 0,49 m³ e 0,74 m³; `1:2,5:3,5` = 295 kg, 0,52 m³ e 0,73 m³; `1:3:4` = 255 kg, 0,54 m³ e 0,72 m³; ou consumos próprios. Água estimada em 0,6 L por kg de cimento, só na memória de cálculo |
-| Inchamento da areia | Só no concreto virado em obra: 0% (padrão) a 40%, aplicado apenas ao volume da areia. Com 0%, vale o traço-base, sem correção. Areia úmida ocupa mais volume, conforme a umidade e a granulometria; 20 a 30% é só uma referência |
-| Concreto usinado | Volume com perda, arredondado para cima em passos de 0,5 m³ no total da obra. Não entra na nota do cimento. Confira o volume mínimo com a concreteira |
-| Área do telhado | (comprimento + 2 beirais) × (largura + 2 beirais) × √(1 + (inclinação ÷ 100)²). Beiral de 0,50 m; inclinação de 30% na cerâmica, 12% no fibrocimento e 8% na metálica |
-| Telhas | Cerâmica: 16 un/m² e 3 peças de cumeeira por metro. Fibrocimento: chapa de 1,10 × 2,44 m com sobreposição de 5 cm na lateral e 20 cm na ponta, e 4 parafusos por chapa. Metálica: por m² ou por metro, pela largura útil, e 4 parafusos por m². Todos editáveis |
-| Cumeeira | Sugerida pelo lado maior em 2 águas e pela cumeeira mais os 4 espigões em 4 águas. Em 1 água ou com área direta, é informada à mão |
-| Madeiramento, calhas e rufos | Metros = área inclinada ÷ espaçamento: ripas a 0,35 m, caibros a 0,50 m e terças a 1,80 m (1,60 m fora da cerâmica). Barras de 3,00 m para ripas, calhas e rufos e de 4,00 m para caibros e terças. Podem ter perda própria |
-| Tinta e selador | Latas de 18 L e galões de 3,6 L para o restante; 4 galões viram mais uma lata |
-| Arredondado para cima | Blocos, sacos, barricas, caixas, latas, galões, rejunte, barras, chapas, tirantes, telhas, parafusos, peças, rolos e baldes, em unidades inteiras, areia, brita, metros lineares e telha metálica por m², em 2 casas, e concreto usinado, de 0,5 em 0,5 m³. Vale para o total da obra, sem somar unidades por imprecisão numérica |
-| Arredondado para o valor mais próximo | Áreas das superfícies, em 2 casas, antes do cálculo; litros de tinta e selador, em 1 casa, só na exibição: as latas e os galões usam o volume exato |
+As referências são TCPO/SINAPI e, no drywall, também as tabelas Knauf W111 e W112. Os valores abaixo são os padrões, e quase todos podem ser alterados no formulário.
 
-Como a lista soma a obra inteira antes de arredondar, ela pode indicar menos embalagens que a soma dos cômodos vistos um a um. O cimento é arredondado em cada etapa, e uma nota informa o total para comprar tudo de uma vez.
+**Perda**
+
+| Módulo | Padrão |
+| --- | --- |
+| Alvenaria, revestimento de base, rodapé, forro e parede de drywall | 10% |
+| Pisos e azulejos | 10% na paginação reta e 15% na diagonal |
+| Pintura e concreto | 5% |
+| Impermeabilização | 10%; na manta, 10% de sobreposição |
+| Telhado | 10% na telha cerâmica e 5% nas demais |
+| Soleiras e peitoris | Nenhuma |
+
+A perda global, de até 35% na tela e 50% pela API, substitui a de todos os módulos. Ela não muda a sobreposição da manta nem as soleiras e os peitoris comprados por peça.
+
+**Cômodos**
+
+| Item | Critério |
+| --- | --- |
+| Embalagens | Cimento 50 kg, cal e argamassa colante 20 kg, massa 25 kg, rejunte 5 kg e 1 kg |
+| Tinta e selador | Latas de 18 L e galões de 3,6 L para o restante; 4 galões viram mais uma lata |
+| Reserva técnica | Caixas inteiras de piso e de parede, por cômodo, somadas depois da perda. Padrão: nenhuma |
+| Rodapé | Perímetro sem a largura das portas, em barras de 2,40 m |
+| Soleiras e peitoris | Uma soleira por porta e um peitoril por janela, com 5 cm de sobra de cada lado. Em porta entre dois cômodos, use a soleira em só um deles |
+
+**Impermeabilização**
+
+- **Área:** piso e subida de 0,30 m nas paredes, sem as portas.
+- **Consumos:** argamassa polimérica 3 kg/m² (caixa de 18 kg), membrana acrílica 1,3 kg/m² (balde de 18 kg), manta em rolo de 10 m² e primer 0,35 L/m².
+- **Tela de reforço:** desligada. Perímetro sem as portas × 0,20 m, mais ralos e cantos, com 10% de perda, em rolos de 50 m².
+- **Proteção mecânica:** só no piso, com 30 mm, traço 1:3 e 10% de perda. Não ligue junto com o contrapiso se for a mesma camada.
+
+**Drywall**
+
+| Item | Forro | Parede |
+| --- | --- | --- |
+| Área | Teto, com o perímetro inteiro | Área líquida × 2 faces × chapas por face |
+| Chapa | 1,20 × 1,80 m ou 1,20 × 2,40 m | 1,20 × 2,40 m |
+| Estrutura, em barras de 3,00 m | 1,7 m de F530 por m² e contorno | Guias: 2 × a extensão. Montantes: um a cada 60 cm e mais um por parede |
+| Fixação | 1,5 tirante por m² | 2 parafusos metal-metal por m² |
+| Parafusos da chapa | 14 GN25 por m² | 7,5 GN25 por metro de montante e face; com 2 chapas, GN35 na segunda e 1/3 dos GN25 na primeira |
+| Fita e massa, por m² de face | 1,5 m e 0,45 kg | 1,5 m e 0,45 kg |
+
+- A fita vem em rolo de 50 m, e a massa, em balde de 15 kg.
+- Os vãos não descontam guias e montantes.
+- Acessórios do forro, se ligados: 1 união por barra de F530, 2 parafusos metal-metal por m², 1 bucha ou pino por tirante e lã em rolo de 15 m².
+
+**Concreto**
+
+| Traço | Cimento por m³ | Areia por m³ | Brita por m³ |
+| --- | --- | --- | --- |
+| `1:2:3` | 350 kg | 0,49 m³ | 0,74 m³ |
+| `1:2,5:3,5` | 295 kg | 0,52 m³ | 0,73 m³ |
+| `1:3:4` | 255 kg | 0,54 m³ | 0,72 m³ |
+
+- **Água:** 0,6 L por kg de cimento, só na memória de cálculo.
+- **Inchamento da areia:** de 0% (padrão) a 40%, aplicado só ao volume da areia. Areia úmida ocupa mais volume; 20 a 30% é só uma referência.
+- **Usinado:** volume com perda, em passos de 0,5 m³. Confira o volume mínimo com a concreteira.
+
+**Telhado**
+
+- **Área:** (comprimento + 2 beirais) × (largura + 2 beirais) × √(1 + (inclinação ÷ 100)²), com beiral de 0,50 m.
+- **Inclinação:** 30% na cerâmica, 12% no fibrocimento e 8% na metálica.
+- **Cerâmica:** 16 un/m² e 3 peças de cumeeira por metro.
+- **Fibrocimento:** chapa de 1,10 × 2,44 m, sobreposição de 5 cm na lateral e 20 cm na ponta, e 4 parafusos por chapa.
+- **Metálica:** por m² ou por metro, pela largura útil, e 4 parafusos por m².
+- **Cumeeira:** lado maior em 2 águas; cumeeira e 4 espigões em 4 águas. Em 1 água ou com área direta, é informada à mão.
+- **Madeiramento:** ripas a 0,35 m, caibros a 0,50 m e terças a 1,80 m (1,60 m fora da cerâmica).
+- **Barras:** 3,00 m para ripas, calhas e rufos; 4,00 m para caibros e terças.
+
+**Arredondamento**
+
+- **Para cima, no total da obra:** embalagens, peças, chapas e barras em unidades inteiras; areia, brita, metros lineares e telha metálica por m² em 2 casas.
+- **Para o valor mais próximo:** áreas das superfícies, em 2 casas, antes do cálculo.
+- **Soma antes de arredondar:** a lista pode indicar menos embalagens que a soma dos cômodos vistos um a um.
+- **Cimento:** é arredondado em cada etapa, e uma nota informa o total para comprar tudo de uma vez.
+
+### Limitações conhecidas
+
+- **Concreto:** só quantidades de material. Não calcula aço, armadura nem formas e não substitui o projeto estrutural.
+- **Telhado:** não calcula tesouras, apoios, flecha nem vento e não substitui o projeto estrutural ou de carpintaria.
+- **Drywall:** cobre a estrutura básica. Não inclui a fixação das guias e do contorno, banda acústica, cantoneiras nem reforços para portas e cargas.
+- **Imagens prontas do GHCR:** atendem só na raiz do domínio. Um prefixo, como `/materiais`, exige o build local.
 
 ## Arquitetura
 
@@ -304,15 +349,43 @@ O `setup.sh` já deixa o `.env` pronto. Para configurar manualmente, copie o [.e
 | `BASE_PATH` | vazio | Prefixo de URL, como `/materiais`. Exige reconstruir o frontend |
 | `PUBLIC_APP_URL` | `https://localhost` | Endereço público usado nos links de redefinição de senha, sem o prefixo |
 | `HTTP_PORT` e `HTTPS_PORT` | `80` e `443` | Portas publicadas pelo Nginx |
-| `ALLOW_PUBLIC_REGISTRATION` | `false` | Libera o cadastro em `/cadastro` |
+| `ALLOW_PUBLIC_REGISTRATION` | `false` | Libera o [cadastro público](#cadastro-público) em `/cadastro` |
 | `PUBLIC_CALCULATOR_ENABLED` | `false` | Libera a [calculadora sem login](#calculadora-rápida-sem-login) em `/calcular` |
-| `LEGAL_*` | vazio | Responsável e contato mostrados em [`/privacidade` e `/termos`](#privacidade-e-termos) |
+| `LEGAL_*` | vazio | Responsável, contato e versão dos [textos legais](#privacidade-e-termos) |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `480` | Duração da sessão, em minutos |
 | `CORS_ORIGINS` | `https://localhost` | Outros sites autorizados a chamar a API. Não aceita `*` |
-| `ENABLE_API_DOCS` | `false` | Abre a documentação interativa da API |
+| `ENABLE_API_DOCS` | `false` | Abre a documentação interativa em `/api/docs`. Mantenha `false` em produção |
 | `SMTP_*` | vazio | Servidor de e-mail. O painel tem prioridade |
 
-Depois de alterar o `.env`, execute `docker compose up -d backend`. O `BASE_PATH` é a exceção e está explicado em [Atrás do proxy do Hub](#atrás-do-proxy-do-hub).
+Depois de alterar o `.env`, recrie o backend:
+
+```bash
+docker compose up -d backend
+docker compose restart nginx   # só no modo standalone
+```
+
+O `BASE_PATH` é a exceção e está explicado em [Atrás do proxy do Hub](#atrás-do-proxy-do-hub).
+
+### Variáveis que o Compose não repassa
+
+Os arquivos do Compose repassam ao backend as variáveis uma a uma. **`PUBLIC_CALCULATOR_ENABLED` e as `LEGAL_*` não estão na lista: só o `.env` não basta.** Para usá-las, crie um `docker-compose.override.yml` no servidor, sem versioná-lo:
+
+```yaml
+services:
+  backend:
+    environment:
+      PUBLIC_CALCULATOR_ENABLED: ${PUBLIC_CALCULATOR_ENABLED:-false}
+      LEGAL_OPERATOR_NAME: ${LEGAL_OPERATOR_NAME:-}
+      LEGAL_CONTACT_EMAIL: ${LEGAL_CONTACT_EMAIL:-}
+      LEGAL_DOCUMENT: ${LEGAL_DOCUMENT:-}
+      LEGAL_VERSION: ${LEGAL_VERSION:-}
+```
+
+Depois, preencha o `.env` e recrie o backend, como acima.
+
+- **Com `COMPOSE_FILE` no `.env`,** o override não é lido sozinho. Inclua-o: `COMPOSE_FILE=docker-compose.ghcr.yml:docker-compose.override.yml`.
+- **O `setup.sh` ignora o override.** Se executá-lo de novo, rode `docker compose up -d` em seguida.
+- **Sem Docker,** basta a linha em `backend/.env` e reiniciar o backend.
 
 ### Modos de operação
 
@@ -386,13 +459,15 @@ Três cuidados evitam os problemas mais comuns:
 
 - **DNS dinâmico:** com o `resolver` e o endereço em uma variável, o proxy encontra os containers recriados em até 10 segundos, sem reiniciar.
 - **Barra final:** não redirecione `/materiais` para `/materiais/`. O Next.js faz o caminho inverso, e os dois redirecionamentos juntos formariam um loop.
-- **Nginx local:** um `docker compose up -d` sem nomes de serviço, ou o `setup.sh`, tentaria subi-lo e disputar as portas 80 e 443. Para impedir, crie um `docker-compose.override.yml` só no servidor, sem versioná-lo:
+- **Nginx local:** um `docker compose up -d` sem nomes de serviço tentaria subi-lo e disputar as portas 80 e 443. Para impedir, inclua no `docker-compose.override.yml`:
 
   ```yaml
   services:
     nginx:
       profiles: ["standalone"]
   ```
+
+  O `setup.sh` ignora esse arquivo e subiria o Nginx: não o use neste modo.
 
 ### Domínio próprio e certificado
 
@@ -412,7 +487,7 @@ Três cuidados evitam os problemas mais comuns:
    docker compose restart nginx
    ```
 
-Repita os passos 3 e 4 a cada renovação. A emissão automática não faz parte do projeto.
+Repita os passos 3 e 4 a cada renovação: o projeto não emite nem renova certificados.
 
 ### Painel do administrador
 
@@ -423,42 +498,38 @@ O painel fica em `/configuracoes`, no item "Configurações" do menu, que só ap
 | Usuários | Criar contas, trocar o perfil, ativar, desativar, definir nova senha, [remover o 2FA](#verificação-em-duas-etapas-2fa) e excluir |
 | SMTP / E-mail | Configurar o servidor e o remetente, e enviar um e-mail de teste |
 | Termos e Privacidade | Editar o responsável, os contatos, a versão e os textos de [`/termos` e `/privacidade`](#privacidade-e-termos) |
-| Auditoria | Consultar logins, falhas, bloqueios, ações administrativas, alterações de obras e cômodos e exportações, com filtros e IP completo |
+| Auditoria | Consultar logins, falhas, bloqueios, ações administrativas, alterações de obras e exportações, com filtros e IP completo. Os eventos ficam por 90 dias |
 
 A exclusão é definitiva e apaga também as obras do usuário. Para apenas impedir o acesso, desative a conta. O administrador não pode desativar, rebaixar nem excluir a própria conta.
 
 ### Cadastro público
 
-Por padrão, só o administrador cria contas. Para que qualquer pessoa possa criar a sua em `/cadastro`, adicione ao `.env` e execute `docker compose up -d backend`:
+Por padrão, só o administrador cria contas. A variável **`ALLOW_PUBLIC_REGISTRATION`**, com padrão `false`, libera o cadastro em `/cadastro` e o link "Criar conta" na tela de login. Os arquivos do Compose já a repassam ao backend. Para ligar, defina no `.env`:
 
 ```dotenv
 ALLOW_PUBLIC_REGISTRATION=true
 ```
 
-No modo standalone, execute também `docker compose restart nginx`. Não é preciso reconstruir as imagens.
+Depois, [recrie o backend](#configuração). Para desligar, volte a `false` e recrie de novo. As contas criadas continuam valendo.
 
-As contas criadas assim são sempre comuns e entram no sistema logo após o cadastro. O formulário exige a concordância com os [termos](#privacidade-e-termos), e a data e a versão aceitas ficam na conta e na Auditoria.
+- **Perfil:** as contas são sempre comuns e entram logo após o cadastro.
+- **Aceite:** o formulário exige a concordância com os [termos](#privacidade-e-termos). A data e a versão aceitas ficam na conta e na Auditoria.
+- **Limite:** 10 pedidos por hora, por IP.
 
-> O cadastro não confirma se o e-mail pertence a quem o informou. Considere isso antes de ativá-lo em uma instância aberta à internet.
+> **Não há confirmação de e-mail:** alguém pode se cadastrar com um endereço que não é seu. Considere isso antes de ligar o cadastro em uma instância aberta à internet.
 
 ### Calculadora rápida sem login
 
-Em `/calcular`, um visitante calcula os materiais de **um cômodo** sem criar conta: lista por etapa, memória resumida e texto para WhatsApp. Nada é salvo, e o PostgreSQL não é consultado. Vem desligada: a página mostra um aviso, a rota da API responde `404`, e o link não aparece no login.
+Em `/calcular`, um visitante calcula os materiais de **um cômodo** sem criar conta: lista por etapa, memória resumida e texto para WhatsApp. Nada é salvo, e o PostgreSQL não é consultado.
 
-Para ligar, os arquivos do Compose ainda precisam repassar a variável ao backend. Crie ou complete o `docker-compose.override.yml` no servidor:
+A variável **`PUBLIC_CALCULATOR_ENABLED`** vem com o padrão `false`. Desligada, a página mostra um aviso, a rota da API responde `404`, e o link não aparece no login. Para ligar:
 
-```yaml
-services:
-  backend:
-    environment:
-      PUBLIC_CALCULATOR_ENABLED: ${PUBLIC_CALCULATOR_ENABLED:-false}
-```
+1. repasse a variável ao backend, como em [Variáveis que o Compose não repassa](#variáveis-que-o-compose-não-repassa);
+2. defina `PUBLIC_CALCULATOR_ENABLED=true` no `.env`;
+3. [recrie o backend](#configuração).
 
-Depois, adicione `PUBLIC_CALCULATOR_ENABLED=true` ao `.env` e execute `docker compose up -d backend`. Se o `.env` definir `COMPOSE_FILE`, inclua o arquivo nessa lista. Na instalação sem Docker, basta a linha em `backend/.env` e reiniciar o backend.
-
-- **Limite:** 60 cálculos a cada 10 minutos por rede (IPv4 ou `/64` do IPv6), contados no Redis. Acima disso, a resposta é `429`, com o tempo de espera em `Retry-After`. Sem o Redis, a rota responde `503`.
+- **Limite:** 60 cálculos a cada 10 minutos por IP. Acima disso, a resposta é `429`, com o tempo de espera em `Retry-After`. Em um endereço público, defina também um limite no proxy.
 - **Entrada:** só `application/json`, até 64 KB, com os mesmos limites de um cômodo salvo.
-- **Para desligar:** volte a variável para `false` e execute `docker compose up -d backend`. As obras não são afetadas.
 
 ### Privacidade e termos
 
@@ -475,30 +546,16 @@ Informe quem responde pela sua instância. **Esses valores são públicos**, e o
 - **Versão:** atualize-a ao mudar um texto. Cada cadastro público registra a versão em vigor, com até 32 caracteres.
 - A tabela de cookies e os dados técnicos do sistema continuam sempre abaixo do texto personalizado.
 
-**Pela API.** `GET /api/legal` é pública e devolve os textos e os contatos em vigor. `GET` e `PUT /api/settings/legal`, usadas pelo painel, exigem um administrador.
-
-**Pelo servidor.** As variáveis abaixo valem para cada campo que estiver vazio no painel:
+**Pelo servidor.** As variáveis abaixo valem para cada campo que estiver vazio no painel. Elas precisam ser [repassadas ao backend](#variáveis-que-o-compose-não-repassa):
 
 | Variável | Uso |
 | --- | --- |
 | `LEGAL_OPERATOR_NAME` | Nome do responsável ou da empresa |
 | `LEGAL_CONTACT_EMAIL` | E-mail para pedidos sobre dados pessoais. Sem ele, a página traz um texto neutro |
 | `LEGAL_DOCUMENT` | Opcional, com o nome do documento, como `CNPJ ...` |
-| `LEGAL_VERSION` | Versão dos textos, com até 32 caracteres. Vazia, usa a data dos textos do sistema (`2026-12-27`) |
+| `LEGAL_VERSION` | Versão dos textos, com até 32 caracteres. Vazia, usa a data dos textos do sistema |
 
-Como o `docker-compose.yml` lista as variáveis uma a uma, só o `.env` não basta. Crie ou complete o `docker-compose.override.yml` no servidor:
-
-```yaml
-services:
-  backend:
-    environment:
-      LEGAL_OPERATOR_NAME: ${LEGAL_OPERATOR_NAME:-}
-      LEGAL_CONTACT_EMAIL: ${LEGAL_CONTACT_EMAIL:-}
-      LEGAL_DOCUMENT: ${LEGAL_DOCUMENT:-}
-      LEGAL_VERSION: ${LEGAL_VERSION:-}
-```
-
-Depois, preencha o `.env` e execute `docker compose up -d backend`. Não é preciso reconstruir o frontend.
+**Pela API.** `GET /api/legal` é pública e devolve os textos e os contatos em vigor. `GET` e `PUT /api/settings/legal`, usadas pelo painel, exigem um administrador.
 
 > Os textos são um modelo e descrevem a configuração padrão. Reveja-os antes de abrir a instância ao público, sobretudo se mudar a duração da sessão ou a retenção dos backups. O roteiro para outros projetos está em [docs/PADRAO_PRIVACIDADE.md](docs/PADRAO_PRIVACIDADE.md).
 
@@ -541,7 +598,33 @@ curl -k https://localhost/health                # verificar a API (standalone)
 curl https://calc.exemplo.com.br/materiais/api/health   # verificar a API (Hub)
 ```
 
-Para aplicar uma nova versão, siga a atualização da sua opção de instalação: [imagens prontas](#opção-1-docker-com-imagens-prontas-recomendado) ou [build local](#opção-2-docker-com-build-local). Atrás do proxy do Hub, use o build local e não execute o `restart nginx`.
+### Atualização
+
+A versão nova do backend pode depender de mudanças no banco. **Aplique as migrações antes de iniciá-la**, nesta ordem:
+
+```bash
+./scripts/backup-local.sh                                    # 1. backup
+git pull                                                     # 2. versão nova
+docker compose build backend frontend                        #    ou, com imagens prontas: docker compose pull
+docker compose run --rm backend alembic upgrade head         # 3. migrações, com a imagem nova
+docker compose up -d backend frontend                        # 4. serviços
+docker compose restart nginx                                 # 5. só no modo standalone
+```
+
+- A versão em execução continua funcionando com as migrações já aplicadas.
+- A migração mais recente é a `0010_legal_settings`, e o banco completo tem 14 tabelas.
+- **Não execute `alembic downgrade` em um banco com dados reais:** ele apaga as tabelas e as colunas da migração desfeita.
+
+**Sem Docker:** depois do backup e do `git pull`, repita em `backend/` o `pip install -r requirements.txt` e o `alembic upgrade head`, refaça o build do frontend e reinicie os dois serviços.
+
+### Voltar para uma versão anterior
+
+Faça um [backup](#backup-e-restauração), volte o código ou as imagens para a versão anterior e recrie o backend e o frontend. **Mantenha o banco como está**, sem `alembic downgrade`: as versões anteriores ignoram as tabelas e as colunas que não conhecem.
+
+Dois cuidados, sobretudo ao voltar para uma versão muito antiga:
+
+- **Etapas novas no modo loja:** a aba Compras falha nas obras em que o orçado tem uma etapa que a versão antiga não conhece, como "Telhado e Cobertura". Antes de voltar, exclua as compras dessa etapa, desligue o módulo ou exclua o elemento e clique em "Atualizar orçado".
+- **Configurações novas:** a versão antiga as ignora e as apaga se o cômodo ou o elemento for editado e salvo nela. Evite editar obras até retornar à versão nova.
 
 ### Limite dos logs
 
@@ -571,10 +654,7 @@ Esse limite é só de espaço. Para guardar os logs por um prazo definido, use `
 | `./scripts/check-e2e.sh` | Executa os [testes de interface](#testes-de-interface) em um ambiente descartável |
 | `./scripts/backup-local.sh` | Faz o [backup do banco](#backup-e-restauração), com validação e retenção |
 | `./scripts/restore-local.sh <arquivo>` | Confere um backup; com `--confirm <banco>`, restaura |
-| `./scripts/reset_password.sh` | Gera uma nova senha para a conta administradora inicial |
-| `./scripts/reset_password.sh --email <email>` | Gera uma nova senha para outra conta |
-| `./scripts/reset_password.sh --email <email> --password <senha>` | Define a senha informada |
-| `./scripts/reset_password.sh --ghcr` | Faz o mesmo em uma instalação com imagens prontas |
+| `./scripts/reset_password.sh` | Redefine uma senha: `--email` escolhe a conta (padrão: a administradora inicial), `--password` define a senha em vez de gerar uma, e `--ghcr` vale para as imagens prontas |
 
 ### Backup e restauração
 
@@ -604,7 +684,13 @@ docker compose stop backend
 docker compose start backend
 ```
 
-O nome do banco aparece na conferência. O script recusa a restauração se o nome não bater ou se houver conexões abertas, salva antes uma cópia do estado atual em `BACKUP_DIR` e faz tudo em uma transação: se falhar, o banco fica como estava. Se o backup for de uma versão anterior do sistema, execute depois `docker compose exec backend alembic upgrade head`. Se for de uma versão com menos tabelas que o banco atual, o PostgreSQL pode recusar a restauração; nesse caso, restaure em um banco vazio.
+O nome do banco aparece na conferência. O script:
+
+- recusa a restauração se o nome não bater ou se houver conexões abertas;
+- salva antes uma cópia do estado atual em `BACKUP_DIR`;
+- faz tudo em uma transação: se falhar, o banco fica como estava.
+
+Se o backup for de uma versão anterior do sistema, aplique as migrações antes de iniciar o backend: `docker compose run --rm backend alembic upgrade head`. Se ele tiver menos tabelas que o banco atual, o PostgreSQL pode recusar a restauração; nesse caso, restaure em um banco vazio.
 
 > **Guarde a `SECRET_KEY` à parte.** O backup não inclui o `.env`. Os segredos de 2FA e a senha SMTP salvos no banco só abrem com a mesma `SECRET_KEY`: ao restaurar em outra VM, copie-a para o novo `.env` antes de iniciar o backend. Sem ela, quem usa 2FA não consegue entrar até que ele seja [removido](#verificação-em-duas-etapas-2fa), e a senha SMTP precisa ser salva de novo.
 
@@ -612,28 +698,26 @@ As contas voltam ao estado do backup, inclusive senhas e 2FA alterados depois de
 
 ## Segurança
 
-- Backend e frontend rodam com usuários sem privilégios.
-- Somente o Nginx publica portas. PostgreSQL e Redis ficam restritos à rede do Compose.
-- Trocar ou redefinir a senha encerra as outras sessões da conta. A remoção do 2FA por um administrador encerra todas.
+**Contas e sessões**
+
 - Senhas com bcrypt, 2FA opcional e cookie de sessão `HttpOnly`, `Secure` e `SameSite=Lax`.
-- O logout invalida o token no servidor.
-- Tokens de redefinição de senha de uso único, dos quais o banco guarda apenas o hash.
-- Limite de requisições por IP nas rotas de autenticação e na API, aplicado pelo proxy.
-- [Limite de tentativas](#limites-de-tentativas) no backend, com ou sem proxy: login, código 2FA, confirmação de senha, cadastro e recuperação de senha.
-- Cada código 2FA vale para um único login, e trocar a senha cancela os links de redefinição pendentes.
+- O logout invalida o token no servidor. Trocar ou redefinir a senha encerra as outras sessões e cancela os links de redefinição pendentes.
+- Links de redefinição e códigos 2FA valem uma única vez. O banco guarda apenas o hash dos links.
+- Rotas administrativas são verificadas no backend, e as obras só abrem para o dono e para administradores.
+
+**Rede**
+
+- Somente o Nginx publica portas. PostgreSQL e Redis ficam restritos à rede do Compose.
+- Backend e frontend rodam com usuários sem privilégios.
 - Requisições de escrita vindas de outros sites são recusadas pela verificação de `Origin`.
-- Eventos de segurança, como falhas de login, bloqueios e ações administrativas, registrados no log do backend sem e-mails nem senhas: `docker compose logs backend | grep calcmateriais.audit`. Não há alerta automático.
-- Os mesmos eventos, e os de obras, cômodos, elementos, compras, revisões, identidade no PDF e exportações, ficam na tabela `audit_events` por **90 dias** e aparecem na aba Auditoria. A tabela não guarda senhas, códigos nem tokens. Em caso de muitas tentativas repetidas, ela guarda as primeiras e alguns resumos; o log do backend continua completo.
-- A limpeza dos eventos antigos é automática. Para executá-la na hora: `docker compose exec backend python -m app.cli purge-audit`.
-- Ao atualizar uma instalação existente, execute `docker compose exec backend alembic upgrade head`: a migração `0003` cria essa tabela. Até lá, o sistema funciona, mas a aba Auditoria não abre. A migração `0004` cria as tabelas do modo loja (`purchase_plans`, `purchase_items` e `purchase_entries`), sem alterar dados existentes; até lá, só a aba Compras não abre. A migração `0005` cria a tabela `user_branding`, com a identidade e a logo de cada usuário; até lá, os PDFs saem sem marca e só a seção "Identidade no PDF" não abre. A migração `0006` acrescenta a `rooms` a coluna `extras_config`, vazia nos cômodos existentes. **Ela deve ser aplicada antes de iniciar a versão nova do backend**: sem ela, as obras, os cômodos, as listas e as compras não abrem. A versão anterior funciona com a coluna já criada, portanto voltar de versão não exige desfazer a migração. A migração `0007` cria a tabela `project_elements`, sem alterar dados existentes, e segue a mesma ordem: **backup, migração e só então a versão nova do backend**. Sem a tabela, o login e a verificação de saúde continuam respondendo, mas nenhuma obra, lista ou relatório abre. A versão anterior funciona com a tabela já criada; desfazer a `0007` apagaria os elementos cadastrados. A migração `0008` cria a tabela `project_revisions`, sem alterar dados existentes. Siga a mesma ordem; sem a tabela, só a página Revisões não abre. Com ela, um backup completo passa de 12 para 13 tabelas. A migração `0009` acrescenta a `users` as colunas `terms_accepted_at` e `terms_version`, vazias nas contas existentes, que continuam entrando. **Ela deve ser aplicada antes de iniciar a versão nova do backend**: sem as colunas, ninguém consegue entrar. A versão anterior funciona com as colunas já criadas. Não desfaça a `0009` depois de receber cadastros, porque isso apagaria a data e a versão dos aceites. A migração `0010` cria a tabela `legal_settings`, com os textos legais editados no painel, sem alterar dados existentes. Siga a mesma ordem: sem a tabela, o login funciona, mas o cadastro público e as páginas `/termos` e `/privacidade` falham. A versão anterior funciona com a tabela já criada e mostra os textos padrão. Com ela, um backup completo passa de 13 para 14 tabelas. Desfazer a `0010` apagaria os textos personalizados, mas não os aceites.
-- **Antes de voltar para uma versão anterior**, confira se há obra com compras iniciadas em uma etapa que ela não conhece: "Telhado e Cobertura", "Concreto e Estrutura", "Forro e Drywall", "Impermeabilização" ou "Rodapés, Soleiras e Peitoris". Nessas obras, a aba Compras daria erro; obras, listas e relatórios continuariam abrindo. Para evitar, ainda na versão nova, exclua as compras lançadas nessas etapas, desligue o módulo nos cômodos (ou, no concreto e no telhado, anote e exclua os elementos) e clique em "Atualizar orçado". Uma versão sem os elementos deixa de mostrar o concreto na lista e não o copia ao duplicar a obra, mas mantém os dados na tabela. A versão `0ab0ac1`, que tem o concreto e não o telhado, abre a obra sem mostrar os telhados e sem incluí-los na lista, mas os mantém e os copia ao duplicar; só a aba Compras falha, e apenas com telhado no orçado. Editar um cômodo na versão anterior também apaga as configurações que ela não conhece. É o caso da parede e da distância dos vãos, usadas na prévia 2D: a versão `cd990b2` as ignora ao abrir a obra, mas **as descarta se o cômodo for editado e salvo enquanto a produção estiver revertida**. Os cálculos não mudam. O comparativo de cenários não grava nada: voltar dele para a versão `7f233ff` não exige alterar dados nem limpar etapas. Voltar das revisões para a versão `600b9c5` também não: ela ignora a tabela `project_revisions`, mantém as revisões salvas e as exclui junto com a obra. Não desfaça a migração `0008`, porque isso apagaria todas as revisões. Voltar do Lote 19 (paredes de drywall e acessórios do forro) para a versão `d8c1144` não exige alterar dados nem o banco: obras, listas, compras, revisões, PDF, CSV e Auditoria abrem. A versão antiga ignora a parede e os acessórios, e a lista sai só com o forro básico. **Esses campos se perdem se o cômodo for editado e salvo na tela enquanto a produção estiver revertida**, ou se uma revisão for restaurada nela; sem edição, voltam com a versão nova. As revisões salvas antes guardam os campos: restaurar uma delas, já na versão nova, os recupera. A aba Compras avisa que o cálculo mudou: não clique em "Atualizar orçado" nesse período, porque os itens da parede e dos acessórios sairiam do orçado. Voltar do Lote 23 (tipo e direção das portas) para a versão `d10a41c` não exige alterar dados nem o banco: a prévia 2D ignora esses campos, que **se perdem se o cômodo for editado e salvo enquanto a produção estiver revertida**. Os cálculos não mudam. Voltar do Lote 22A (remoção de 2FA pelo painel) para a versão `812c0a1` não exige alterar dados nem o banco: só o botão deixa de existir, e a Auditoria mostra o evento pelo código `2fa_disabled_by_admin`. Voltar do Lote 21 (restauração de revisão) para a versão `208bca7` não exige alterar dados nem o banco e não perde nada: as obras restauradas, as revisões criadas automaticamente e as compras abrem normalmente. Só o botão "Restaurar" deixa de existir, e a aba Auditoria mostra as restaurações pelo código `revision_restored`. Voltar do Lote 18 para a versão `f54f37c` não exige alterar dados nem o banco: as obras, as compras e as revisões abrem, mas ela ignora a tela de reforço, o inchamento da areia e a identificação da peça de concreto. A lista sai sem a tela e com a areia do traço-base, e a aba Compras avisa que o cálculo mudou se o orçado os incluir: não clique em "Atualizar orçado" nesse período. **Esses campos se perdem se o cômodo ou o elemento for editado e salvo enquanto a produção estiver revertida**; sem edição, voltam com a versão nova. Soleiras e peitoris por peça voltam a seguir a perda global. A consulta abaixo lista as etapas em uso:
-
-  ```bash
-  docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select stage, count(*) from purchase_items group by stage"'
-  ```
-
+- Há limite de requisições por IP no proxy e [limite de tentativas](#limites-de-tentativas) no backend.
 - Conexões SMTP com STARTTLS validam o certificado do servidor de e-mail.
-- Rotas administrativas verificadas no backend, e obras acessíveis apenas ao dono e a administradores.
+
+**Auditoria**
+
+- Logins, bloqueios, ações administrativas e alterações de obras ficam por **90 dias** e aparecem na aba Auditoria, sem senhas, códigos nem tokens.
+- A limpeza é automática. Para executá-la na hora: `docker compose exec backend python -m app.cli purge-audit`.
+- Os mesmos eventos vão para o log do backend, sem e-mails: `docker compose logs backend | grep calcmateriais.audit`. Não há alerta automático.
 
 ### Limites de tentativas
 
@@ -677,9 +761,7 @@ docker build --target test -t calc-materiais-backend-test backend
 docker run --rm -v "$(pwd)/backend:/app:ro" calc-materiais-backend-test python -m pytest -v -p no:cacheprovider
 ```
 
-Refaça a imagem sempre que `backend/requirements.txt` ou `backend/requirements-dev.txt` mudar.
-
-Para executar os testes sem Docker, com Python 3.12:
+Sem Docker, com Python 3.12:
 
 ```bash
 cd backend
@@ -698,21 +780,11 @@ Os principais fluxos também são testados em um navegador (Playwright com Chrom
 ./scripts/check-e2e.sh tests/admin.spec.ts --project=desktop    # um arquivo, em uma largura
 ```
 
-As larguras são `celular`, `tablet` e `desktop`. Os testes cobrem:
+As larguras são `celular`, `tablet` e `desktop`. Os testes cobrem login, obras e lista, prévia 2D, comparativo, revisões, compras, exportação, administração, calculadora sem login e textos legais.
 
-- login, largura das telas e botão "Sair";
-- obra com drywall e concreto: cadastro, lista, memória de cálculo e texto do WhatsApp;
-- portas de correr, de duas folhas e direção da abertura, do formulário à prévia 2D;
-- comparativo de cenários, sem alterar a obra;
-- revisões, restauração, Compras e exportação em CSV e PDF;
-- remoção de 2FA pelo administrador e Auditoria;
-- calculadora sem login, ligada e desligada;
-- privacidade, termos, rodapé e aceite no cadastro, sem requisições a outros sites;
-- edição dos textos legais no painel, com HTML mostrado como texto. Como esses textos são de todo o site, esse arquivo roda depois dos outros, uma tela por vez. Para executar só ele: `./scripts/check-e2e.sh tests/termos-painel.spec.ts --project=termos-desktop --no-deps`.
+O script sobe um ambiente próprio, em uma rede sem saída e sem portas publicadas, e o remove ao terminar. Ele não lê o `.env` nem usa os contêineres da instalação. Se um teste falhar, as capturas de tela, os traces e os logs ficam em `e2e/test-results/`.
 
-O script sobe banco, Redis, backend e frontend próprios, em uma rede sem saída e sem portas publicadas, e remove os contêineres ao terminar. Ele não lê o `.env` nem usa os contêineres da instalação. As imagens montadas (`calc-materiais-backend:e2e`, `calc-materiais-frontend:e2e` e `calc-materiais-e2e`) ficam guardadas para a próxima execução ser mais rápida. Se um teste falhar, as capturas de tela, os traces e os logs ficam em `e2e/test-results/`.
-
-Esses testes não fazem parte do `./scripts/check.sh`, com ou sem `--fast`. No GitHub, rodam só pelo disparo manual do workflow "Testes de interface (E2E)".
+Esses testes não fazem parte do `./scripts/check.sh`. No GitHub, rodam só pelo disparo manual do workflow "Testes de interface (E2E)".
 
 ### Frontend
 
@@ -726,34 +798,14 @@ npm run dev
 
 A interface abre em `http://localhost:3000`. As chamadas à API usam o prefixo `/api` e dependem de um proxy para o backend, função que o Nginx cumpre no Compose.
 
-Para executar só as verificações do frontend:
-
-```bash
-npm run typecheck
-npm run lint
-npm run build
-```
-
 ### API
 
 A API fica em `/api/`. A documentação interativa do FastAPI, em `/api/docs`, só abre com `ENABLE_API_DOCS=true`. Atrás do proxy do Hub, os endereços recebem o prefixo: `/materiais/api/` e `/materiais/api/docs`.
-
-## Backlog futuro
-
-Ideias sem data prevista:
-
-- **Drywall:** fixação das guias e do perfil de contorno, banda acústica, cantoneiras e reforços para portas e cargas.
-- **Concreto:** dimensionamento de aço e armadura.
-- **Telhado:** cálculo estrutural de tesouras, flecha e vento.
-- **Publicação:** imagens prontas compatíveis com prefixo de URL.
-
-Fora de escopo, no momento: link público de compartilhamento, cópia de backup fora do servidor, validação com um provedor SMTP real, confirmação do e-mail no cadastro público e emissão automática de certificados TLS.
 
 ## Contribuição
 
 - [briefing.md](briefing.md): documentação técnica detalhada.
 - [DESIGN.md](DESIGN.md): especificação visual da interface.
-- [calc-materiais-mvp.md](calc-materiais-mvp.md): plano original do MVP v1.0.
 
 ## Licença
 
