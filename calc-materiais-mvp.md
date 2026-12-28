@@ -20,7 +20,7 @@ Build the complete open-source (MIT) **CalcMateriais v1.0 MVP**, a module of the
 
 ## Folder Structure
 ```text
-/opt/calc-materiais
+calc-materiais/
 ├── calc-materiais-mvp.md
 ├── DESIGN.md
 ├── .dockerignore

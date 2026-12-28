@@ -281,7 +281,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Comparativo de cenários** (`services/comparison.py`): `calculate_room_list()` monta `Project` e `Room` em memória, fora da sessão do banco, e chama `build_shopping_list()`, sem repetir fórmulas; serve também à calculadora sem login. `compare_lists()` alinha duas listas quaisquer por `item_key` e, no que sobra, pela única variante do mesmo material em cada lado (bloco, chapa, caixa de piso). A diferença só é calculada com a mesma unidade. `same_product` diz se um preço vale para os dois lados: é falso quando muda o rendimento ou o consumo, que não entra no `item_key`.
 * **Comparativo, auditoria e limites**: o `POST .../compare` exige sessão, dono da obra e `Origin` válida, mas não grava em `audit_events`, como as outras leituras; só as tentativas bloqueadas por origem são registradas. Não recebe `room_id`: nenhum cômodo é lido do banco. A tela envia uma requisição por clique em "Comparar", e nenhuma ao digitar.
 * **Rollback do comparativo**: sem migração e sem dado salvo, voltar para `7f233ff` não exige alterar dados nem limpar etapas.
-* **Revisões** (`services/revisions.py`): `inputs_snapshot` guarda cômodos e elementos com todas as configurações preenchidas e as medidas já descritas; `materials_snapshot`, a `MaterialList` sem memória de cálculo. Nenhum dos dois é recalculado depois, e um campo que não existia na época é ignorado na comparação. Na obra real de 12 cômodos, uma revisão tem cerca de 31 KB em JSON e 5 KB em disco, comprimida pelo PostgreSQL. Não entram endereço, responsável, ART/RRT, observações da obra, dono nem marca.
+* **Revisões** (`services/revisions.py`): `inputs_snapshot` guarda cômodos e elementos com todas as configurações preenchidas e as medidas já descritas; `materials_snapshot`, a `MaterialList` sem memória de cálculo. Nenhum dos dois é recalculado depois, e um campo que não existia na época é ignorado na comparação. Em uma obra de validação, uma revisão tem cerca de 31 KB em JSON e 5 KB em disco, comprimida pelo PostgreSQL. Não entram endereço, responsável, ART/RRT, observações da obra, dono nem marca.
 * **Comparação de revisões**: `GET .../compare?against=` usa `compare_lists()`, o mesmo do comparativo de cenários. O estado atual é calculado com a perda global da revisão A, para não criar diferença artificial. Cômodos e elementos são alinhados pelo `id`: excluir e recriar um cômodo aparece como removido e adicionado. Um campo de configuração novo precisa de rótulo em `_FIELDS`, conferido por teste.
 * **Número e limite das revisões**: `max + 1` e 25 por obra (`MAX_REVISIONS_PER_PROJECT`). Só o número da revisão mais recente volta a ser usado, se ela for excluída. Salvar, restaurar e excluir a obra passam por `lock_project()`, que trava primeiro a obra e depois cômodos e elementos (`SELECT ... FOR UPDATE`), sempre nessa ordem, para não haver deadlock. A constraint única continua como segunda barreira, com `409`. Criar e excluir gravam `revision_created` e `revision_deleted`, sem a observação.
 * **Restauração** (`restore_revision`): valida o snapshot inteiro antes de gravar (campos ausentes recebem o padrão atual) e faz tudo em uma transação, com a cópia de segurança. Atualiza pelo `id`, remove o que sobra e recria com o **`id` original** o que foi excluído, para `Rev. X × Atual` não mostrar removido e adicionado; só usa um `id` novo se o original já existir em outra obra. `created_at` é regravado em milissegundos crescentes, todos no passado, para manter a ordem da revisão. Elementos de tipo desconhecido não são tocados.
@@ -326,7 +326,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Sem banco na calculadora**: a rota não usa `get_db` nem `audit()`; `consume()` (`rate_limit.py`) conta e recusa num só passo no Redis e só escreve no log, uma vez por janela. A exceção é a requisição de outra origem, barrada antes da rota pelo middleware, que registra `cross_site_blocked` como em qualquer escrita.
 * **Ligar a calculadora**: os arquivos versionados do Compose listam as variáveis uma a uma e não repassam `PUBLIC_CALCULATOR_ENABLED`; só o `.env` não basta. O procedimento está no `README.md`.
 * **Calculadora ligada em produção desde 2026-12-27**, em três peças fora do repositório. O padrão do código continua `false`, e o do override também:
-  * **`/opt/proxy`**: zona `cm_public_calc:10m`, de `20r/m` por `$client_net` (IPv6 agrupado em `/64`), e `location = /materiais/api/public/calculate`, antes de `/materiais/api/`, com `burst=10 nodelay`, `limit_req_status 429`, `client_max_body_size 64k` e `proxy_read_timeout 15s`. Sem `add_header` próprio, para herdar os cabeçalhos de segurança do `server`.
+  * **Projeto do proxy reverso**: zona `cm_public_calc:10m`, de `20r/m` por `$client_net` (IPv6 agrupado em `/64`), e `location = /materiais/api/public/calculate`, antes de `/materiais/api/`, com `burst=10 nodelay`, `limit_req_status 429`, `client_max_body_size 64k` e `proxy_read_timeout 15s`. Sem `add_header` próprio, para herdar os cabeçalhos de segurança do `server`.
   * **`docker-compose.override.yml`**: `PUBLIC_CALCULATOR_ENABLED: ${PUBLIC_CALCULATOR_ENABLED:-false}` no `backend`.
   * **`.env`**: `PUBLIC_CALCULATOR_ENABLED=true`. Basta recriar o `backend`: o frontend lê a flag em `/api/auth/config`, e o único `NEXT_PUBLIC_*` é o `BASE_PATH`. Sem migração.
 * **Dois limites na calculadora**: o do proxy soma-se aos 60 por 10 minutos do backend, no Redis. O `429` do Nginx é uma página HTML, sem `Retry-After`; o do backend é JSON, com `Retry-After`. O `413` também vem do Nginx, em HTML.
@@ -392,7 +392,7 @@ Os 18 itens planejados, das Fases 1 a 5, estão concluídos e em produção. Est
 
 - **Versão:** `21fea7c` (Lote 27), desde 2026-12-27.
 - **Banco:** `0011_instance_settings`, com 15 tabelas. A migração não alterou `users` nem `legal_settings`, e `instance_settings` começou vazia. O backup feito antes dela tem 14 tabelas; os seguintes terão 15.
-- **Cadastro público:** desligado. Não há escolha no painel, e `ALLOW_PUBLIC_REGISTRATION` está em `false` no `.env`.
+- **Cadastro público:** controlado pelo painel, em Configurações → Usuários. Sem escolha salva, vale `ALLOW_PUBLIC_REGISTRATION`, em `false` no `.env`. O valor em vigor aparece no painel e em `/api/auth/config`: conferir ali, e não neste documento.
 - **Calculadora rápida:** ligada desde 2026-12-27, com limite próprio no proxy. O padrão do código continua desligado.
 - **`docker-compose.override.yml`** (só no servidor, não versionado):
   - `nginx` com `profiles: ["standalone"]`;
@@ -410,14 +410,14 @@ Os 18 itens planejados, das Fases 1 a 5, estão concluídos e em produção. Est
 | --- | --- |
 | Páginas e rotas do CalcMateriais | 11/11 `200` |
 | Hub e CalcElétrica | 3/3 `200` |
-| `/api/auth/config` | Cadastro público `false`, calculadora `true` |
+| `/api/auth/config`, no momento do deploy | Cadastro público `false`, calculadora `true` |
 | Cálculo público de `MURO` | `200`, 7 itens em `FORRO_DRYWALL` |
 | Rotas protegidas sem sessão, com `GET` e `PUT /settings/registration` | 25/25 `401` |
 | Escritas de outra origem, com `PUT /settings/registration` | 27/27 `403` |
 | Documentação da API | 3/3 `404` |
 | JS e CSS de 7 páginas | Todos `200`, sem recursos externos |
 
-- **Obra real, só leitura:** CSV de 6 colunas idêntico ao de antes do deploy. O PDF mantém as seções 2, 2.1 e 2.2, com total de 37,72 m².
+- **Obra de validação, só leitura:** CSV e PDF inalterados. O CSV tem 6 colunas, e o PDF mantém as seções 2, 2.1 e 2.2.
 - **Logs desde o início do deploy:** nenhuma exceção, erro de SQL, `500` ou `FastAPIDeprecationWarning`. Houve 21 respostas `429` antes da virada, por recarregamentos rápidos em `/configuracoes`, fora das sondas. `LogConfig` mantido no `backend` (`journald`) e no `frontend` (`json-file`, `10m` × `5`).
 - **Espaço:** disco em 19 GB de 199 GB (10%) e `journald` em 44,7 MB.
 - **Retorno:** para `f4c94f5`, pelas tags `:pre-lote27` e por um script próprio, fora do repositório, ainda não executado. **Não desfazer a `0011_instance_settings`** e conferir `ALLOW_PUBLIC_REGISTRATION` no `.env` antes de voltar: essa versão ignora a escolha do painel.
@@ -438,7 +438,7 @@ Os 18 itens planejados, das Fases 1 a 5, estão concluídos e em produção. Est
 | JS e CSS de 7 páginas | Todos `200`, sem recursos externos |
 
 - **Textos legais:** `/api/auth/config` e `/api/legal` respondem `legal_version: "2026-12-27"` e trazem `legal_contact_url`. Nenhum texto personalizado.
-- **Obra real, só leitura:** CSV de 6 colunas idêntico ao de antes do deploy. O PDF mantém as seções 2, 2.1 e 2.2, e o total de 37,72 m² bate com a seção 1.
+- **Obra de validação, só leitura:** CSV e PDF inalterados. O CSV tem 6 colunas, o PDF mantém as seções 2, 2.1 e 2.2, e o total de vãos bate com a seção 1.
 - **Logs desde o início do deploy:** nenhum `500`, `429`, exceção, erro de SQL ou `FastAPIDeprecationWarning`. `LogConfig` confirmado no `backend` (`journald`) e no `frontend` (`json-file`, `10m` × `5`).
 - **Espaço:** disco em 19 GB (10%), cache de build em 4,3 GB e `journald` em 44,7 MB. A limpeza de 2026-12-27 (`docker builder prune -f`) liberou cerca de 8,7 GB; o que resta são camadas compartilhadas com as imagens, que foram todas preservadas.
 - **Retorno:** para `c349e06`, pelas tags `:pre-lote26` e por um script próprio, fora do repositório, ainda não executado. **Não desfazer a `0010_legal_settings`** e comparar o override atual com a cópia antes de restaurá-lo, para não perder edições posteriores.
@@ -507,7 +507,7 @@ Os testes de cada retorno estão na seção 6.
 
 ### Pendências ativas
 
-- [ ] **Antes de ligar o cadastro público:** preencher o e-mail ou o link de contato (ou ambos) na aba "Termos e Privacidade", porque o texto publicado já cita o "contato indicado nesta página", e garantir que a conta administradora esteja com 2FA ativo.
+- [ ] **Antes de ligar o cadastro público:** preencher o e-mail ou o link de contato (ou ambos) na aba "Termos e Privacidade", porque o texto publicado já cita o "contato indicado nesta página", e garantir que contas administradoras usem 2FA.
 - [ ] **Falha conhecida na checagem de sessão, fora do Lote 27:** o frontend (`refreshUser()`, no `AuthProvider`) trata qualquer erro, inclusive `429` e `502`, como sessão encerrada e leva ao `/login`. Só o `401` deveria ter esse efeito.
 - [ ] **Prazo dos registros técnicos em `/privacidade`:** por volta de 2027-01-03, confirmar o primeiro descarte por idade do `journald`. Só então publicar "cerca de 15 dias", citando o teto de 500 MB, que pode encurtar o prazo, e deixando claro que a Auditoria (`audit_events`) é outro registro, guardado por 90 dias.
 - [ ] **Rotação de logs:** faltam `calc-eletrica`, `postgres` e `redis`.
@@ -517,7 +517,7 @@ Opcionais:
 
 - [ ] Aplicar ao `calc-eletrica` o [padrão de privacidade](docs/PADRAO_PRIVACIDADE.md), com o editor do administrador, e a mesma divisão de `logging:` (`backend` em `journald` e `frontend` em `json-file`).
 - [ ] Rodar uma vez o workflow manual `e2e.yml` no GitHub Actions.
-- [ ] Confirmar na tela a letra "m" em negrito na prévia do Quarto 1 (Lote 23), se ainda não foi conferida.
+- [ ] Confirmar na tela a letra "m" em negrito na prévia 2D (Lote 23), se ainda não foi conferida.
 
 ### Backlog futuro, sem data
 

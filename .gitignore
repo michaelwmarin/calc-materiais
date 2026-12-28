@@ -2,6 +2,14 @@
 .env
 .env.local
 .env.*.local
+docker-compose.override.yml
+
+# Backups do banco e PDFs exportados (os de docs/ continuam versionáveis)
+*.dump
+*.sql
+backups/
+*.pdf
+!docs/**/*.pdf
 
 # TLS certificates
 infra/nginx/certs/*.crt
@@ -35,3 +43,6 @@ npm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# Ferramentas locais
+.agents/
