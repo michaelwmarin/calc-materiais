@@ -390,19 +390,37 @@ Os 18 itens planejados, das Fases 1 a 5, estão concluídos e em produção. Est
 
 ### Estado em produção
 
-- **Versão:** `f4c94f5` (Lote 26), desde 2026-12-27.
-- **Banco:** `0010_legal_settings`, com 14 tabelas. A migração não alterou `users`, e `legal_settings` começou vazia. O backup feito antes dela tem 13 tabelas; os seguintes terão 14.
+- **Versão:** `21fea7c` (Lote 27), desde 2026-12-27.
+- **Banco:** `0011_instance_settings`, com 15 tabelas. A migração não alterou `users` nem `legal_settings`, e `instance_settings` começou vazia. O backup feito antes dela tem 14 tabelas; os seguintes terão 15.
+- **Cadastro público:** desligado. Não há escolha no painel, e `ALLOW_PUBLIC_REGISTRATION` está em `false` no `.env`.
 - **Calculadora rápida:** ligada desde 2026-12-27, com limite próprio no proxy. O padrão do código continua desligado.
 - **`docker-compose.override.yml`** (só no servidor, não versionado):
   - `nginx` com `profiles: ["standalone"]`;
   - `backend` com `PUBLIC_CALCULATOR_ENABLED` (`true` no `.env`), as quatro `LEGAL_*` (`OPERATOR_NAME`, `CONTACT_EMAIL`, `DOCUMENT` e `VERSION`) e `logging:` no driver `journald`;
   - `frontend` com `logging:` em `json-file`, `max-size: "10m"` e `max-file: "5"`.
 - **Logs:** o `systemd-journald` usa `MaxRetentionSec=14day`, `MaxFileSec=1day` e `SystemMaxUse=500M`. Além do `backend`, o `proxy-nginx-1` também usa o driver `journald`. O `json-file` limita só o espaço, e não o prazo.
-- **Imagens de retorno**, com um script para cada, fora do repositório: `:pre-lote16` (`7f233ff`), `:pre-lote17` (`600b9c5`), `:pre-lote18` (`f54f37c`), `:pre-lote21` (`208bca7`), `:pre-lote19` (`d8c1144`), `:pre-lote20` (`8f6af53`), `:pre-lote22a` (`812c0a1`), `:pre-lote23` (`d10a41c`), `:pre-lote24-25` (`b9bad54`) e `:pre-lote26` (`c349e06`).
+- **Imagens de retorno**, com um script para cada, fora do repositório: `:pre-lote16` (`7f233ff`), `:pre-lote17` (`600b9c5`), `:pre-lote18` (`f54f37c`), `:pre-lote21` (`208bca7`), `:pre-lote19` (`d8c1144`), `:pre-lote20` (`8f6af53`), `:pre-lote22a` (`812c0a1`), `:pre-lote23` (`d10a41c`), `:pre-lote24-25` (`b9bad54`), `:pre-lote26` (`c349e06`) e `:pre-lote27` (`f4c94f5`).
 
-### Lote 27, ainda não publicado
+### Deploy do Lote 27 (2026-12-27)
 
-Interruptor do cadastro público na aba Usuários, com a migração `0011_instance_settings`. Concluído localmente, com 1049 testes no backend e 54 de interface. No deploy, aplicar a `0011` antes do backend novo; o banco e o backup passarão de 14 para 15 tabelas. Retorno para `f4c94f5`, sem desfazer a migração.
+- **Troca:** backup, `0011` com a versão anterior ainda no ar e, por último, `backend` e `frontend`. Build em 9 s, com cache. A API ficou indisponível por até 7 s, com 1 sonda em `502` e 2 respostas `502` nos logs, todas na virada. Os dois serviços ficaram `healthy` em 11 s.
+- **Rotas, em IPv4 e IPv6, pelo proxy:**
+
+| Verificação | Resultado |
+| --- | --- |
+| Páginas e rotas do CalcMateriais | 11/11 `200` |
+| Hub e CalcElétrica | 3/3 `200` |
+| `/api/auth/config` | Cadastro público `false`, calculadora `true` |
+| Cálculo público de `MURO` | `200`, 7 itens em `FORRO_DRYWALL` |
+| Rotas protegidas sem sessão, com `GET` e `PUT /settings/registration` | 25/25 `401` |
+| Escritas de outra origem, com `PUT /settings/registration` | 27/27 `403` |
+| Documentação da API | 3/3 `404` |
+| JS e CSS de 7 páginas | Todos `200`, sem recursos externos |
+
+- **Obra real, só leitura:** CSV de 6 colunas idêntico ao de antes do deploy. O PDF mantém as seções 2, 2.1 e 2.2, com total de 37,72 m².
+- **Logs desde o início do deploy:** nenhuma exceção, erro de SQL, `500` ou `FastAPIDeprecationWarning`. Houve 21 respostas `429` antes da virada, por recarregamentos rápidos em `/configuracoes`, fora das sondas. `LogConfig` mantido no `backend` (`journald`) e no `frontend` (`json-file`, `10m` × `5`).
+- **Espaço:** disco em 19 GB de 199 GB (10%) e `journald` em 44,7 MB.
+- **Retorno:** para `f4c94f5`, pelas tags `:pre-lote27` e por um script próprio, fora do repositório, ainda não executado. **Não desfazer a `0011_instance_settings`** e conferir `ALLOW_PUBLIC_REGISTRATION` no `.env` antes de voltar: essa versão ignora a escolha do painel.
 
 ### Deploy do Lote 26 (2026-12-27)
 
@@ -444,7 +462,7 @@ Interruptor do cadastro público na aba Usuários, com a migração `0011_instan
 | 24 | Privacidade, termos, rodapé e aceite no cadastro | `cc62121` | `0009` | `b9bad54` |
 | 25 | Portas e janelas no PDF; publicado junto com o 24 | `c349e06` | Não | `b9bad54` |
 | 26 | Termos, privacidade e contato pelo painel | `f4c94f5` | `0010` | `c349e06` |
-| 27 | Interruptor do cadastro público no painel | Não publicado | `0011` | `f4c94f5` |
+| 27 | Interruptor do cadastro público no painel | `21fea7c` | `0011` | `f4c94f5` |
 
 Os lotes estão na ordem de execução. Os 22B e 22C estão na `main` e não exigem deploy; **o 22C aguarda a confirmação dos jobs `arm64` e `multi-arch` verdes no GitHub Actions**.
 
@@ -489,8 +507,8 @@ Os testes de cada retorno estão na seção 6.
 
 ### Pendências ativas
 
-- [ ] **Lote 27:** commit e deploy, com a `0011` antes do backend.
-- [ ] **Termos e Privacidade:** preencher a aba em Configurações. O modelo open source é um ponto de partida: revisar o texto antes de salvar.
+- [ ] **Antes de ligar o cadastro público:** preencher o e-mail ou o link de contato (ou ambos) na aba "Termos e Privacidade", porque o texto publicado já cita o "contato indicado nesta página", e garantir que a conta administradora esteja com 2FA ativo.
+- [ ] **Falha conhecida na checagem de sessão, fora do Lote 27:** o frontend (`refreshUser()`, no `AuthProvider`) trata qualquer erro, inclusive `429` e `502`, como sessão encerrada e leva ao `/login`. Só o `401` deveria ter esse efeito.
 - [ ] **Prazo dos registros técnicos em `/privacidade`:** por volta de 2027-01-03, confirmar o primeiro descarte por idade do `journald`. Só então publicar "cerca de 15 dias", citando o teto de 500 MB, que pode encurtar o prazo, e deixando claro que a Auditoria (`audit_events`) é outro registro, guardado por 90 dias.
 - [ ] **Rotação de logs:** faltam `calc-eletrica`, `postgres` e `redis`.
 - [ ] **Imagens `linux/arm64` (Lote 22C, `b5e90a1`):** já na `main`. Falta confirmar os jobs `arm64` e `multi-arch` verdes no GitHub Actions.
