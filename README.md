@@ -349,7 +349,7 @@ O `setup.sh` já deixa o `.env` pronto. Para configurar manualmente, copie o [.e
 | `BASE_PATH` | vazio | Prefixo de URL, como `/materiais`. Exige reconstruir o frontend |
 | `PUBLIC_APP_URL` | `https://localhost` | Endereço público usado nos links de redefinição de senha, sem o prefixo |
 | `HTTP_PORT` e `HTTPS_PORT` | `80` e `443` | Portas publicadas pelo Nginx |
-| `ALLOW_PUBLIC_REGISTRATION` | `false` | Libera o [cadastro público](#cadastro-público) em `/cadastro` |
+| `ALLOW_PUBLIC_REGISTRATION` | `false` | Libera o [cadastro público](#cadastro-público) em `/cadastro`. O painel tem prioridade |
 | `PUBLIC_CALCULATOR_ENABLED` | `false` | Libera a [calculadora sem login](#calculadora-rápida-sem-login) em `/calcular` |
 | `LEGAL_*` | vazio | Responsável, contato e versão dos [textos legais](#privacidade-e-termos) |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `480` | Duração da sessão, em minutos |
@@ -495,7 +495,7 @@ O painel fica em `/configuracoes`, no item "Configurações" do menu, que só ap
 
 | Aba | O que permite |
 | --- | --- |
-| Usuários | Criar contas, trocar o perfil, ativar, desativar, definir nova senha, [remover o 2FA](#verificação-em-duas-etapas-2fa) e excluir |
+| Usuários | Criar contas, trocar o perfil, ativar, desativar, definir nova senha, [remover o 2FA](#verificação-em-duas-etapas-2fa) e excluir. Ligar e desligar o [cadastro público](#cadastro-público) |
 | SMTP / E-mail | Configurar o servidor e o remetente, e enviar um e-mail de teste |
 | Termos e Privacidade | Editar o responsável, os contatos, a versão e os textos de [`/termos` e `/privacidade`](#privacidade-e-termos) |
 | Auditoria | Consultar logins, falhas, bloqueios, ações administrativas, alterações de obras e exportações, com filtros e IP completo. Os eventos ficam por 90 dias |
@@ -504,13 +504,17 @@ A exclusão é definitiva e apaga também as obras do usuário. Para apenas impe
 
 ### Cadastro público
 
-Por padrão, só o administrador cria contas. A variável **`ALLOW_PUBLIC_REGISTRATION`**, com padrão `false`, libera o cadastro em `/cadastro` e o link "Criar conta" na tela de login. Os arquivos do Compose já a repassam ao backend. Para ligar, defina no `.env`:
+Por padrão, só o administrador cria contas. O cadastro público libera a página `/cadastro` e o link "Criar conta" na tela de login.
+
+**Pelo painel (recomendado).** Em "Configurações", na aba Usuários, o cartão "Cadastro público" liga e desliga o cadastro. A mudança vale na hora, sem reiniciar nada, e fica na Auditoria. "Usar o padrão do servidor" desfaz a escolha do painel.
+
+**Pelo servidor.** A variável **`ALLOW_PUBLIC_REGISTRATION`**, com padrão `false`, vale enquanto não houver uma escolha no painel. Os arquivos do Compose já a repassam ao backend. Para ligar, defina no `.env` e [recrie o backend](#configuração):
 
 ```dotenv
 ALLOW_PUBLIC_REGISTRATION=true
 ```
 
-Depois, [recrie o backend](#configuração). Para desligar, volte a `false` e recrie de novo. As contas criadas continuam valendo.
+As contas criadas continuam valendo depois de desligar o cadastro.
 
 - **Perfil:** as contas são sempre comuns e entram logo após o cadastro.
 - **Aceite:** o formulário exige a concordância com os [termos](#privacidade-e-termos). A data e a versão aceitas ficam na conta e na Auditoria.
@@ -612,7 +616,7 @@ docker compose restart nginx                                 # 5. só no modo st
 ```
 
 - A versão em execução continua funcionando com as migrações já aplicadas.
-- A migração mais recente é a `0010_legal_settings`, e o banco completo tem 14 tabelas.
+- A migração mais recente é a `0011_instance_settings`, e o banco completo tem 15 tabelas.
 - **Não execute `alembic downgrade` em um banco com dados reais:** ele apaga as tabelas e as colunas da migração desfeita.
 
 **Sem Docker:** depois do backup e do `git pull`, repita em `backend/` o `pip install -r requirements.txt` e o `alembic upgrade head`, refaça o build do frontend e reinicie os dois serviços.
@@ -621,9 +625,10 @@ docker compose restart nginx                                 # 5. só no modo st
 
 Faça um [backup](#backup-e-restauração), volte o código ou as imagens para a versão anterior e recrie o backend e o frontend. **Mantenha o banco como está**, sem `alembic downgrade`: as versões anteriores ignoram as tabelas e as colunas que não conhecem.
 
-Dois cuidados, sobretudo ao voltar para uma versão muito antiga:
+Três cuidados, sobretudo ao voltar para uma versão muito antiga:
 
 - **Etapas novas no modo loja:** a aba Compras falha nas obras em que o orçado tem uma etapa que a versão antiga não conhece, como "Telhado e Cobertura". Antes de voltar, exclua as compras dessa etapa, desligue o módulo ou exclua o elemento e clique em "Atualizar orçado".
+- **Cadastro público:** uma versão sem o interruptor do painel usa só `ALLOW_PUBLIC_REGISTRATION`. Confira o valor antes de voltar.
 - **Configurações novas:** a versão antiga as ignora e as apaga se o cômodo ou o elemento for editado e salvo nela. Evite editar obras até retornar à versão nova.
 
 ### Limite dos logs
@@ -754,7 +759,7 @@ Antes de enviar mudanças, execute todas as verificações: testes e lint (`ruff
 
 O GitHub Actions executa a versão completa em cada pull request para a `main` e antes de publicar as imagens no GHCR. Se algo falhar, nada é publicado.
 
-O backend tem 1032 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
+O backend tem 1049 testes automatizados com `pytest`. Eles usam SQLite em memória e não acessam o PostgreSQL. Para executar só esses testes em Docker, a partir da raiz do repositório:
 
 ```bash
 docker build --target test -t calc-materiais-backend-test backend
@@ -773,14 +778,14 @@ pytest -v
 
 ### Testes de interface
 
-Os principais fluxos também são testados em um navegador (Playwright com Chromium), em 390, 768 e 1280 px de largura: são 16 cenários em 3 larguras, 48 testes no total. Só é preciso ter o Docker e, na primeira vez, acesso à internet:
+Os principais fluxos também são testados em um navegador (Playwright com Chromium), em 390, 768 e 1280 px de largura: são 18 cenários em 3 larguras, 54 testes no total. Só é preciso ter o Docker e, na primeira vez, acesso à internet:
 
 ```bash
 ./scripts/check-e2e.sh                                          # todos
 ./scripts/check-e2e.sh tests/admin.spec.ts --project=desktop    # um arquivo, em uma largura
 ```
 
-As larguras são `celular`, `tablet` e `desktop`. Os testes cobrem login, obras e lista, prévia 2D, comparativo, revisões, compras, exportação, administração, calculadora sem login e textos legais.
+As larguras são `celular`, `tablet` e `desktop`. Os testes cobrem login, obras e lista, prévia 2D, comparativo, revisões, compras, exportação, administração, cadastro público, calculadora sem login e textos legais. Os que mudam configurações de todo o site rodam por último, uma tela por vez.
 
 O script sobe um ambiente próprio, em uma rede sem saída e sem portas publicadas, e o remove ao terminar. Ele não lê o `.env` nem usa os contêineres da instalação. Se um teste falhar, as capturas de tela, os traces e os logs ficam em `e2e/test-results/`.
 

@@ -10,6 +10,7 @@ import redis
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
+from app.core.config import get_settings
 from app.core.rate_limit import LOGIN_ACCOUNT, TWO_FACTOR, Limit, client_network
 from app.core.redis import SessionStore, get_session_store
 from app.models.user import User
@@ -103,10 +104,7 @@ def test_register_and_forgot_password_group_the_64(
 ) -> None:
     monkeypatch.setattr("app.api.routes.auth.FORGOT_IP", Limit("forgot-ip-test", 2, 900))
     monkeypatch.setattr("app.api.routes.auth.REGISTER_IP", Limit("register-ip-test", 2, 900))
-    monkeypatch.setattr(
-        "app.api.routes.auth.get_settings",
-        lambda: SimpleNamespace(allow_public_registration=True, legal_version="v1"),
-    )
+    monkeypatch.setattr(get_settings(), "allow_public_registration", True)
     forgot, register = [], []
     for i in range(1, 4):
         headers = {"X-Forwarded-For": f"2001:db8:1:1::{i}"}

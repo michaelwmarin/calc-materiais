@@ -8,7 +8,7 @@ const SCREENS = [
   { name: "tablet", use: { viewport: { width: 768, height: 1024 } } },
   { name: "desktop", use: { viewport: { width: 1280, height: 900 } } },
 ];
-const SHARED = "**/termos-painel.spec.ts";
+const SHARED = "**/*-painel.spec.ts";
 
 export default defineConfig({
   testDir: "./tests",
@@ -32,14 +32,14 @@ export default defineConfig({
   },
   projects: [
     ...SCREENS.map(({ name, use }) => ({ name, use, testIgnore: SHARED })),
-    // Alteram os textos legais, que são de todo o site: rodam depois dos outros testes e uma tela por vez
+    // Alteram os textos legais e o cadastro público, que são de todo o site: rodam depois dos outros testes e uma tela por vez
     ...SCREENS.map(({ name, use }, index) => ({
-      name: `termos-${name}`,
+      name: `painel-${name}`,
       use,
       testMatch: SHARED,
       // Também dentro do arquivo: um teste apagaria o texto do outro
       fullyParallel: false,
-      dependencies: index === 0 ? SCREENS.map((screen) => screen.name) : [`termos-${SCREENS[index - 1].name}`],
+      dependencies: index === 0 ? SCREENS.map((screen) => screen.name) : [`painel-${SCREENS[index - 1].name}`],
     })),
   ],
 });

@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     )
     public_app_url: str = Field(default="https://localhost", alias="PUBLIC_APP_URL")
 
-    # Public self sign-up (POST /api/auth/register); disabled unless explicitly enabled
+    # Public self sign-up (POST /api/auth/register), while the panel has no choice of its own
     allow_public_registration: bool = Field(default=False, alias="ALLOW_PUBLIC_REGISTRATION")
     # Quick calculator without an account (POST /api/public/calculate); 404 unless explicitly enabled
     public_calculator_enabled: bool = Field(default=False, alias="PUBLIC_CALCULATOR_ENABLED")

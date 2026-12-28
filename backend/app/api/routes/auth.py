@@ -68,6 +68,7 @@ from app.schemas.auth import (
 )
 from app.services.accounts import EmailAlreadyRegisteredError, create_user_account, set_user_password
 from app.services.email import send_password_reset_email
+from app.services.instance import is_public_registration_enabled
 from app.services.legal import default_metadata, effective_metadata
 
 logger = logging.getLogger("calcmateriais.security")
@@ -110,8 +111,9 @@ def _confirm_password(request: Request, user: User, password: str, error: str) -
     clear_hits(PASSWORD_CONFIRM, user.id)
 
 
-def require_public_registration() -> None:
-    if not get_settings().allow_public_registration:
+def require_public_registration(db: Session = Depends(get_db)) -> None:
+    """Read on every request: closing the sign-up in the panel takes effect at once."""
+    if not is_public_registration_enabled(db):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="O cadastro público está desativado. Solicite acesso ao administrador.",
@@ -120,16 +122,22 @@ def require_public_registration() -> None:
 
 @router.get("/config", response_model=PublicAuthConfig)
 def public_auth_config(db: Session = Depends(get_db)) -> PublicAuthConfig:
-    cfg = get_settings()
+    # The login screen needs an answer even without the database
     try:
         legal = effective_metadata(db)
     except SQLAlchemyError as exc:
-        # The login screen depends on the flags below, which do not need the database
+        db.rollback()  # PostgreSQL refuses the next query otherwise
         logger.error("Dados legais não lidos do banco (%s); usando os do ambiente.", type(exc).__name__)
         legal = default_metadata()
+    try:
+        registration = is_public_registration_enabled(db)
+    except SQLAlchemyError as exc:
+        # Not the environment: the administrator may have closed the sign-up, which would fail anyway
+        logger.error("Cadastro público não lido do banco (%s); mostrado como desligado.", type(exc).__name__)
+        registration = False
     return PublicAuthConfig(
-        allow_public_registration=cfg.allow_public_registration,
-        public_calculator_enabled=cfg.public_calculator_enabled,
+        allow_public_registration=registration,
+        public_calculator_enabled=get_settings().public_calculator_enabled,
         **legal.model_dump(),
     )
 

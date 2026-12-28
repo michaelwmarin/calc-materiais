@@ -68,6 +68,14 @@ export interface LegalSettings {
   open_source_preset: Record<"operator_name" | "document" | "terms_body" | "privacy_body", string>;
 }
 
+/** Cadastro público: a escolha do painel ou, sem ela (`saved` nulo), o valor do servidor */
+export interface RegistrationSettings {
+  effective: boolean;
+  saved: boolean | null;
+  server_default: boolean;
+  updated_at: string | null;
+}
+
 export interface AuthResponse {
   requires_2fa: boolean;
   temp_token: string | null;

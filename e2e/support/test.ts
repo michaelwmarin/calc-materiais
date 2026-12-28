@@ -129,7 +129,7 @@ interface Fixtures {
 }
 
 export const test = base.extend<Fixtures>({
-  account: async ({ page }, use, info) => use(new Account(page, info.project.name.replace("termos-", ""))),
+  account: async ({ page }, use, info) => use(new Account(page, info.project.name.replace("painel-", ""))),
   api: async ({ page }, use) => use(new Api(page)),
   // auto: vale para todos os testes, mesmo os que não a citam
   watcher: [

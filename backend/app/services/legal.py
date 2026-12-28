@@ -3,12 +3,12 @@
 from datetime import UTC, datetime
 
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models.legal import LEGAL_SETTINGS_ID, LegalSettings
 from app.schemas.legal import LegalDefaults, LegalMetadata, LegalSettingsUpdate, PublicLegal
+from app.services.singleton import get_singleton_for_update
 
 METADATA_FIELDS = ("operator_name", "contact_email", "contact_url", "document", "version")
 BODY_FIELDS = ("terms_body", "privacy_body")
@@ -57,22 +57,9 @@ def public_legal(db: Session) -> PublicLegal:
     )
 
 
-def _get_for_update(db: Session) -> LegalSettings:
-    row = db.get(LegalSettings, LEGAL_SETTINGS_ID, with_for_update=True, populate_existing=True)
-    if row is None:
-        try:
-            with db.begin_nested():
-                row = LegalSettings(id=LEGAL_SETTINGS_ID)
-                db.add(row)
-        except IntegrityError:
-            # Another administrator made the first save at the same time
-            row = db.get_one(LegalSettings, LEGAL_SETTINGS_ID, with_for_update=True, populate_existing=True)
-    return row
-
-
 def save_legal_settings(db: Session, payload: LegalSettingsUpdate, admin_id: str) -> list[str]:
     """Replace every field and return the names of those that changed."""
-    row = _get_for_update(db)
+    row = get_singleton_for_update(db, LegalSettings, LEGAL_SETTINGS_ID)
     changed = [name for name, value in payload.model_dump().items() if getattr(row, name) != value]
     if changed:
         for name in changed:

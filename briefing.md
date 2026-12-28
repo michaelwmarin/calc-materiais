@@ -21,8 +21,8 @@ O repositório está configurado com licença MIT. Identificadores de exemplo e 
 | Sessões | Redis 7 com AOF (serviço `redis`) | Identificadores (`jti`) dos tokens encerrados no logout, até a expiração, e contadores de tentativas de autenticação |
 | Rede | `calc-materiais_default` | Somente o Nginx publica portas. Atrás do Hub, o proxy externo entra nesta rede |
 | Volumes | `calc-materiais_postgres_data` e `calc-materiais_redis_data` | Dados do banco e do Redis |
-| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **1032 testes**, em SQLite na memória |
-| Testes de interface | Playwright `1.66` e Chromium do Alpine, em `e2e/` | 16 cenários em 3 larguras (**48 testes**), contra as imagens finais, com PostgreSQL e Redis descartáveis. Fora do `check.sh` |
+| Testes | `pytest` no estágio `test` da imagem do backend, com `backend/` montado | Suíte backend com **1049 testes**, em SQLite na memória |
+| Testes de interface | Playwright `1.66` e Chromium do Alpine, em `e2e/` | 18 cenários em 3 larguras (**54 testes**), contra as imagens finais, com PostgreSQL e Redis descartáveis. Fora do `check.sh` |
 | CI | GitHub Actions (`ci.yml`) | Executa `scripts/check.sh` em pull requests e antes de cada publicação |
 | CI, sob demanda | GitHub Actions (`e2e.yml`) | Executa `scripts/check-e2e.sh`, só por disparo manual |
 | Publicação | GitHub Actions (`docker-publish.yml`) | Constrói e publica as imagens no GHCR, para `amd64` e `arm64`, somente se o `ci.yml` passar |
@@ -77,7 +77,7 @@ calc-materiais/
 ├── docker-compose.yml                   # Os 5 serviços, com build local
 ├── docker-compose.ghcr.yml              # Os 5 serviços, com imagens prontas do GHCR (somente na raiz)
 ├── backend/
-│   ├── alembic/versions/                # Migrations (0001 a 0010)
+│   ├── alembic/versions/                # Migrations (0001 a 0011)
 │   ├── app/
 │   │   ├── main.py                      # Criação da aplicação, CORS e registro de routers
 │   │   ├── cli.py                       # seed-admin, reset-password e purge-audit
@@ -89,13 +89,13 @@ calc-materiais/
 │   │   │   ├── audit.py                 # audit(): log de texto e envio do evento para a tabela
 │   │   │   ├── audit_store.py           # Fila, gravação, proteção contra enxurrada e retenção
 │   │   │   └── database.py              # Conexão com o PostgreSQL
-│   │   ├── models/                      # user.py, project.py, room.py, element.py, setting.py, reset_token.py, audit_event.py, purchase.py, branding.py e legal.py
+│   │   ├── models/                      # user.py, project.py, room.py, element.py, setting.py, reset_token.py, audit_event.py, purchase.py, branding.py, legal.py e instance.py
 │   │   ├── schemas/
 │   │   │   ├── fields.py                # Regras de nome e senha compartilhadas
 │   │   │   ├── calculation.py           # Configuração e resultado dos módulos, dos vãos e da lista
 │   │   │   ├── element.py               # Elementos fora dos cômodos: tipos e concreto
 │   │   │   ├── roof.py                  # Telhado: configuração, geometria e resultado
-│   │   │   └── auth.py, user.py, project.py, room.py, setting.py, audit.py, purchase.py, comparison.py, revision.py, branding.py, legal.py
+│   │   │   └── auth.py, user.py, project.py, room.py, setting.py, audit.py, purchase.py, comparison.py, revision.py, branding.py, legal.py, instance.py
 │   │   ├── api/
 │   │   │   ├── deps.py                  # Sessão, cookie e require_admin
 │   │   │   └── routes/                  # auth.py, users.py, settings.py, templates.py, projects.py, rooms.py, elements.py, purchases.py, comparisons.py, revisions.py, branding.py, legal.py, public.py, audit_logs.py e health.py
@@ -120,13 +120,15 @@ calc-materiais/
 │   │       ├── revisions.py             # Snapshot da obra e o que mudou entre dois deles
 │   │       ├── branding.py              # Tratamento da logo e marca do dono da obra
 │   │       ├── legal.py, legal_preset.py # Textos legais em vigor (banco → `LEGAL_*`) e modelo open source
+│   │       ├── instance.py              # Cadastro público em vigor (banco → `.env`)
+│   │       ├── singleton.py             # Tabelas de uma linha só: leitura com trava e primeira gravação
 │   │       ├── openings.py              # Portas e janelas em texto, para o PDF: detalhamento e resumo
 │   │       ├── exporter.py              # PDF (ReportLab) e CSV
 │   │       ├── formatting.py            # Números e datas em PT-BR, sem depender do locale
 │   │       ├── accounts.py              # Criação de contas pelo painel e pelo cadastro público
 │   │       ├── templates.py             # 3 obras-modelo e 5 modelos de cômodo
 │   │       └── email.py                 # Configuração e envio SMTP
-│   └── tests/                           # 33 arquivos de teste pytest
+│   └── tests/                           # 34 arquivos de teste pytest
 ├── frontend/src/
 │   ├── app/
 │   │   ├── page.tsx                     # Redireciona para /obras
@@ -158,6 +160,7 @@ calc-materiais/
 │   │   ├── WaterproofingSummary.tsx     # Impermeabilização no cartão do cômodo
 │   │   ├── DrywallCeilingSummary.tsx, DrywallWallSummary.tsx # Forro e parede de drywall no cartão do cômodo
 │   │   ├── legal/                       # Rodapé, páginas de texto, LegalTextRenderer (texto puro em JSX) e LegalSettingsSection (painel)
+│   │   ├── settings/                    # PublicRegistrationCard: interruptor do cadastro público
 │   │   ├── compare/                     # Comparativo: atalhos, campos de cada cenário e resultado
 │   │   ├── revisions/                   # Revisões: formulário, lista, comparação, mudanças nas medidas e aviso da restauração
 │   │   ├── MaterialDiffTable.tsx        # Duas listas de materiais lado a lado, sem saber de onde vêm
@@ -200,11 +203,12 @@ calc-materiais/
 * **`purchase_entries`** (`0004`): compras parciais: `quantity`, `unit_price` (só quando foi o valor informado), `total_paid`, `purchased_on`, `supplier` e `note`. Quantidades e valores usam `Numeric`. As três tabelas seguem a exclusão da obra por `ON DELETE CASCADE`, sem `relationship` em `Project`.
 * **`user_branding`** (migração `0005`): `user_id` (chave primária, FK `CASCADE`), `company_name`, `phone`, `email`, `website`, `registration`, `logo_bytes` (até 1 MB no envio, regravada em no máximo 800x400 px), `logo_content_type`, `logo_updated_at` e `updated_at`. Sem `relationship` em `User`.
 * **`legal_settings`** (migração `0010`): linha única (`id = 1`, com `CHECK`), criada no primeiro salvamento. `operator_name` (160), `contact_email` (254), `contact_url` (500), `document` (40), `version` (40; a API aceita 32), `terms_body` e `privacy_body` (texto; a API aceita 20.000 caracteres), `updated_at` e `updated_by_user_id` (FK `SET NULL`). Tudo anulável: vazio significa sem personalização.
+* **`instance_settings`** (migração `0011`): linha única (`id = 1`, com `CHECK`), criada na primeira escolha. `public_registration_enabled` (booleano; nulo usa `ALLOW_PUBLIC_REGISTRATION`), `updated_at` e `updated_by_user_id` (FK `SET NULL`).
 * **`projects`**: `id`, `owner_id` (FK `CASCADE`), `name` (180), `usage_type` (`RESIDENCIAL`, `COMERCIAL` ou `REFORMA`), `notes`, `technical_responsible` (180), `art_rrt_number` (80), `permit_number` (80), `address` (255), `created_at`, `updated_at`.
 * **`rooms`**: `id`, `project_id` (FK `CASCADE`), `name` (140), `surface_type` (`AMBIENTE` ou `MURO`), `width_m`, `length_m`, `ceiling_height_m`, `openings_area_m2`, `masonry_config`, `plaster_config`, `tiling_config`, `painting_config` e `extras_config` (JSON; a última, da migração `0006`, é nula nos cômodos antigos), `created_at`, `updated_at`.
 * **`project_elements`** (migração `0007`): elementos da obra fora dos cômodos: `id`, `project_id` (FK `CASCADE`, com índice), `element_type` (`CONCRETO` ou `TELHADO`), `name` (140), `config` (JSON validado pelo tipo), `created_at`, `updated_at`. Um tipo desconhecido é ignorado na leitura e mantido no banco e na duplicação, para o rollback de uma versão futura.
 * **`project_revisions`** (migração `0008`): `id`, `project_id` (FK `CASCADE`, com índice), `revision_number` (único por obra), `note` (120), `global_loss_pct`, `inputs_snapshot` e `materials_snapshot` (JSON) e `created_at`. `Project` não tem relação com ela no ORM: a exclusão depende do `ON DELETE CASCADE`.
-* Migrations com Alembic: `alembic upgrade head`, executado pelo `setup.sh` e nas atualizações. O backend não altera o banco ao iniciar. A `0006` deve ser aplicada **antes** de subir o código que a usa: sem a coluna, toda leitura de `rooms` responde 500, embora login e `/api/health` continuem normais. O código anterior funciona com ela, e o rollback não exige `downgrade`, que apagaria os vãos e acabamentos salvos. A `0007` segue a mesma ordem: sem `project_elements`, o código a partir de `0ab0ac1` responde 500 em tudo que lê obras, e criar uma obra responde 500 depois de já tê-la gravado; o código de `9df4ee1` funciona com a tabela, com resultados idênticos. A `0008` também vai antes do código, mas sem ela só as rotas de revisões falham. O backup passa de 12 para 13 tabelas. A `0009` e a `0010` seguem a mesma ordem; o efeito de cada uma está na seção 6. Com a `0010`, o banco e o backup têm 14 tabelas. Nas mais antigas, a falta afeta só um recurso: sem a `0003`, a aba Auditoria; sem a `0004`, a aba Compras; sem a `0005`, a seção "Identidade no PDF", e os PDFs saem sem marca. Desfazer a `0007` apagaria os elementos cadastrados.
+* Migrations com Alembic: `alembic upgrade head`, executado pelo `setup.sh` e nas atualizações. O backend não altera o banco ao iniciar. A `0006` deve ser aplicada **antes** de subir o código que a usa: sem a coluna, toda leitura de `rooms` responde 500, embora login e `/api/health` continuem normais. O código anterior funciona com ela, e o rollback não exige `downgrade`, que apagaria os vãos e acabamentos salvos. A `0007` segue a mesma ordem: sem `project_elements`, o código a partir de `0ab0ac1` responde 500 em tudo que lê obras, e criar uma obra responde 500 depois de já tê-la gravado; o código de `9df4ee1` funciona com a tabela, com resultados idênticos. A `0008` também vai antes do código, mas sem ela só as rotas de revisões falham. O backup passa de 12 para 13 tabelas. A `0009` e a `0010` seguem a mesma ordem; o efeito de cada uma está na seção 6. Com a `0010`, o banco e o backup têm 14 tabelas; com a `0011`, 15. Nas mais antigas, a falta afeta só um recurso: sem a `0003`, a aba Auditoria; sem a `0004`, a aba Compras; sem a `0005`, a seção "Identidade no PDF", e os PDFs saem sem marca. Desfazer a `0007` apagaria os elementos cadastrados.
 
 ## 5. Rotas da API (prefixo `/api`)
 
@@ -213,7 +217,7 @@ Atrás do Hub, os endereços externos recebem também o prefixo `/materiais`.
 | Método e Rota | Proteção | Função |
 | --- | --- | --- |
 | `GET /health` · `GET /api/health` | Pública | Estado do backend, do banco e do Redis |
-| `GET /api/auth/config` | Pública | Booleanos `allow_public_registration` e `public_calculator_enabled` e os metadados legais em vigor (`legal_operator_name`, `legal_contact_email`, `legal_contact_url`, `legal_document`, `legal_version`). Não traz os textos. Se a leitura do banco falhar, responde com os valores de `LEGAL_*` |
+| `GET /api/auth/config` | Pública | Booleanos `allow_public_registration` (valor em vigor: painel ou `.env`) e `public_calculator_enabled` e os metadados legais em vigor (`legal_operator_name`, `legal_contact_email`, `legal_contact_url`, `legal_document`, `legal_version`). Não traz os textos. Se a leitura do banco falhar, responde com os valores de `LEGAL_*` e com o cadastro desligado |
 | `GET /api/legal` | Pública | Os mesmos metadados, `terms_body` e `privacy_body` (`null` = texto padrão), `has_custom_terms` e `has_custom_privacy` |
 | `POST /api/public/calculate` | Pública + flag | Calculadora rápida: um cômodo, com os limites de `RoomCreate`, sem sessão e sem banco. `404` desativada, `413` acima de 64 KB, `415` fora de `application/json`, `422` dados inválidos ou campo desconhecido, `429` com `Retry-After`, `503` sem o Redis |
 | `POST /api/auth/register` | Pública + flag | Cria conta comum e inicia a sessão. `403` desativado, `409` e-mail já usado, `422` dados inválidos |
@@ -224,6 +228,7 @@ Atrás do Hub, os endereços externos recebem também o prefixo `/materiais`.
 | `GET/POST /api/users` · `PATCH/DELETE /api/users/{id}` · `POST /api/users/{id}/reset-password` | Admin | Gestão de contas. A exclusão remove também as obras |
 | `POST /api/users/{id}/2fa/disable` | Admin | Remove o 2FA de outro usuário e encerra as sessões dele. `400` para a própria conta, `404` inexistente, `409` sem 2FA ativo |
 | `GET/PUT /api/settings/legal` | Admin | Textos legais: valores salvos, valores do ambiente, valores em vigor, data da alteração e modelo open source. O `PUT` substitui todos os campos (ausente ou vazio limpa) e recusa campo desconhecido. Gera `legal_settings_updated`, só com os nomes dos campos alterados e a versão em vigor |
+| `GET/PUT /api/settings/registration` | Admin | Cadastro público: `effective`, `saved` (`true`, `false` ou `null`), `server_default` e `updated_at`. O `PUT` exige `public_registration_enabled`, booleano ou `null` (volta ao `.env`). Gera `instance_settings_updated` só quando a escolha muda |
 | `GET/PUT /api/settings/smtp` · `POST /api/settings/smtp/test` | Admin | Configuração de SMTP e e-mail de teste; a senha nunca é retornada |
 | `GET /api/admin/audit-logs` | Admin | Auditoria, do mais recente ao mais antigo. Aceita `page`, `page_size` (até 100), `days` (padrão 7, até 90), `event_type`, `status` e `q` (usuário, IP ou recurso) |
 | `GET /api/templates` · `POST /api/templates/{slug}/clone` | Auth | Lista as obras-modelo e cria uma obra a partir delas |
@@ -307,7 +312,9 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Duplicar obra**: a cópia recebe o sufixo ` (Cópia)`, com o nome cortado para caber em 180 caracteres, e mantém a ordem e as configurações dos cômodos e dos elementos. ART/RRT e alvará ficam em branco.
 * **Autenticação**: senhas com bcrypt, sessão em cookie `HttpOnly`, `Secure` e `SameSite=Lax`, e logout que invalida o token no Redis. Trocar ou redefinir a senha incrementa `token_version` e invalida os tokens anteriores.
 * **Limites de tentativas** (`rate_limit.py`, tabela no `README.md`): contados no Redis, com IPv6 agrupado por `/64`. O limite de login por conta não vale para redes em que ela concluiu um login nos últimos 30 dias (`remember_network()`, chamado só depois do 2FA). Sem o Redis, as rotas que dependem dos limites respondem `503`; as sessões abertas continuam.
-* **Cadastro público (`/cadastro`)**: controlado por `ALLOW_PUBLIC_REGISTRATION`, desligado por padrão e lido ao iniciar o backend. Ignora qualquer `role` enviado e usa as mesmas regras do painel (`accounts.py` e `fields.py`). O e-mail não é confirmado.
+* **Cadastro público (`/cadastro`)**: controlado pelo painel ou, sem escolha nele, por `ALLOW_PUBLIC_REGISTRATION`, desligado por padrão. Ignora qualquer `role` enviado e usa as mesmas regras do painel (`accounts.py` e `fields.py`). O e-mail não é confirmado.
+* **Interruptor do cadastro** (`services/instance.py`, cartão `PublicRegistrationCard`): o banco é lido a cada pedido, e desligar vale na hora. Toda ação que abre o cadastro passa pela confirmação, inclusive voltar a um padrão ligado no servidor; desligar é direto. Sem limite próprio nas rotas do painel; o cadastro mantém 10 pedidos por hora por IP (`REGISTER_IP`), além do limite do proxy.
+* **Ordem e rollback do Lote 27**: backup, `0011`, backend, frontend. Sem a `0011`, o login funciona, `/auth/config` mostra o cadastro desligado e `/auth/register` responde `500`. `f4c94f5` funciona com a `0011` aplicada, mas **ignora a escolha do painel e usa só o `.env`**: conferir `ALLOW_PUBLIC_REGISTRATION` antes de voltar. Não executar `downgrade`.
 * **Aceite dos termos**: `RegisterRequest` só aceita `accepted_terms` igual a `true`; ausente ou diferente, responde `422` com texto em português. A versão gravada vem do servidor, nunca do navegador, e segue também para o evento `user_registered`. O sistema não pede novo aceite quando a versão muda.
 * **Textos legais** (`/privacidade` e `/termos`): descrevem o comportamento real. Mudou um cookie, um prazo de retenção ou um dado guardado, mude o texto e `LEGAL_VERSION` (`config.py`) no mesmo commit. O responsável vem de `LEGAL_*`, em `/api/auth/config`, e é público. O Compose não repassa essas variáveis: ver o `README.md`.
 * **Cookies**: um só, `calcmateriais_session` (`HttpOnly`, `SameSite=Lax`, `Secure`, 8 horas, restrito ao prefixo). Não há cookie de CSRF, porque a proteção é por `Origin`, nem `localStorage` ou recurso de outro site.
@@ -336,8 +343,8 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Auditoria** (`audit.py` e `audit_store.py`): `audit()` escreve no log e põe o evento numa fila em memória; uma thread grava na tabela com sessão própria, então uma falha do banco não afeta a requisição. Eventos provocáveis de fora têm teto de 20 por hora por origem (IPv4, `/64` ou conta) e 1.000 por dia no total; o excesso vira resumos em 1, 10, 100 etc. eventos descartados. A contagem usa o Redis, com memória como alternativa. A limpeza roda ao iniciar e a cada 6 horas. Um evento novo precisa de regra em `EVENT_RULES`, se for frequente, e de rótulo em `AuditLogPanel.tsx`.
 * **Operação com prefixo**: rotas, redirecionamentos, favicon e API verificados em `/materiais` atrás de proxy externo, sem loop de barra final.
 * **Instalação sem Docker**: roteiro do `README.md` executado do início ao fim com PostgreSQL, Redis e Caddy, incluindo backup e restauração com `pg_dump` e `pg_restore`.
-* **Suíte de testes**: **1032 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
-* **Testes de interface** (`scripts/check-e2e.sh`): monta as imagens finais com a tag `:e2e`, sem tocar nas `latest`, e sobe PostgreSQL, Redis, dois backends (calculadora desligada e ligada), frontend e Nginx. Todos dividem a rede de um contêiner criado com `--network none`: só existe o endereço local, sem portas publicadas nem caminho até a produção. O script confere isso antes de gravar dados. Os segredos são gerados a cada execução, e o `trap` remove os contêineres mesmo em erro.
+* **Suíte de testes**: **1049 testes Pytest passando** em Python 3.12, cobrindo cálculo, arredondamento, lista de compras, exportação, formatação, autenticação, sessões, cadastro e isolamento de obras entre usuários. O `next build` inclui lint e verificação de tipos.
+* **Testes de interface** (`scripts/check-e2e.sh`): monta as imagens finais com a tag `:e2e`, sem tocar nas `latest`, e sobe PostgreSQL, Redis, dois backends (calculadora desligada e ligada), frontend e Nginx. Todos dividem a rede de um contêiner criado com `--network none`: só existe o endereço local, sem portas publicadas nem caminho até a produção. O script confere isso antes de gravar dados. Os segredos são gerados a cada execução, e o `trap` remove os contêineres mesmo em erro. Os arquivos `*-painel.spec.ts` mudam configurações de todo o site: rodam por último, uma tela por vez, nos projetos `painel-*`. Não usar `--no-deps` com mais de um deles, porque uma tela interferiria na outra.
 * **Tabelas dos testes de interface**: criadas pelos modelos (`create_all`), e não pelo Alembic. A suíte não testa migrações.
 * **Vigia do console** (`e2e/support/test.ts`): reprova o teste por erro no console, exceção ou diálogo nativo. O navegador registra toda resposta de erro, então cada cenário libera, por rota e status, só as que provoca. Capturas, traces e logs ficam em `e2e/test-results/`, só em falha.
 * **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (`amd64` e `arm64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`. Jobs: `checks`, `build` (componente × arquitetura, em `ubuntu-latest` e `ubuntu-24.04-arm`, com envio só por digest) e `merge` (confere as duas arquiteturas e cria as tags com `imagetools create`). Os digests passam entre os jobs em artefatos `digests-<componente>-<arquitetura>`. No GHCR, as imagens sem tag fazem parte do manifesto e não devem ser apagadas. **O workflow está na `main` (`b5e90a1`), mas os jobs `arm64` e `multi-arch` ainda aguardam a confirmação de uma execução verde no GitHub Actions.**
@@ -393,6 +400,10 @@ Os 18 itens planejados, das Fases 1 a 5, estão concluídos e em produção. Est
 - **Logs:** o `systemd-journald` usa `MaxRetentionSec=14day`, `MaxFileSec=1day` e `SystemMaxUse=500M`. Além do `backend`, o `proxy-nginx-1` também usa o driver `journald`. O `json-file` limita só o espaço, e não o prazo.
 - **Imagens de retorno**, com um script para cada, fora do repositório: `:pre-lote16` (`7f233ff`), `:pre-lote17` (`600b9c5`), `:pre-lote18` (`f54f37c`), `:pre-lote21` (`208bca7`), `:pre-lote19` (`d8c1144`), `:pre-lote20` (`8f6af53`), `:pre-lote22a` (`812c0a1`), `:pre-lote23` (`d10a41c`), `:pre-lote24-25` (`b9bad54`) e `:pre-lote26` (`c349e06`).
 
+### Lote 27, ainda não publicado
+
+Interruptor do cadastro público na aba Usuários, com a migração `0011_instance_settings`. Concluído localmente, com 1049 testes no backend e 54 de interface. No deploy, aplicar a `0011` antes do backend novo; o banco e o backup passarão de 14 para 15 tabelas. Retorno para `f4c94f5`, sem desfazer a migração.
+
 ### Deploy do Lote 26 (2026-12-27)
 
 - **Troca:** build em 11 s e até 6 s de indisponibilidade, com 6 respostas `502`, todas nesse intervalo.
@@ -433,13 +444,14 @@ Os 18 itens planejados, das Fases 1 a 5, estão concluídos e em produção. Est
 | 24 | Privacidade, termos, rodapé e aceite no cadastro | `cc62121` | `0009` | `b9bad54` |
 | 25 | Portas e janelas no PDF; publicado junto com o 24 | `c349e06` | Não | `b9bad54` |
 | 26 | Termos, privacidade e contato pelo painel | `f4c94f5` | `0010` | `c349e06` |
+| 27 | Interruptor do cadastro público no painel | Não publicado | `0011` | `f4c94f5` |
 
 Os lotes estão na ordem de execução. Os 22B e 22C estão na `main` e não exigem deploy; **o 22C aguarda a confirmação dos jobs `arm64` e `multi-arch` verdes no GitHub Actions**.
 
-| Testes | 22A e 22B | 23 | 24 | 25 | 26 |
-| --- | --- | --- | --- | --- | --- |
-| Backend (`pytest`) | 945 | 951 | 966 | 980 | 1032 |
-| Interface (Playwright) | 24, no 22B | 27 | 39 | 39 | 48 |
+| Testes | 22A e 22B | 23 | 24 | 25 | 26 | 27 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Backend (`pytest`) | 945 | 951 | 966 | 980 | 1032 | 1049 |
+| Interface (Playwright) | 24, no 22B | 27 | 39 | 39 | 48 | 54 |
 
 **Itens anteriores ao Lote 14:**
 
@@ -461,7 +473,7 @@ Os lotes estão na ordem de execução. Os 22B e 22C estão na `main` e não exi
 
 ### Cuidados ao voltar de versão
 
-- **Nunca desfazer a `0008`, a `0009` nem a `0010`:** o `downgrade` apagaria as revisões, os aceites ou os textos legais. As versões anteriores funcionam com elas aplicadas.
+- **Nunca desfazer a `0008`, a `0009`, a `0010` nem a `0011`:** o `downgrade` apagaria as revisões, os aceites, os textos legais ou a escolha do cadastro público. As versões anteriores funcionam com elas aplicadas.
 - **Etapas novas no orçado do modo loja:** uma versão que não conhece a etapa gravada responde `500` em Compras daquela obra. Para evitar, ainda na versão nova, excluir as compras dessas etapas, desligar o módulo nos cômodos (no concreto e no telhado, anotar e excluir os elementos) e clicar em "Atualizar orçado". As etapas em uso aparecem com:
 
   ```bash
@@ -470,12 +482,14 @@ Os lotes estão na ordem de execução. Os 22B e 22C estão na `main` e não exi
 
 - **Campos descartados na versão antiga:** os dos Lotes 18 (`reinforcement_*`, `sand_bulking_pct` e `purpose`), 19 (`drywall_wall` e acessórios do forro) e 23 (`door_type`, `door_side` e `door_swing`), além da posição dos vãos (Lote 15), são ignorados na leitura e **se perdem se o cômodo ou o elemento for editado e salvo durante a reversão**. Sem edição, voltam com a versão nova.
 - **Orçado durante a reversão dos Lotes 18 e 19:** não clicar em "Atualizar orçado", que tiraria do orçado os itens que a versão antiga não conhece.
+- **Cadastro público na reversão do Lote 27:** a versão antiga usa só `ALLOW_PUBLIC_REGISTRATION`. Um cadastro desligado pelo painel reabre se o `.env` estiver com `true`.
 - **Cadastros durante a reversão do Lote 24:** ficam sem o registro do aceite.
 
 Os testes de cada retorno estão na seção 6.
 
 ### Pendências ativas
 
+- [ ] **Lote 27:** commit e deploy, com a `0011` antes do backend.
 - [ ] **Termos e Privacidade:** preencher a aba em Configurações. O modelo open source é um ponto de partida: revisar o texto antes de salvar.
 - [ ] **Prazo dos registros técnicos em `/privacidade`:** por volta de 2027-01-03, confirmar o primeiro descarte por idade do `journald`. Só então publicar "cerca de 15 dias", citando o teto de 500 MB, que pode encurtar o prazo, e deixando claro que a Auditoria (`audit_events`) é outro registro, guardado por 90 dias.
 - [ ] **Rotação de logs:** faltam `calc-eletrica`, `postgres` e `redis`.

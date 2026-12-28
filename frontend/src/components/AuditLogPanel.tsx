@@ -32,6 +32,7 @@ const EVENT_LABELS: Record<string, string> = {
   user_deleted: "Usuário excluído",
   smtp_updated: "SMTP alterado",
   legal_settings_updated: "Termos e privacidade atualizados",
+  instance_settings_updated: "Cadastro público ligado ou desligado",
   rate_limited: "Limite de tentativas atingido",
   admin_denied: "Acesso de administrador negado",
   cross_site_blocked: "Origem não autorizada",
@@ -82,6 +83,7 @@ const DETAIL_LABELS: Record<string, string> = {
   limit: "limite",
   method: "método",
   project_id: "obra",
+  public_registration: "cadastro público",
   purchase: "compra",
   recreated: "recriados",
   removed: "removidos",
@@ -91,12 +93,19 @@ const DETAIL_LABELS: Record<string, string> = {
   size: "tamanho em bytes",
   active: "ativo",
   rooms: "cômodos",
+  source: "definido por",
   source_project: "obra de origem",
   stage: "etapa",
   template: "modelo",
   terms_version: "versão dos termos",
   two_factor: "com 2FA",
   updated: "atualizados",
+};
+
+/** Textos dos detalhes gravados como código. */
+const DETAIL_VALUES: Record<string, Record<string, string>> = {
+  public_registration: { on: "ligado", off: "desligado" },
+  source: { panel: "painel", server: "padrão do servidor" },
 };
 
 const INITIAL: AuditLogFilters = { page: 1, pageSize: 25, days: 7, eventType: "", status: "", q: "" };
@@ -109,6 +118,7 @@ function describeDetails({ details }: AuditEvent): string {
   const parts = Object.entries(rest).map(([key, value]) => {
     let text = typeof value === "boolean" ? (value ? "sim" : "não") : String(value);
     if (key === "stage") text = STAGE_LABELS[value as ConstructionStage] ?? text;
+    text = DETAIL_VALUES[key]?.[text] ?? text;
     return `${DETAIL_LABELS[key] ?? key}: ${text}`;
   });
   if (suppressed !== undefined) {

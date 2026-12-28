@@ -1,4 +1,4 @@
-"""Admin settings of the instance: SMTP and legal texts."""
+"""Admin settings of the instance: SMTP, legal texts and public sign-up."""
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
@@ -8,9 +8,11 @@ from app.core.audit import audit
 from app.core.database import get_db
 from app.models.legal import LEGAL_SETTINGS_ID, LegalSettings
 from app.models.user import User
+from app.schemas.instance import RegistrationSettingsOut, RegistrationSettingsUpdate
 from app.schemas.legal import LegalPreset, LegalSaved, LegalSettingsOut, LegalSettingsUpdate
 from app.schemas.setting import SmtpSettingsIn, SmtpSettingsOut, SmtpTestRequest
 from app.services.email import load_smtp_config, save_smtp_config, send_email
+from app.services.instance import registration_settings, save_registration
 from app.services.legal import effective_metadata, legal_defaults, save_legal_settings
 from app.services.legal_preset import OPEN_SOURCE_OPERATOR, OPEN_SOURCE_PRIVACY, OPEN_SOURCE_TERMS
 
@@ -115,5 +117,34 @@ def update_legal_settings(
             admin=admin_id,
             fields=",".join(changed),
             terms_version=result.effective.legal_version,
+        )
+    return result
+
+
+@router.get("/registration", response_model=RegistrationSettingsOut)
+def get_registration_settings(
+    _: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> RegistrationSettingsOut:
+    return registration_settings(db)
+
+
+@router.put("/registration", response_model=RegistrationSettingsOut)
+def update_registration_settings(
+    payload: RegistrationSettingsUpdate,
+    request: Request,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> RegistrationSettingsOut:
+    admin_id = admin.id
+    changed = save_registration(db, payload.public_registration_enabled, admin_id)
+    result = registration_settings(db)
+    if changed:
+        audit(
+            "instance_settings_updated",
+            request,
+            admin=admin_id,
+            public_registration="on" if result.effective else "off",
+            source="server" if result.saved is None else "panel",
         )
     return result

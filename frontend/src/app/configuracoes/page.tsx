@@ -18,6 +18,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { LegalSettingsSection } from "@/components/legal/LegalSettingsSection";
 import { Modal } from "@/components/Modal";
+import { PublicRegistrationCard } from "@/components/settings/PublicRegistrationCard";
 import { api, ApiError } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { SmtpSettings, UserAdminItem, UserRole } from "@/types/domain";
@@ -334,6 +335,7 @@ export default function ConfiguracoesPage() {
 
         {activeTab === "legal" ? null : activeTab === "users" ? (
           <div className="space-y-4">
+            <PublicRegistrationCard />
             {usersError && (
               <div className="rounded-md border border-[#FECACA] bg-[#FEF2F2] px-4 py-3 text-sm text-[#B91C1C]">
                 {usersError}

@@ -12,6 +12,7 @@ import type {
   ElementPayload,
   LegalField,
   LegalSettings,
+  RegistrationSettings,
   ProjectDetail,
   ProjectPayload,
   ProjectSummary,
@@ -199,6 +200,13 @@ export const api = {
   getLegalSettings: () => request<LegalSettings>("/api/settings/legal"),
   updateLegalSettings: (payload: Record<LegalField, string>) =>
     request<LegalSettings>("/api/settings/legal", { method: "PUT", body: JSON.stringify(payload) }),
+  getRegistrationSettings: () => request<RegistrationSettings>("/api/settings/registration"),
+  /** `null` volta ao valor do servidor. */
+  updateRegistrationSettings: (public_registration_enabled: boolean | null) =>
+    request<RegistrationSettings>("/api/settings/registration", {
+      method: "PUT",
+      body: JSON.stringify({ public_registration_enabled }),
+    }),
   getSmtp: () => request<SmtpSettings>("/api/settings/smtp"),
   updateSmtp: (payload: {
     host: string;
