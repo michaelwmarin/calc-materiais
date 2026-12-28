@@ -347,7 +347,7 @@ A sessão é um JWT (`HS256`) enviado no cookie `calcmateriais_session` ou em `A
 * **Testes de interface** (`scripts/check-e2e.sh`): monta as imagens finais com a tag `:e2e`, sem tocar nas `latest`, e sobe PostgreSQL, Redis, dois backends (calculadora desligada e ligada), frontend e Nginx. Todos dividem a rede de um contêiner criado com `--network none`: só existe o endereço local, sem portas publicadas nem caminho até a produção. O script confere isso antes de gravar dados. Os segredos são gerados a cada execução, e o `trap` remove os contêineres mesmo em erro. Os arquivos `*-painel.spec.ts` mudam configurações de todo o site: rodam por último, uma tela por vez, nos projetos `painel-*`. Não usar `--no-deps` com mais de um deles, porque uma tela interferiria na outra.
 * **Tabelas dos testes de interface**: criadas pelos modelos (`create_all`), e não pelo Alembic. A suíte não testa migrações.
 * **Vigia do console** (`e2e/support/test.ts`): reprova o teste por erro no console, exceção ou diálogo nativo. O navegador registra toda resposta de erro, então cada cenário libera, por rota e status, só as que provoca. Capturas, traces e logs ficam em `e2e/test-results/`, só em falha.
-* **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (`amd64` e `arm64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`. Jobs: `checks`, `build` (componente × arquitetura, em `ubuntu-latest` e `ubuntu-24.04-arm`, com envio só por digest) e `merge` (confere as duas arquiteturas e cria as tags com `imagetools create`). Os digests passam entre os jobs em artefatos `digests-<componente>-<arquitetura>`. No GHCR, as imagens sem tag fazem parte do manifesto e não devem ser apagadas. **O workflow está na `main` (`b5e90a1`), mas os jobs `arm64` e `multi-arch` ainda aguardam a confirmação de uma execução verde no GitHub Actions.**
+* **Publicação de imagens**: `.github/workflows/docker-publish.yml` publica `ghcr.io/michaelwmarin/calc-materiais-backend` e `-frontend` (`amd64` e `arm64`) em push na `main` (`latest`), tags `v*` (versão semântica) e execução manual, sempre com `sha-<commit>`. Jobs: `checks`, `build` (componente × arquitetura, em `ubuntu-latest` e `ubuntu-24.04-arm`, com envio só por digest) e `merge` (confere as duas arquiteturas e cria as tags com `imagetools create`). Os digests passam entre os jobs em artefatos `digests-<componente>-<arquitetura>`. No GHCR, as imagens sem tag fazem parte do manifesto e não devem ser apagadas. A publicação multi-arch (`linux/amd64` e `linux/arm64`) no GHCR (`b5e90a1`) está confirmada verde no GitHub Actions, e as imagens prontas continuam atendendo apenas na raiz do domínio (sem prefixo de URL).
 
 ## 7. Comandos Úteis
 
@@ -464,7 +464,7 @@ Os 18 itens planejados, das Fases 1 a 5, estão concluídos e em produção. Est
 | 26 | Termos, privacidade e contato pelo painel | `f4c94f5` | `0010` | `c349e06` |
 | 27 | Interruptor do cadastro público no painel | `21fea7c` | `0011` | `f4c94f5` |
 
-Os lotes estão na ordem de execução. Os 22B e 22C estão na `main` e não exigem deploy; **o 22C aguarda a confirmação dos jobs `arm64` e `multi-arch` verdes no GitHub Actions**.
+Os lotes estão na ordem de execução. Os 22B e 22C estão na `main` e não exigem deploy; no 22C (`b5e90a1`), a publicação multi-arch (`linux/amd64` e `linux/arm64`) no GHCR foi confirmada verde no GitHub Actions.
 
 | Testes | 22A e 22B | 23 | 24 | 25 | 26 | 27 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -511,7 +511,6 @@ Os testes de cada retorno estão na seção 6.
 - [ ] **Falha conhecida na checagem de sessão, fora do Lote 27:** o frontend (`refreshUser()`, no `AuthProvider`) trata qualquer erro, inclusive `429` e `502`, como sessão encerrada e leva ao `/login`. Só o `401` deveria ter esse efeito.
 - [ ] **Prazo dos registros técnicos em `/privacidade`:** por volta de 2027-01-03, confirmar o primeiro descarte por idade do `journald`. Só então publicar "cerca de 15 dias", citando o teto de 500 MB, que pode encurtar o prazo, e deixando claro que a Auditoria (`audit_events`) é outro registro, guardado por 90 dias.
 - [ ] **Rotação de logs:** faltam `calc-eletrica`, `postgres` e `redis`.
-- [ ] **Imagens `linux/arm64` (Lote 22C, `b5e90a1`):** já na `main`. Falta confirmar os jobs `arm64` e `multi-arch` verdes no GitHub Actions.
 
 Opcionais:
 

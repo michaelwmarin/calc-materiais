@@ -1,6 +1,6 @@
 # CalcMateriais
 
-Aplicação web para estimar materiais de construção, do concreto e da alvenaria ao telhado, ao drywall e à pintura. A partir das medidas da obra, calcula os quantitativos com margem de perda, consolida a lista de compras por embalagem e gera relatórios em PDF e CSV. É um módulo da suíte CalcObra e funciona sozinho ou atrás do proxy do Hub.
+Aplicação web para estimar materiais de construção, do concreto e da alvenaria ao telhado, ao drywall e à pintura. A partir das medidas da obra, calcula os quantitativos com margem de perda, consolida a lista de compras por embalagem e gera relatórios em PDF e CSV. Roda de forma independente; o uso atrás de um proxy reverso externo com prefixo de URL (chamado aqui de "proxy do Hub", como exemplo da suíte CalcObra em `/materiais`) é opcional e não é dependência para usar o CalcMateriais.
 
 > O CalcMateriais é uma ferramenta de apoio. As quantidades são estimativas de planejamento e dependem dos dados informados, das especificações dos fabricantes, das condições da obra e da revisão por profissional habilitado.
 
@@ -27,7 +27,7 @@ git clone https://github.com/michaelwmarin/calc-materiais.git
 cd calc-materiais
 ```
 
-Para servir o sistema junto com outros módulos, no mesmo domínio, veja [Atrás do proxy do Hub](#atrás-do-proxy-do-hub).
+Para servir o sistema atrás de um proxy reverso externo com prefixo de URL (como `/materiais`), veja o exemplo opcional em [Atrás do proxy do Hub](#atrás-do-proxy-do-hub) — não é necessário para rodar o CalcMateriais sozinho.
 
 ### Opção 1: Docker com imagens prontas (recomendado)
 
@@ -45,7 +45,7 @@ O `setup.sh`:
 
 Depois, siga os [primeiros passos](#primeiros-passos).
 
-O script não grava a escolha das imagens prontas. Para que os demais comandos `docker compose` deste documento também as usem, adicione ao `.env`:
+**Atenção:** o `./setup.sh --pull` não grava `COMPOSE_FILE=docker-compose.ghcr.yml` no `.env`. Adicione essa linha ao `.env` para que os comandos seguintes (`docker compose ps`, `docker compose up -d`, `docker compose logs`, scripts de backup etc.) continuem usando as imagens prontas em vez de cair no `docker-compose.yml` de build local:
 
 ```dotenv
 COMPOSE_FILE=docker-compose.ghcr.yml
@@ -53,8 +53,8 @@ COMPOSE_FILE=docker-compose.ghcr.yml
 
 Para atualizar o sistema, veja [Atualização](#atualização).
 
-- **`denied` ou `unauthorized` no download:** as imagens ainda não estão públicas. Entre com `docker login ghcr.io`, usando um token do GitHub com a permissão `read:packages`, ou use a opção 2.
-- **Servidores ARM:** a publicação foi configurada para `linux/amd64` e `linux/arm64`, mas as imagens `arm64` ainda não foram confirmadas. Se o download falhar com `no matching manifest`, use a opção 2.
+- **`denied` ou `unauthorized` no download:** caso os pacotes do repositório no GHCR estejam privados, autentique com `docker login ghcr.io` usando um token do GitHub com a permissão `read:packages`, ou use a opção 2 (build local).
+- **Arquiteturas (`linux/amd64` e `linux/arm64`):** a publicação multi-arch no GHCR está confirmada verde no GitHub Actions. As imagens prontas atendem apenas na raiz do domínio (sem prefixo de URL).
 
 ### Opção 2: Docker com build local
 
@@ -342,7 +342,7 @@ calc-materiais/
 
 ## Configuração
 
-O `setup.sh` já deixa o `.env` pronto. Para configurar manualmente, copie o [.env.example](.env.example) e substitua todos os valores de exemplo.
+O `setup.sh` já deixa o `.env` e os certificados prontos. Se pular o `./setup.sh` e tentar rodar `docker compose up -d` direto com uma cópia do [.env.example](.env.example), a stack não sobe de primeira: será preciso gerar os certificados TLS em `infra/nginx/certs/server.crt` e `infra/nginx/certs/server.key`, substituir os valores de exemplo (incluindo `SECRET_KEY`, cujo valor de exemplo é recusado pelo backend em produção) e, depois de subir os contêineres, executar manualmente `docker compose exec backend alembic upgrade head` e `docker compose exec backend python -m app.cli seed-admin`.
 
 | Variável | Padrão | Uso |
 | --- | --- | --- |
@@ -809,7 +809,7 @@ A API fica em `/api/`. A documentação interativa do FastAPI, em `/api/docs`, s
 
 ## Contribuição
 
-- [briefing.md](briefing.md): documentação técnica detalhada.
+- [briefing.md](briefing.md): documentação técnica detalhada e registros operacionais de uma instância de referência (nomes como `calc-eletrica` ou `proxy-nginx-1` são apenas do ambiente de referência, não dependências do projeto).
 - [DESIGN.md](DESIGN.md): especificação visual da interface.
 
 ## Licença
